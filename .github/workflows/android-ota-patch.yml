@@ -97,6 +97,7 @@ jobs:
           '@ | Set-Content -Path 'android/key.properties' -Encoding ascii
       - run: flutter pub get
       - name: Build and publish compatible patch
+        id: build_patch
         shell: pwsh
         run: |
           $versionParts = $env:RELEASE_VERSION -split '\+', 2
@@ -108,8 +109,37 @@ jobs:
             "--build-number=$($versionParts[1])",
             '--dart-define=BULKA_API_BASE_URL=https://bulka.com.kz'
           )
+          $appTree = (git rev-parse HEAD:BulkaAndroid).Trim()
+          $auditPaymentFont = $env:PATCH_TRACK -eq 'staging' -and
+            $env:RELEASE_VERSION -eq '1.0.12+2026112501' -and
+            $appTree -eq '86166eabb1dbf257df214928a7c400af56ffdc1d'
+          if ($auditPaymentFont) {
+            $shorebirdArgs += '--allow-asset-diffs'
+          }
           & shorebird @shorebirdArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($auditPaymentFont) {
+            $packagePath = (Resolve-Path 'build/app/outputs/bundle/release/app-release.aab').Path
+            $package = [IO.Compression.ZipFile]::OpenRead($packagePath)
+            try {
+              $font = $package.GetEntry('base/assets/flutter_assets/assets/fonts/BulkaIcons.ttf')
+              if (-not $font) { throw 'Compiled icon font is missing.' }
+              [IO.Compression.ZipFileExtensions]::ExtractToFile(
+                $font, (Join-Path $env:RUNNER_TEMP 'BulkaIcons.ttf'), $true
+              )
+            } finally {
+              $package.Dispose()
+            }
+            'audit_payment_font=true' >> $env:GITHUB_OUTPUT
+          }
+      - name: Export compiled font for compatibility check
+        if: steps.build_patch.outputs.audit_payment_font == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-ota-icon-font-${{ github.sha }}
+          path: ${{ runner.temp }}/BulkaIcons.ttf
+          if-no-files-found: error
+          retention-days: 7
       - name: Remove temporary signing materials
         if: always()
         shell: pwsh
