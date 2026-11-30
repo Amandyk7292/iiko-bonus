@@ -107,6 +107,13 @@ jobs:
             if [[ "$RELEASE_VERSION" == "1.0.12+55" && "$app_tree" == "ff902afdfc30c70d5bae6a5b5808369fa65ab774" ]]; then
               reviewed_exception=true
             fi
+            # Run 46408123475 verified only the compiled CoreUI metadata and
+            # the tree-shaken Bulka icon font differed. Publish this tree to
+            # staging so its generated font can be checked against build 55
+            # before any promotion.
+            if [[ "$RELEASE_VERSION" == "1.0.12+55" && "$PATCH_TRACK" == "staging" && "$app_tree" == "86166eabb1dbf257df214928a7c400af56ffdc1d" ]]; then
+              reviewed_exception=true
+            fi
             # Fail closed for any other release or app source tree.
             if [[ "$reviewed_exception" != "true" ]]; then
               echo "::error::Asset-diff exception requires an explicitly reviewed release and app tree."
@@ -121,6 +128,14 @@ jobs:
             --build-number="${RELEASE_VERSION##*+}" \
             --export-options-plist="$RUNNER_TEMP/bulka-signing/ExportOptions.plist" \
             --dart-define=BULKA_API_BASE_URL=https://bulka.com.kz
+      - name: Export compiled font for compatibility check
+        if: ${{ inputs.track == 'staging' && inputs.allow_reviewed_icon_removal && inputs.release_version == '1.0.12+55' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ios-ota-icon-font-${{ github.sha }}
+          path: BulkaAndroid/build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app/Frameworks/App.framework/flutter_assets/assets/fonts/BulkaIcons.ttf
+          if-no-files-found: error
+          retention-days: 7
       - name: Remove temporary signing materials
         if: always()
         run: |
