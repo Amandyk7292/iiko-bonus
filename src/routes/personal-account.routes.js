@@ -21,6 +21,20 @@ function registerPersonalAccountRoutes(router) {
       });
     }
   };
+  const topupStatus = (lookup) =>
+    handle(async (req) => {
+      let topup = await lookup(req);
+      if (!topup)
+        throw accounts.accountError(
+          'Пополнение не найдено',
+          'PERSONAL_ACCOUNT_TOPUP_NOT_FOUND',
+          404,
+        );
+      if (!['credited', 'reversed', 'failed', 'expired'].includes(topup.status)) {
+        topup = await topups.sync(topup);
+      }
+      return topups.response(topup, req.query.language || 'ru', req.query.resume === '1');
+    });
   router.get(
     '/api/customer/personal-account',
     handle(async (req) => ({
@@ -42,21 +56,14 @@ function registerPersonalAccountRoutes(router) {
     handle((req) => topups.create(req.customerAuth.id, req.customerAuth.phone, req.body)),
   );
   router.get(
+    '/api/customer/personal-account/topups/by-request/:requestId',
+    validateRequest({ params: z.object({ requestId: z.uuid() }).strict() }),
+    topupStatus((req) => topups.existing(req.customerAuth.id, req.params.requestId)),
+  );
+  router.get(
     '/api/customer/personal-account/topups/:id',
     validateRequest({ params: z.object({ id: z.uuid() }).strict() }),
-    handle(async (req) => {
-      let topup = await topups.find(req.params.id, req.customerAuth.id);
-      if (!topup)
-        throw accounts.accountError(
-          'Пополнение не найдено',
-          'PERSONAL_ACCOUNT_TOPUP_NOT_FOUND',
-          404,
-        );
-      if (!['credited', 'reversed', 'failed', 'expired'].includes(topup.status)) {
-        topup = await topups.sync(topup);
-      }
-      return topups.response(topup, req.query.language || 'ru', req.query.resume === '1');
-    }),
+    topupStatus((req) => topups.find(req.params.id, req.customerAuth.id)),
   );
 }
 module.exports = { registerPersonalAccountRoutes };

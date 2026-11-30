@@ -16,6 +16,49 @@ const customer = crypto.randomUUID(),
   requestId = crypto.randomUUID(),
   token = 'a'.repeat(64),
   transaction = crypto.randomUUID();
+
+test('account history includes only order numbers belonging to the customer', async () => {
+  const rows = [
+    {
+      id: 'own',
+      kind: 'payment',
+      amount_minor: -245000,
+      order: { customer_id: customer, order_number: 42 },
+    },
+    {
+      id: 'other',
+      kind: 'refund',
+      amount_minor: 70000,
+      order: { customer_id: crypto.randomUUID(), order_number: 43 },
+    },
+    { id: 'legacy', kind: 'topup', amount_minor: 500000, order: null },
+  ];
+  const db = {
+    from(table) {
+      const query = {
+        select: () => query,
+        eq(field, value) {
+          assert.equal(field, 'customer_id');
+          assert.equal(value, customer);
+          return query;
+        },
+        order: () => query,
+        limit: async () => ({ data: rows }),
+        maybeSingle: async () => ({ data: { balance_minor: 325000, blocked: false } }),
+      };
+      assert.ok(['personal_accounts', 'personal_account_entries'].includes(table));
+      return query;
+    },
+  };
+  const account = await new PersonalAccountService({ db }).balance(customer);
+  assert.equal(account.balance, 3250);
+  assert.deepEqual(account.entries.map(({ amount, orderNumber }) => [amount, orderNumber]), [
+    [-2450, '42'],
+    [700, undefined],
+    [5000, undefined],
+  ]);
+});
+
 function harness() {
   const rows = [];
   let credits = 0,

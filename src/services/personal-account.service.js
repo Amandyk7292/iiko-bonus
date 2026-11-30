@@ -43,7 +43,9 @@ class PersonalAccountService {
         .maybeSingle(),
       this.db
         .from('personal_account_entries')
-        .select('id,amount_minor,kind,created_at')
+        .select(
+          'id,amount_minor,kind,created_at,order:kaspi_orders!order_id(order_number,customer_id)',
+        )
         .eq('customer_id', customerId)
         .order('created_at', { ascending: false })
         .limit(100),
@@ -59,6 +61,10 @@ class PersonalAccountService {
         amount: Number(row.amount_minor) / 100,
         kind: row.kind,
         createdAt: row.created_at,
+        ...(row.order?.customer_id === customerId &&
+          row.order.order_number != null && {
+            orderNumber: String(row.order.order_number),
+          }),
       })),
     };
   }

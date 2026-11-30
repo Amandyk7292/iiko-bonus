@@ -86,6 +86,7 @@ const checkoutPaymentBodySchema = checkoutQuoteBodySchema
     paymentMethod: z.enum(['forte_card', 'personal_account']).optional().default('forte_card'),
     expectedTotal: z.number().finite().nonnegative().max(100000000).optional(),
     savedPaymentMethodId: nullableText(200),
+    useNewCard: z.boolean().optional(),
     deliveryQuoteToken: nullableText(2048),
     expectedBonusSpent: z.number().int().min(0).max(100000000).optional(),
     additionalPhone: nullableText(32),

@@ -305,6 +305,7 @@ const createPayment = async (req, res) => {
         const checkoutOptions = {
           language: req.body?.language || req.headers['accept-language'] || 'ru',
           paymentMethodId: req.body?.savedPaymentMethodId,
+          useNewCard: req.body?.useNewCard === true,
         };
         let payment;
         try {
