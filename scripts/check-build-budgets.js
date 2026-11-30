@@ -118,11 +118,11 @@ if (flutterDirectory) {
   if (!fs.existsSync(mainFile)) {
     failures.push(`Flutter entry is missing: ${mainFile}`);
   } else {
-    // The direct prize screen and the updated customer and cashier flows
-    // measure 6,916,392 B raw / 1,878,941 B gzip in the finalized web build.
+    // Payment recovery and checkout measure 6,930,901 B raw / 1,883,115 B gzip
+    // in the finalized web build, about 0.2% above the preceding release.
     // Retain narrow headroom for release-qualified deferred chunk URLs.
-    assertBudget('Flutter main.dart.js', fs.statSync(mainFile).size, 6_920_000);
-    assertBudget('Flutter main.dart.js gzip', gzipSize(mainFile), 1_880_000);
+    assertBudget('Flutter main.dart.js', fs.statSync(mainFile).size, 6_934_000);
+    assertBudget('Flutter main.dart.js gzip', gzipSize(mainFile), 1_884_000);
   }
   const deferredChunks = filesUnder(directory).filter((file) => /\.part\.js$/.test(file));
   // Keep the on-demand QR decoder and photo orientation within their own budget.
