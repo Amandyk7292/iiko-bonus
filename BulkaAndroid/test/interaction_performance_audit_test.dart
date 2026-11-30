@@ -119,7 +119,7 @@ void main() {
   );
 
   testWidgets(
-    'account polling keeps unchanged widgets and pauses under routes or in background',
+    'account refreshes when visible again and preserves unchanged widgets',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       appLanguageNotifier.value = 'ru';
@@ -137,18 +137,19 @@ void main() {
       final beforeReads = api.reads;
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      expect(api.reads, beforeReads + 1);
+      expect(api.reads, beforeReads);
       expect(tester.widget(balance), same(beforeWidget));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump(const Duration(seconds: 20));
-      expect(api.reads, beforeReads + 1);
+      expect(api.reads, beforeReads);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      expect(api.reads, beforeReads + 2);
+      expect(api.reads, beforeReads + 1);
+      expect(tester.widget(balance), same(beforeWidget));
       final navigator = tester.state<NavigatorState>(find.byType(Navigator));
       unawaited(
         navigator.push<void>(

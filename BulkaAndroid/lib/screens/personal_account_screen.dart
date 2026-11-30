@@ -441,6 +441,17 @@ class _PersonalAccountScreenState extends State<PersonalAccountScreen>
       if (!_current || revision != _loadRevision) return;
       final balance = _asDouble(account['balance']);
       final balanceChanged = _cachedBalance != balance;
+      final previous = _account;
+      if (previous != null &&
+          !balanceChanged &&
+          _loadError == null &&
+          _sameJsonValue(
+            Map<String, dynamic>.of(previous)..remove('_requestId'),
+            Map<String, dynamic>.of(account)..remove('_requestId'),
+          )) {
+        _account = account;
+        return;
+      }
       setState(() {
         _account = account;
         _cachedBalance = balance;
