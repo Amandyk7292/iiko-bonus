@@ -8,11 +8,6 @@ String _accountText(String key) {
       'Delivery as soon as possible. Your order reaches the kitchen after payment.',
     ],
     'title': ['Личный счёт', 'Жеке шот', 'Personal account'],
-    'hint': [
-      'Пополните банковской картой и оплачивайте заказы с баланса. Привязка карты не нужна.',
-      'Банк картасымен толтырып, тапсырысты теңгерімнен төлеңіз. Картаны байланыстыру қажет емес.',
-      'Top up by bank card and pay for orders from your balance. No saved card required.',
-    ],
     'topup': ['Пополнить счёт', 'Шотты толтыру', 'Top up'],
     'amount': [
       'Сумма, ₸ (100–200 000)',
@@ -46,9 +41,9 @@ String _accountText(String key) {
     ],
     'refresh': ['Обновить', 'Жаңарту', 'Refresh'],
     'pending': [
-      'Проверяем пополнение. Деньги появятся после подтверждения банка.',
-      'Толықтыру тексерілуде. Ақша банк растағаннан кейін түседі.',
-      'Checking the top-up. Funds appear after bank confirmation.',
+      'Проверяем пополнение',
+      'Толықтыруды тексеріп жатырмыз',
+      'Checking top-up',
     ],
     'continue': [
       'Продолжить пополнение',
@@ -60,13 +55,46 @@ String _accountText(String key) {
       'Ақша жеке шотқа түсті',
       'Funds credited to your personal account',
     ],
-    'payment': ['Оплата заказа', 'Тапсырысты төлеу', 'Order payment'],
-    'refund': ['Возврат за заказ', 'Тапсырыс үшін қайтару', 'Order refund'],
-    'reversal': [
-      'Отмена пополнения банком',
-      'Банк толықтыруды қайтарды',
-      'Top-up reversed by bank',
+    'failed': [
+      'Пополнение не прошло',
+      'Толықтыру орындалмады',
+      'Top-up failed',
     ],
+    'reversed': [
+      'Банк отменил пополнение',
+      'Банк толықтыруды қайтарды',
+      'Bank reversed the top-up',
+    ],
+    'returnToCheckout': [
+      'Вернуться к заказу',
+      'Тапсырысқа оралу',
+      'Back to order',
+    ],
+    'checkoutTopupWebHint': [
+      'После оплаты вернитесь во вкладку с заказом.',
+      'Төлемнен кейін тапсырыс қойындысына оралыңыз.',
+      'After paying, return to the order tab.',
+    ],
+    'payment': ['Заказ', 'Тапсырыс', 'Order'],
+    'refund': ['Возврат', 'Қайтарым', 'Refund'],
+    'topupEntry': ['Пополнение', 'Толықтыру', 'Top-up'],
+    'otherCard': [
+      'Оплатить другой картой',
+      'Басқа картамен төлеу',
+      'Pay with another card',
+    ],
+    'payByCard': ['Оплатить картой', 'Картамен төлеу', 'Pay by card'],
+    'shortfall': [
+      'Не хватает {amount}',
+      '{amount} жетіспейді',
+      '{amount} short',
+    ],
+    'topupShortfall': [
+      'Пополнить на {amount}',
+      '{amount} толтыру',
+      'Top up {amount}',
+    ],
+    'reversal': ['Списание', 'Есептен шығару', 'Debit'],
     'balance': ['Баланс', 'Теңгерім', 'Balance'],
   };
   return labels[key]?[AppLang.current == 'kk'
@@ -75,6 +103,53 @@ String _accountText(String key) {
           ? 2
           : 0] ??
       key;
+}
+
+String _accountMoney(double amount) {
+  final minor = (amount.abs() * 100).round();
+  final decimals = minor % 100;
+  final separator = AppLang.current == 'en' ? '.' : ',';
+  return '${amount < 0 ? '−' : ''}${_formatCartMoney(minor ~/ 100)}'
+      '${decimals == 0 ? '' : '$separator${decimals.toString().padLeft(2, '0')}'} ₸';
+}
+
+typedef _SavedAccountTopup = ({
+  String? requestId,
+  String? operationId,
+  int? amount,
+});
+
+String _accountTopupKey(String? session) =>
+    customerPreferenceKey('personal_account_topup', session);
+
+_SavedAccountTopup? _savedAccountTopup(
+  SharedPreferences prefs,
+  String? session,
+) {
+  final raw = prefs.getString(_accountTopupKey(session));
+  if (raw == null) return null;
+  try {
+    final saved = jsonDecode(raw) as Map<String, dynamic>;
+    final requestId = saved['requestId'] as String?;
+    final operationId = saved['topupId'] as String?;
+    if (requestId == null && operationId == null) return null;
+    return (
+      requestId: requestId,
+      operationId: operationId,
+      amount: saved['amount'] as int?,
+    );
+  } on FormatException {
+    return null;
+  } on TypeError {
+    return null;
+  }
+}
+
+String? _terminalAccountTopupStatus(Map<String, dynamic> result) {
+  final status = _asString(result['paymentStatus']).toLowerCase();
+  if (status == 'paid') return 'credited';
+  if (status == 'refunded') return 'reversed';
+  return isTerminalForteFailure(status) ? 'failed' : null;
 }
 
 class PersonalAccountOption extends StatefulWidget {
@@ -218,49 +293,77 @@ class PersonalAccountScreen extends StatefulWidget {
     required this.api,
     this.initialTopupId,
     this.initialBalance,
+    this.checkoutTopupAmount,
     super.key,
   });
   final BulkaApiClient api;
   final String? initialTopupId;
   final double? initialBalance;
+  final int? checkoutTopupAmount;
   @override
   State<PersonalAccountScreen> createState() => _PersonalAccountScreenState();
 }
 
 class _PersonalAccountScreenState extends State<PersonalAccountScreen>
     with WidgetsBindingObserver {
-  final _amount = TextEditingController(text: '1000');
+  late final TextEditingController _amount;
   Map<String, dynamic>? _account;
   String? _error;
+  String? _loadError;
+  String? _topupStatus;
   String? _requestId;
   String? _topupId;
+  String? _resumeUrl;
   double? _cachedBalance;
   bool _busy = false;
-  bool _refreshing = false;
+  bool _restoring = true;
+  bool _checking = false;
+  bool _requestNotFound = false;
+  int _loadRevision = 0;
   Timer? _timer;
   bool _visible = true;
+  late final _LiveRefresh _live;
   late final String? _session;
-  String get _key => customerPreferenceKey('personal_account_topup', _session);
+  bool get _current => mounted && _session == widget.api.sessionCacheScope;
+  bool get _pending => _requestId != null || _topupId != null;
+  bool get _foreground {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
+  }
+
+  String get _key => _accountTopupKey(_session);
+  String get _balanceKey =>
+      customerPreferenceKey('personal_account_balance', _session);
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _session = widget.api.sessionCacheScope;
     _cachedBalance = widget.initialBalance;
+    _amount = TextEditingController(
+      text: (widget.checkoutTopupAmount ?? 1000).toString(),
+    );
+    _live = _LiveRefresh(
+      widget.api,
+      {'personal-account.updated'},
+      _loadAccount,
+      active: () => _current && _visible,
+      fallbackInterval: null,
+    );
+    _live.request(immediate: true);
     unawaited(_restore());
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      _refreshIfVisible();
-    });
   }
 
-  void _refreshIfVisible() {
-    final state = WidgetsBinding.instance.lifecycleState;
-    if (mounted &&
-        _visible &&
-        !_busy &&
-        (state == null || state == AppLifecycleState.resumed)) {
-      unawaited(_refresh());
+  void _updatePolling() {
+    if (!_current || !_pending || !_visible || !_foreground || _busy) {
+      _timer?.cancel();
+      _timer = null;
+      return;
     }
+    _timer ??= Timer.periodic(const Duration(seconds: 5), (_) {
+      unawaited(_checkPending());
+    });
   }
 
   @override
@@ -269,106 +372,176 @@ class _PersonalAccountScreenState extends State<PersonalAccountScreen>
     final wasVisible = _visible;
     _visible =
         TickerMode.of(context) && (ModalRoute.of(context)?.isCurrent ?? true);
-    if (_visible && !wasVisible) _refreshIfVisible();
+    _updatePolling();
+    if (_visible && !wasVisible) {
+      _live.request(immediate: true);
+      unawaited(_checkPending());
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshIfVisible();
+    _updatePolling();
+    if (state == AppLifecycleState.resumed) unawaited(_checkPending());
   }
 
   Future<void> _restore() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted || _session != widget.api.sessionCacheScope) return;
-    final balance = prefs.getDouble(
-      customerPreferenceKey('personal_account_balance', _session),
-    );
-    if (balance != null && mounted) setState(() => _cachedBalance = balance);
     try {
-      final raw = prefs.getString(_key);
-      final saved = raw == null
-          ? <String, dynamic>{}
-          : jsonDecode(raw) as Map<String, dynamic>;
-      _requestId = saved['requestId'] as String?;
-      _topupId = widget.initialTopupId ?? saved['topupId'] as String?;
-      if (saved['amount'] != null) _amount.text = saved['amount'].toString();
-    } catch (_) {
-      _topupId = widget.initialTopupId;
+      final prefs = await SharedPreferences.getInstance();
+      if (!_current) return;
+      final saved = _savedAccountTopup(prefs, _session);
+      setState(() {
+        if (_account == null) _cachedBalance ??= prefs.getDouble(_balanceKey);
+        _requestId = saved?.requestId;
+        _topupId = saved?.operationId;
+        if (!_pending) _topupId = widget.initialTopupId;
+        if (saved?.amount != null) {
+          _amount.text = saved!.amount.toString();
+        }
+        _restoring = false;
+      });
+    } catch (error) {
+      if (_current) {
+        setState(() {
+          _topupId ??= widget.initialTopupId;
+          _restoring = false;
+          _error = localizeErrorMessage(error);
+        });
+      }
     }
-    await _refresh();
+    _updatePolling();
+    await _checkPending();
   }
 
-  Future<void> _persist() async {
+  Future<bool> _persist(String requestId, int amount) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
+    final saved = _savedAccountTopup(prefs, _session);
+    if (saved != null &&
+        (saved.requestId != requestId ||
+            (saved.amount != null && saved.amount != amount))) {
+      return false;
+    }
+    final stored = await prefs.setString(
       _key,
       jsonEncode({
-        'requestId': _requestId,
+        'requestId': requestId,
         'topupId': _topupId,
-        'amount': int.tryParse(_amount.text),
+        'amount': amount,
       }),
     );
+    if (!stored) throw ApiException(_accountText('unavailable'));
+    return true;
+  }
+
+  Future<void> _loadAccount() async {
+    if (!_current) return;
+    final revision = ++_loadRevision;
+    try {
+      final account = await widget.api.getPersonalAccount();
+      if (!_current || revision != _loadRevision) return;
+      final balance = _asDouble(account['balance']);
+      final balanceChanged = _cachedBalance != balance;
+      setState(() {
+        _account = account;
+        _cachedBalance = balance;
+        _loadError = null;
+      });
+      if (balanceChanged) {
+        await (await SharedPreferences.getInstance()).setDouble(
+          _balanceKey,
+          balance,
+        );
+      }
+    } catch (e) {
+      if (!_current || revision != _loadRevision) return;
+      setState(() => _loadError = localizeErrorMessage(e));
+      rethrow;
+    }
+  }
+
+  Future<void> _checkPending() async {
+    if (!_current ||
+        !_pending ||
+        _checking ||
+        _busy ||
+        !_visible ||
+        !_foreground) {
+      return;
+    }
+    _checking = true;
+    try {
+      final result = _requestId != null
+          ? await widget.api.recoverPersonalAccountTopup(_requestId!)
+          : await widget.api.checkPersonalAccountTopup(_topupId!, resume: true);
+      if (_current) await _applyTopupStatus(result);
+    } catch (e) {
+      if (!_current) return;
+      // A missing row can race the original POST. Reuse its request ID even
+      // when the customer resumes a request that never reached the server.
+      final notFound =
+          _topupId == null &&
+          e is ApiException &&
+          e.code == 'PERSONAL_ACCOUNT_TOPUP_NOT_FOUND';
+      if (notFound != _requestNotFound || _resumeUrl != null) {
+        setState(() {
+          _requestNotFound = notFound;
+          _resumeUrl = null;
+        });
+      }
+    } finally {
+      _checking = false;
+    }
+  }
+
+  Future<void> _applyTopupStatus(Map<String, dynamic> result) async {
+    final id = _asString(result['operationId']);
+    final status = _terminalAccountTopupStatus(result);
+    if (status != null) {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = _savedAccountTopup(prefs, _session);
+      if ((_requestId != null && saved?.requestId == _requestId) ||
+          (_topupId != null && saved?.operationId == _topupId)) {
+        await prefs.remove(_key);
+      }
+      if (!_current) return;
+      setState(() {
+        _requestId = null;
+        _topupId = null;
+        _resumeUrl = null;
+        _requestNotFound = false;
+        _topupStatus = status;
+        _error = null;
+      });
+      _updatePolling();
+      _live.request(immediate: true);
+      return;
+    }
+    final redirectUrl = _asString(result['redirectUrl']);
+    final resumeUrl = redirectUrl.isEmpty ? null : redirectUrl;
+    if (id == _topupId && _resumeUrl == resumeUrl && !_requestNotFound) return;
+    setState(() {
+      final amount = result['amount'];
+      if (_requestId == null && amount is num && amount == amount.round()) {
+        _amount.text = amount.round().toString();
+      }
+      if (id.isNotEmpty) _topupId = id;
+      _resumeUrl = resumeUrl;
+      _requestNotFound = false;
+    });
   }
 
   Future<void> _refresh() async {
-    if (_refreshing || !mounted || _session != widget.api.sessionCacheScope) {
-      return;
-    }
-    _refreshing = true;
+    await _checkPending();
     try {
-      String? statusError;
-      if (_topupId != null) {
-        try {
-          final status = await widget.api.checkPersonalAccountTopup(_topupId!);
-          if (!mounted || _session != widget.api.sessionCacheScope) return;
-          if (status['paymentStatus'] == 'paid' ||
-              isTerminalForteFailure(_asString(status['paymentStatus']))) {
-            _topupId = null;
-            _requestId = null;
-            await (await SharedPreferences.getInstance()).remove(_key);
-          }
-        } catch (e) {
-          statusError = localizeErrorMessage(e);
-        }
-      }
-      final account = await widget.api.getPersonalAccount();
-      if (mounted && _session == widget.api.sessionCacheScope) {
-        final balance = _asDouble(account['balance']);
-        if (_cachedBalance != balance) {
-          await (await SharedPreferences.getInstance()).setDouble(
-            customerPreferenceKey('personal_account_balance', _session),
-            balance,
-          );
-        }
-        if (!mounted || _session != widget.api.sessionCacheScope) return;
-        final previous = _account == null
-            ? null
-            : (Map<String, dynamic>.from(_account!)..remove('_requestId'));
-        final current = Map<String, dynamic>.from(account)
-          ..remove('_requestId');
-        if (_sameJsonValue(previous, current) &&
-            _cachedBalance == balance &&
-            _error == statusError) {
-          _account = account;
-          return;
-        }
-        setState(() {
-          _account = account;
-          _cachedBalance = balance;
-          _error = statusError;
-        });
-      }
-    } catch (e) {
-      if (mounted && _session == widget.api.sessionCacheScope) {
-        setState(() => _error = localizeErrorMessage(e));
-      }
-    } finally {
-      _refreshing = false;
+      await _loadAccount();
+    } catch (_) {
+      // The account load already displays the error.
     }
   }
 
   Future<void> _topUp() async {
-    if (_busy || _session != widget.api.sessionCacheScope) return;
+    if (!_current || _busy || _checking || _restoring) return;
+    if (_pending && _resumeUrl == null && !_requestNotFound) return;
     final amount = int.tryParse(_amount.text.trim());
     if (amount == null || amount < 100 || amount > 200000) {
       unawaited(BulkaMotion.error());
@@ -378,42 +551,60 @@ class _PersonalAccountScreenState extends State<PersonalAccountScreen>
     setState(() {
       _busy = true;
       _error = null;
+      _topupStatus = null;
     });
+    _updatePolling();
     try {
-      _requestId ??= _newCheckoutId();
-      await _persist();
-      final result = await widget.api.createPersonalAccountTopup(
-        _requestId!,
-        amount,
-      );
-      if (!mounted || _session != widget.api.sessionCacheScope) return;
-      _topupId = _asString(result['operationId']);
-      await _persist();
-      if (!mounted) return;
-      final url = _asString(result['redirectUrl']);
-      if (url.isNotEmpty) {
+      if (_resumeUrl == null) {
+        final requestId = _requestId ?? _newCheckoutId();
+        if (!await _persist(requestId, amount)) {
+          await _restore();
+          return;
+        }
+        if (!_current) return;
+        setState(() {
+          _requestId = requestId;
+          _requestNotFound = false;
+        });
+        final result = await widget.api.createPersonalAccountTopup(
+          requestId,
+          amount,
+        );
+        if (!_current) return;
+        await _applyTopupStatus(result);
+      }
+      final url = _resumeUrl;
+      final topupId = _topupId;
+      if (mounted && _current && url != null && topupId != null) {
         await Navigator.of(context).push<FortePaymentResult>(
           MaterialPageRoute(
             builder: (_) => FortePaymentScreen(
               api: widget.api,
-              operationId: _topupId!,
+              operationId: topupId,
               redirectUrl: url,
               personalAccountTopup: true,
+              keepCheckoutOpenOnWeb: widget.checkoutTopupAmount != null,
             ),
           ),
         );
       }
-      await _refresh();
     } catch (e) {
-      if (mounted) setState(() => _error = localizeErrorMessage(e));
+      if (_current && !_pending) {
+        setState(() => _error = localizeErrorMessage(e));
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (_current) {
+        setState(() => _busy = false);
+        _updatePolling();
+        unawaited(_checkPending());
+      }
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _live.dispose();
     _timer?.cancel();
     _amount.dispose();
     super.dispose();
@@ -422,13 +613,27 @@ class _PersonalAccountScreenState extends State<PersonalAccountScreen>
   @override
   Widget build(BuildContext context) {
     final account = _account;
-    final enabled = account?['enabled'] == true && account?['blocked'] != true;
+    final enabled =
+        account?['enabled'] == true &&
+        account?['blocked'] != true &&
+        account?['canTopUp'] != false;
     final entries = (account?['entries'] as List?) ?? [];
+    final status = _pending ? 'pending' : _topupStatus;
+    final returnToOrder =
+        widget.checkoutTopupAmount != null && status == 'credited';
+    final ready = !_busy && !_restoring;
+    final canSubmit =
+        ready &&
+        (_pending
+            ? _resumeUrl != null || (enabled && _requestNotFound)
+            : enabled);
+    final error = _error ?? _loadError;
     return Scaffold(
       appBar: AppBar(title: Text(_accountText('title'))),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(24),
           children: [
             AnimatedSwitcher(
@@ -441,13 +646,17 @@ class _PersonalAccountScreenState extends State<PersonalAccountScreen>
                       key: const ValueKey('personal-account-balance'),
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        '${(_cachedBalance ?? _asDouble(account?['balance'])).toStringAsFixed(2)} ₸',
+                        _accountMoney(
+                          _cachedBalance ?? _asDouble(account?['balance']),
+                        ),
                         style: const TextStyle(
                           fontSize: 34,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     )
+                  : _loadError != null
+                  ? const Text('—', style: TextStyle(fontSize: 34))
                   : const Align(
                       key: ValueKey('personal-account-balance-loading'),
                       alignment: Alignment.centerLeft,
@@ -457,81 +666,100 @@ class _PersonalAccountScreenState extends State<PersonalAccountScreen>
                       ),
                     ),
             ),
-            const SizedBox(height: 12),
-            Text(_accountText('hint')),
             const SizedBox(height: 24),
             if (account?['blocked'] == true) Text(_accountText('blocked')),
             if (account != null && account['enabled'] != true)
               Text(_accountText('unavailable')),
-            TextField(
-              key: const ValueKey('personal-account-topup-amount'),
-              controller: _amount,
-              enabled: enabled && !_busy && _requestId == null,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              onChanged: (_) {
-                if (_error == _accountText('invalid')) {
-                  setState(() => _error = null);
-                }
-              },
-              decoration: InputDecoration(
-                labelText: _accountText('amount'),
-                errorText: _error == _accountText('invalid') ? _error : null,
+            if (!returnToOrder)
+              TextField(
+                key: const ValueKey('personal-account-topup-amount'),
+                controller: _amount,
+                enabled: enabled && ready && !_pending,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (_) {
+                  if (_error == _accountText('invalid')) {
+                    setState(() => _error = null);
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: _accountText('amount'),
+                  errorText: _error == _accountText('invalid') ? _error : null,
+                ),
               ),
-            ),
             const SizedBox(height: 12),
-            FilledButton(
-              key: const ValueKey('personal-account-topup'),
-              onPressed: enabled && !_busy ? _topUp : null,
-              child: Text(
-                _requestId == null
-                    ? _accountText('topup')
-                    : _accountText('continue'),
+            if (!returnToOrder && (canSubmit || !_pending || _busy))
+              FilledButton(
+                key: const ValueKey('personal-account-topup'),
+                onPressed: canSubmit ? _topUp : null,
+                child: Text(_accountText(_pending ? 'continue' : 'topup')),
               ),
-            ),
-            if (_topupId != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(_accountText('pending')),
+            if (status != null)
+              Semantics(
+                liveRegion: true,
+                child: ListTile(
+                  key: ValueKey('personal-account-status-$status'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(switch (status) {
+                    'credited' => Icons.check_circle_outline_rounded,
+                    'pending' => Icons.schedule_rounded,
+                    _ => Icons.info_outline_rounded,
+                  }),
+                  title: Text(_accountText(status)),
+                ),
               ),
-            if (_error != null && _error != _accountText('invalid'))
+            if (returnToOrder)
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(_accountText('returnToCheckout')),
+              ),
+            if (error != null && error != _accountText('invalid'))
               Text(
-                _error!,
+                error,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-            TextButton(
-              onPressed: _refresh,
-              child: Text(_accountText('refresh')),
-            ),
             const SizedBox(height: 24),
             Text(
               _accountText('history'),
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 20),
             ),
-            if (entries.isEmpty)
+            if (account != null && entries.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(_accountText('empty')),
               ),
             for (final entry in entries.whereType<Map>())
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(_accountText(_asString(entry['kind']))),
-                subtitle: Text(
-                  (DateTime.tryParse(
-                            _asString(entry['createdAt']),
-                          )?.toLocal().toString() ??
-                          '')
-                      .split('.')
-                      .first,
-                ),
-                trailing: Text(
-                  '${_asDouble(entry['amount']) > 0 ? '+' : ''}${_asDouble(entry['amount']).toStringAsFixed(2)} ₸',
-                ),
-              ),
+              _historyEntry(context, entry),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _historyEntry(BuildContext context, Map entry) {
+    final amount = _asDouble(entry['amount']);
+    final amountText = '${amount > 0 ? '+' : ''}${_accountMoney(amount)}';
+    final kind = _asString(entry['kind']);
+    final number = _asString(entry['orderNumber']).trim();
+    final description = _accountText(kind == 'topup' ? 'topupEntry' : kind);
+    final date = DateTime.tryParse(_asString(entry['createdAt']))?.toLocal();
+    final localizations = MaterialLocalizations.of(context);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: CircleAvatar(
+        backgroundColor: context.bulkaColors.surfaceCream,
+        foregroundColor: context.bulkaColors.brandBrown,
+        child: Icon(amount > 0 ? Icons.add_rounded : Icons.remove_rounded),
+      ),
+      title: Text(
+        '$amountText · $description${number.isEmpty ? '' : ' №$number'}',
+      ),
+      subtitle: date == null
+          ? null
+          : Text(
+              '${localizations.formatShortDate(date)} · '
+              '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(date), alwaysUse24HourFormat: true)}',
+            ),
     );
   }
 }

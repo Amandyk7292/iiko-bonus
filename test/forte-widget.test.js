@@ -627,6 +627,32 @@ test('selected saved card is scoped to its owner and reaches the real provider c
   assert.equal('cvc' in providerBody.checkout.payment_method.credit_card, false);
   assert.equal(result.success, true);
   assert.equal(result.operationId, requestId);
+
+  providerRequests.length = 0;
+  for (const key of Object.keys(filters)) delete filters[key];
+  await service.createCheckout(
+    '+77012772233',
+    {
+      total: 3500,
+      canonicalItems: [{ id: 'bun-1', name: 'Плюшка', quantity: 1 }],
+      preparationMinutes: 15,
+    },
+    customerId,
+    {
+      requestId: crypto.randomUUID(),
+      orderType: 'pickup',
+      effectiveFulfillmentType: 'pickup',
+      branchId: 'branch-1',
+    },
+    { language: 'ru', useNewCard: true },
+  );
+  assert.deepEqual(filters, {});
+  assert.equal(insertedOrder.saved_payment_method_id, null);
+  const newCardBody = JSON.parse(providerRequests[0].options.body);
+  assert.equal(newCardBody.checkout.payment_method.credit_card, undefined);
+  assert.equal(newCardBody.checkout.settings.auto_pay, undefined);
+  assert.equal(newCardBody.checkout.settings.save_card_toggle.display, true);
+  assert.equal(newCardBody.checkout.settings.save_card_toggle.customer_contract, true);
 });
 
 test('Forte legacy saved card is relinked once instead of mixing token contracts', async () => {

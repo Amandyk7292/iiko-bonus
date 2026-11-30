@@ -97,6 +97,7 @@ class _CartApi extends BulkaApiClient {
     required String? scheduledAt,
     required String checkoutId,
     String? savedPaymentMethodId,
+    bool useNewCard = false,
     bool useBonuses = false,
     int expectedBonusSpent = 0,
     String? deliveryQuoteToken,

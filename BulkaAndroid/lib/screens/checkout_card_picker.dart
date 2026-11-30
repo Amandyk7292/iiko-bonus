@@ -13,6 +13,8 @@ class _CheckoutCardPicker extends StatelessWidget {
     this.cardsLoading = false,
     this.cardsError,
     this.hostedCardPayment = false,
+    this.newCardAvailable = false,
+    this.newCardSelected = false,
   });
 
   final List<Map<String, dynamic>> methods;
@@ -26,6 +28,8 @@ class _CheckoutCardPicker extends StatelessWidget {
   final bool cardsLoading;
   final String? cardsError;
   final bool hostedCardPayment;
+  final bool newCardAvailable;
+  final bool newCardSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +95,9 @@ class _CheckoutCardPicker extends StatelessWidget {
                       subtitle: Text(
                         personalAccount?['blocked'] == true
                             ? _accountText('blocked')
-                            : '${_asDouble(personalAccount?['balance']).toStringAsFixed(2)} ₸',
+                            : _accountMoney(
+                                _asDouble(personalAccount?['balance']),
+                              ),
                       ),
                       selected: personalAccountSelected,
                       trailing: Row(
@@ -107,7 +113,9 @@ class _CheckoutCardPicker extends StatelessWidget {
                               'checkout-personal-account-topup',
                             ),
                             tooltip: _accountText('topup'),
-                            onPressed: personalAccount?['blocked'] == true
+                            onPressed:
+                                personalAccount?['blocked'] == true ||
+                                    personalAccount?['canTopUp'] == false
                                 ? null
                                 : () => Navigator.of(context).pop('topup'),
                             icon: Icon(
@@ -216,6 +224,28 @@ class _CheckoutCardPicker extends StatelessWidget {
                           ),
                         ),
                       ),
+                  if (cardsAvailable == true &&
+                      !hostedCardPayment &&
+                      newCardAvailable)
+                    ListTile(
+                      key: const ValueKey('checkout-new-card'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 8,
+                      ),
+                      leading: const _CheckoutCardBrand(brand: ''),
+                      title: Text(_accountText('otherCard')),
+                      selected: newCardSelected,
+                      trailing: Icon(
+                        newCardSelected
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                        color: newCardSelected
+                            ? colors.brandBrown
+                            : colors.cardBorder,
+                      ),
+                      onTap: () => Navigator.of(context).pop('new-card'),
+                    ),
                   if (cardsAvailable == true &&
                       !hostedCardPayment &&
                       methods.length < _maximumSavedPaymentMethods)

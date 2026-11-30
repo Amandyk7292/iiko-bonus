@@ -17,6 +17,8 @@ class _PaymentUiApi extends BulkaApiClient {
   Completer<Map<String, dynamic>>? pendingAccount;
   Completer<List<Map<String, dynamic>>>? pendingCards;
   bool accountBlocked = false;
+  int balance = 2500;
+  int? topupAmount;
   int cardSetupCalls = 0;
   Completer<Map<String, dynamic>>? pendingCardSetup;
   final cancelledSetups = <String>[];
@@ -35,8 +37,19 @@ class _PaymentUiApi extends BulkaApiClient {
   Map<String, dynamic> get account => {
     'enabled': true,
     'blocked': accountBlocked,
-    'balance': 2500,
+    'balance': balance,
+    'canTopUp': true,
   };
+
+  @override
+  Future<Map<String, dynamic>> createPersonalAccountTopup(
+    String requestId,
+    int amount,
+  ) async {
+    topupAmount = amount;
+    balance += amount;
+    return {'operationId': 'credited-topup', 'paymentStatus': 'paid'};
+  }
 
   @override
   Future<List<Map<String, dynamic>>> getFortePaymentMethods() async =>
@@ -167,13 +180,14 @@ Future<_PaymentUiApi> _openCheckout(
   WidgetTester tester, {
   double width = 430,
   double textScale = 1,
+  int balance = 2500,
 }) async {
   appLanguageNotifier.value = 'ru';
   tester.view.physicalSize = Size(width, 932);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  final api = _PaymentUiApi();
+  final api = _PaymentUiApi()..balance = balance;
   SharedPreferences.setMockInitialValues({
     'selected_order_type': 'pickup',
     'selected_bakery_location': '19а ЖК Жасыл дала',
@@ -218,6 +232,53 @@ Future<void> _openMethods(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('shortfall top-up prefills the amount and restores checkout', (
+    tester,
+  ) async {
+    final api = await _openCheckout(tester, balance: 10);
+    await _openMethods(tester);
+    await tester.tap(find.byKey(const ValueKey('checkout-personal-account')));
+    await tester.pumpAndSettle();
+    expect(find.text('Не хватает 170 ₸'), findsOneWidget);
+    expect(find.text('Оплатить картой'), findsOneWidget);
+    await tester.tap(find.text('Пополнить на 170 ₸'));
+    await tester.pumpAndSettle();
+    final amount = tester.widget<TextField>(
+      find.byKey(const ValueKey('personal-account-topup-amount')),
+    );
+    expect(amount.controller?.text, '170');
+    await tester.tap(find.byKey(const ValueKey('personal-account-topup')));
+    await tester.pumpAndSettle();
+    expect(api.topupAmount, 170);
+    await tester.tap(find.text('Вернуться к заказу'));
+    await tester.pumpAndSettle();
+    expect(find.text('Не хватает 170 ₸'), findsNothing);
+    expect(find.text('Личный счёт'), findsOneWidget);
+    expect(find.byKey(const ValueKey('checkout-submit')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('another card is selectable alongside the saved default', (
+    tester,
+  ) async {
+    final api = await _openCheckout(tester);
+    await _openMethods(tester);
+    expect(
+      find.byKey(const ValueKey('checkout-saved-card-card-one')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('checkout-new-card')));
+    await tester.pumpAndSettle();
+    expect(find.text('Оплатить другой картой'), findsOneWidget);
+    api.events.add({'type': 'payment.methods.updated'});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('Оплатить другой картой'), findsOneWidget);
+    expect(find.text('•••• 1328'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a saved card is not marked as a completed payment', (
     tester,
   ) async {
@@ -257,7 +318,7 @@ void main() {
       await _openCheckout(tester);
       await _openMethods(tester);
       expect(find.text('checkout_payment_title'.tr), findsOneWidget);
-      expect(find.text('2500.00 ₸'), findsOneWidget);
+      expect(find.text('2 500 ₸'), findsOneWidget);
       final visaBadge = find.byKey(const ValueKey('checkout-visa-brand-logo'));
       final visaText = find.descendant(
         of: visaBadge,

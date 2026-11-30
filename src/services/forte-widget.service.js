@@ -1171,14 +1171,14 @@ class ForteWidgetService {
       }
       return this.paymentResponse(existing, options.language);
     }
-    const selectedMethod = await this.defaultPaymentMethod(
-      customerId,
-      options.paymentMethodId,
-    ).catch((error) => {
-      if (options.paymentMethodId) throw error;
-      console.warn('Сохранённая карта ForteBank недоступна:', error.message);
-      return null;
-    });
+    const selectedMethod =
+      options.useNewCard === true
+        ? null
+        : await this.defaultPaymentMethod(customerId, options.paymentMethodId).catch((error) => {
+            if (options.paymentMethodId) throw error;
+            console.warn('Сохранённая карта ForteBank недоступна:', error.message);
+            return null;
+          });
     const operationId = UUID_PATTERN.test(String(checkout.requestId || ''))
       ? String(checkout.requestId)
       : crypto.randomUUID();

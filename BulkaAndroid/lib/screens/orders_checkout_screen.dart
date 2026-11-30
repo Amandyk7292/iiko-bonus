@@ -89,9 +89,14 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
   bool? _forteAvailable;
   bool _usePersonalAccount = false;
   bool _personalAccountAvailable = false;
+  double? _personalAccountBalance;
+  bool _personalAccountCanTopUp = false;
+  int _accountRefreshRevision = 0;
   bool _checkingPaymentAvailability = false;
   bool _onlineOrderingDisabled = false;
   String? _selectedPaymentMethodId;
+  bool _savedCardsResolved = false;
+  bool _payWithNewCard = false;
   int _discount = 0;
   bool _useBonuses = false;
   int? _bonusAvailable;
@@ -171,13 +176,36 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
         eventBranch == _branchId;
   }
 
+  bool get _usesNewCard =>
+      _payWithNewCard ||
+      !widget.api.forteCardSetupAvailable ||
+      (_savedCardsResolved && _selectedPaymentMethodId == null);
+
+  int get _accountShortfallMinor {
+    final balance = _personalAccountBalance;
+    if (!_usePersonalAccount ||
+        !_personalAccountAvailable ||
+        balance == null ||
+        !_hasCurrentQuote) {
+      return 0;
+    }
+    return max(0, _quotedTotal! * 100 - (balance * 100).round());
+  }
+
+  int? get _shortfallTopupAmount {
+    final shortfall = _accountShortfallMinor;
+    if (!_personalAccountCanTopUp || shortfall == 0 || shortfall > 20000000) {
+      return null;
+    }
+    return max(100, (shortfall + 99) ~/ 100);
+  }
+
   bool get _selectedPaymentAvailable =>
       !_onlineOrderingDisabled &&
       (_usePersonalAccount
-          ? _personalAccountAvailable
+          ? _personalAccountAvailable && _accountShortfallMinor == 0
           : _forteAvailable == true &&
-                (_selectedPaymentMethodId != null ||
-                    !widget.api.forteCardSetupAvailable));
+                (_selectedPaymentMethodId != null || _usesNewCard));
 
   void _refreshPromoButton() {
     // TextEditingController also notifies about cursor/focus changes.
@@ -565,7 +593,11 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
     final submittedBonusSpent = _bonusSpent;
     final submittedUseBonuses = _useBonuses;
     final submittedUsePersonalAccount = _usePersonalAccount;
-    final submittedPaymentMethodId = _selectedPaymentMethodId;
+    final submittedUseNewCard = !submittedUsePersonalAccount && _usesNewCard;
+    final submittedPaymentMethodId =
+        submittedUsePersonalAccount || submittedUseNewCard
+        ? null
+        : _selectedPaymentMethodId;
     final submittedPickupPhotoId = _usesDelivery ? null : _pickupPhotoId;
     setState(() => _isSubmitting = true);
     try {
@@ -590,7 +622,9 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
           _usePersonalAccount != submittedUsePersonalAccount ||
           (!_usesDelivery && _pickupPhotoId != submittedPickupPhotoId) ||
           (!_usePersonalAccount &&
-              _selectedPaymentMethodId != submittedPaymentMethodId)) {
+              (_usesNewCard != submittedUseNewCard ||
+                  (!submittedUseNewCard &&
+                      _selectedPaymentMethodId != submittedPaymentMethodId)))) {
         setState(() => _isSubmitting = false);
         // A refreshed price requires another explicit tap at the new amount.
         if (_hasCurrentQuote &&
@@ -611,9 +645,8 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
             : 'forte_card',
         expectedTotal: submittedTotal!.toDouble(),
         orderType: _orderType,
-        savedPaymentMethodId: submittedUsePersonalAccount
-            ? null
-            : submittedPaymentMethodId,
+        savedPaymentMethodId: submittedPaymentMethodId,
+        useNewCard: submittedUseNewCard,
         useBonuses: submittedUseBonuses,
         bonusSpent: submittedBonusSpent,
         deliveryQuoteToken: _deliveryQuoteToken,
@@ -685,7 +718,13 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(bulkaSnackBar(content: Text(localizeErrorMessage(error))));
-      setState(() => _isSubmitting = false);
+      setState(() {
+        _isSubmitting = false;
+        if (error is ApiException &&
+            error.code == 'PERSONAL_ACCOUNT_INSUFFICIENT') {
+          _accountRefreshRevision++;
+        }
+      });
       if (error is ApiException &&
           const {
             'PAYMENT_SESSION_CLOSED',
