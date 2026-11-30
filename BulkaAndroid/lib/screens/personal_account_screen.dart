@@ -701,7 +701,7 @@ class _PersonalAccountScreenState extends State<PersonalAccountScreen>
                   key: ValueKey('personal-account-status-$status'),
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(switch (status) {
-                    'credited' => Icons.check_circle_outline_rounded,
+                    'credited' => Icons.check_circle_outline,
                     'pending' => Icons.schedule_rounded,
                     _ => Icons.info_outline_rounded,
                   }),
