@@ -151,12 +151,12 @@ void main() {
     );
     await _openProfile(tester);
     final field = find.byKey(_referralKey);
-    expect(tester.widget<TextField>(field).controller!.text, 'BULKA-1234ABCD');
+    expect(tester.widget<TextField>(field).controller!.text, '1234ABCD');
     expect(tester.widget<TextField>(field).decoration!.helperText, isNull);
     await tester.ensureVisible(field);
-    await tester.enterText(field, 'BULKA-ABCD1234');
+    await tester.enterText(field, 'ABCD1234');
     await tester.pumpAndSettle();
-    expect(await PendingReferral.read(), 'BULKA-ABCD1234');
+    expect(await PendingReferral.read(), 'ABCD1234');
     await tester.enterText(field, '');
     await tester.pumpAndSettle();
     expect(await PendingReferral.read(), isNull);

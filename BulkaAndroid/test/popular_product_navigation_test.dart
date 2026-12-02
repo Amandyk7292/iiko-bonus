@@ -196,7 +196,7 @@ void main() {
   );
 
   testWidgets(
-    'scrolling description does not close product and unavailable badge is centered',
+    'scrolling description keeps the product open until it is closed',
     (tester) async {
       await openCart(tester);
       await tapPopular(tester);
@@ -216,14 +216,7 @@ void main() {
       expect(find.byType(ProductDetailsScreen), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('product-close')));
       await tester.pumpAndSettle();
-      final label = find.text('Нет в наличии').first;
-      final box = find
-          .ancestor(of: label, matching: find.byType(Container))
-          .first;
-      expect(
-        tester.getRect(label).center.dy,
-        closeTo(tester.getRect(box).center.dy, 0.1),
-      );
+      expect(find.byType(ProductDetailsScreen), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

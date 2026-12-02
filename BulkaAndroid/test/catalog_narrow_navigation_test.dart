@@ -73,14 +73,11 @@ void main() {
         matching: find.byType(AnimatedContainer),
       ),
     );
-    expect((selectedIndicator.decoration as BoxDecoration).gradient, isNotNull);
     final selectedDecoration = selectedIndicator.decoration as BoxDecoration;
-    expect(selectedDecoration.border, isNotNull);
-    expect(
-      (selectedDecoration.border! as Border).top.width,
-      BulkaStrokes.hairline,
-    );
-    expect(selectedDecoration.boxShadow!.single.blurRadius, 7);
+    expect(selectedDecoration.shape, BoxShape.circle);
+    expect(selectedDecoration.color, isNotNull);
+    expect(selectedDecoration.gradient, isNull);
+    expect(selectedDecoration.border, isNull);
     expect((idleCartIndicator.decoration! as BoxDecoration).gradient, isNull);
     expect((idleCartIndicator.decoration! as BoxDecoration).border, isNull);
     expect(tester.takeException(), isNull);

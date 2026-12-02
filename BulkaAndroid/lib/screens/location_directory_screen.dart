@@ -232,8 +232,9 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
       )) {
         _selectedBranchId = null;
       }
-      if (_selectedBranchId == null && (!silent || saved != _city))
+      if (_selectedBranchId == null && (!silent || saved != _city)) {
         _focusCity();
+      }
     });
   }
 
@@ -473,8 +474,9 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
                           final branch = branches
                               .where((b) => b.id == id)
                               .firstOrNull;
-                          if (branch != null)
+                          if (branch != null) {
                             _selectBranch(branch, fromMap: true);
+                          }
                         },
                         branches: [
                           for (final branch in branches)

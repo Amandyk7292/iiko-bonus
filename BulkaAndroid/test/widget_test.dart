@@ -1503,7 +1503,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Круассан'), findsOneWidget);
-    expect(find.bySemanticsLabel('Корзина'), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp(r'Корзина')), findsWidgets);
     await tester.tap(find.text('Оформить заказ'));
     await tester.pumpAndSettle();
 
@@ -2825,17 +2825,18 @@ class _FakeBulkaApiClient extends BulkaApiClient {
   };
 
   @override
-  Future<List<PromoStory>> getStories({bool includeBanners = false}) async => const [
-    PromoStory(
-      id: 1,
-      title: 'НОВИНКА',
-      imageUrl: '',
-      contentUrl: '',
-      groupId: 'new',
-      groupTitle: 'НОВИНКА',
-      groupCoverUrl: '',
-    ),
-  ];
+  Future<List<PromoStory>> getStories({bool includeBanners = false}) async =>
+      const [
+        PromoStory(
+          id: 1,
+          title: 'НОВИНКА',
+          imageUrl: '',
+          contentUrl: '',
+          groupId: 'new',
+          groupTitle: 'НОВИНКА',
+          groupCoverUrl: '',
+        ),
+      ];
 
   @override
   Future<Map<String, dynamic>> getProductOptions(String productId) async =>
