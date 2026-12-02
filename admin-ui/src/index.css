@@ -851,6 +851,10 @@
   .page-state-compact {
     min-height: 180px;
   }
+  .page-state[aria-busy='true'] {
+    border: 0;
+    background: transparent;
+  }
   .page-state-icon {
     width: 52px;
     height: 52px;
