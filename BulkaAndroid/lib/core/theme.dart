@@ -13,7 +13,6 @@ const _cocoa = Color(0xFF532814);
 const _caramel = Color(0xFFFFB300);
 const _cream = Color(0xFFFFFFFF);
 const _almond = Color(0xFFF2DAA9);
-const _sage = Color(0xFF6E7F57);
 const _errorRed = Color(0xFFD14343);
 const _successGreen = Color(0xFF2F8A55);
 // Both semantic roles use locally bundled Montserrat with Kazakh Cyrillic.
@@ -119,8 +118,6 @@ abstract final class BulkaShadows {
     ),
   ];
 }
-
-const List<BoxShadow> _softShadow = BulkaShadows.card;
 
 /// Shared type scale for the whole client application.
 ///

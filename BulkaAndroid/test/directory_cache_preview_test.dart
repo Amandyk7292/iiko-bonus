@@ -186,26 +186,19 @@ void main() {
       );
       await _frames(tester);
       expect(find.text('Сохранённая пекарня'), findsOneWidget);
-      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
       expect(find.byType(LocationCacheNotice), findsNothing);
-      final searchY = tester.getTopLeft(find.byType(TextField)).dy;
       final mapRect = tester.getRect(
         find.byKey(const ValueKey('directory-map-ru')),
       );
       expect(api.reads, 1);
-      await tester.enterText(find.byType(TextField), 'пекарня');
       api.pending.complete(const [_freshBranch]);
       await _frames(tester);
       expect(find.text('Сохранённая пекарня'), findsNothing);
       expect(find.text('Новая пекарня'), findsOneWidget);
-      expect(tester.getTopLeft(find.byType(TextField)).dy, searchY);
       expect(
         tester.getRect(find.byKey(const ValueKey('directory-map-ru'))),
         mapRect,
-      );
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'пекарня',
       );
       expect(api.reads, 1);
       expect(tester.takeException(), isNull);
@@ -234,27 +227,24 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets(
-    'failed revalidation retains cached directory and permits search',
-    (tester) async {
-      _seedCache();
-      final api = _PendingLocationsApi();
-      addTearDown(api.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: LocationDirectoryScreen(api: api)),
-        ),
-      );
-      await _frames(tester);
-      api.pending.completeError(ApiException('fixture offline'));
-      await _frames(tester);
-      expect(find.text('Сохранённая пекарня'), findsOneWidget);
-      expect(find.byType(LocationCacheNotice), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'несуществующее');
-      await _frames(tester);
-      expect(find.text('Сохранённая пекарня'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+  testWidgets('failed revalidation retains cached directory and its map', (
+    tester,
+  ) async {
+    _seedCache();
+    final api = _PendingLocationsApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: LocationDirectoryScreen(api: api)),
+      ),
+    );
+    await _frames(tester);
+    api.pending.completeError(ApiException('fixture offline'));
+    await _frames(tester);
+    expect(find.text('Сохранённая пекарня'), findsOneWidget);
+    expect(find.byType(LocationCacheNotice), findsOneWidget);
+    expect(find.byKey(const ValueKey('directory-map-ru')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

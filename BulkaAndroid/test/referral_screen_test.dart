@@ -99,12 +99,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ReferralScreen), findsOneWidget);
     expect(find.textContaining('1000 ₸'), findsWidgets);
-    await tester.tap(find.text('Скопировать'));
+    await tester.tap(find.byTooltip('Скопировать ссылку'));
     await tester.pumpAndSettle();
     expect(clipboard, 'https://bulka.com.kz/catalog?ref=BULKA-1234ABCD');
     await tester.ensureVisible(find.text('Друг №1'));
     expect(find.text('Награда начислена'), findsOneWidget);
-    expect(find.textContaining('Зарегистрировались: 1'), findsOneWidget);
+    expect(find.text('Регистрации'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets(
@@ -123,7 +123,7 @@ void main() {
       api.offline = false;
       await tester.tap(find.text('Повторить'));
       await tester.pumpAndSettle();
-      expect(find.text('BULKA-1234ABCD'), findsOneWidget);
+      expect(find.text('1234ABCD'), findsOneWidget);
       expect(find.text('Пригласить по ссылке'), findsOneWidget);
     },
   );
@@ -140,10 +140,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('только первому аккаунту'), findsOneWidget);
-      final copy = tester.widget<OutlinedButton>(
-        find.widgetWithText(OutlinedButton, 'Скопировать'),
-      );
-      expect(copy.onPressed, isNull);
+      expect(find.byTooltip('Скопировать ссылку'), findsNothing);
+      expect(find.byTooltip('Скопировать код'), findsNothing);
+      expect(find.text('Пригласить по ссылке'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
