@@ -1,5 +1,7 @@
 part of '../main.dart';
 
+const _authControlBackground = Color(0xFFF0E9DF);
+
 class _AuthLoginMethodSelector extends StatelessWidget {
   const _AuthLoginMethodSelector({
     required this.admin,
@@ -15,14 +17,10 @@ class _AuthLoginMethodSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: colors.disabledSurface.withValues(alpha: .45),
-        borderRadius: BorderRadius.circular(BulkaRadii.control),
-        border: Border.all(
-          color: colors.cardBorder,
-          width: BulkaStrokes.hairline,
-        ),
+        color: _authControlBackground,
+        borderRadius: BorderRadius.circular(BulkaRadii.pill),
       ),
       child: Row(
         children: [
@@ -30,67 +28,45 @@ class _AuthLoginMethodSelector extends StatelessWidget {
             if (adminMethod) const SizedBox(width: 8),
             Expanded(
               child: Semantics(
+                button: true,
                 selected: admin == adminMethod,
                 inMutuallyExclusiveGroup: true,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    key: ValueKey(
-                      adminMethod
-                          ? 'auth-method-password'
-                          : 'auth-method-phone',
+                child: TextButton(
+                  key: ValueKey(
+                    adminMethod ? 'auth-method-password' : 'auth-method-phone',
+                  ),
+                  onPressed: enabled
+                      ? () {
+                          if (admin != adminMethod) onChanged(adminMethod);
+                        }
+                      : null,
+                  style: TextButton.styleFrom(
+                    backgroundColor: admin == adminMethod
+                        ? colors.brandBrown
+                        : Colors.transparent,
+                    disabledBackgroundColor: admin == adminMethod
+                        ? _authControlBackground
+                        : Colors.transparent,
+                    foregroundColor: admin == adminMethod
+                        ? Colors.white
+                        : colors.brandBrown,
+                    disabledForegroundColor: colors.mutedText,
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
                     ),
-                    borderRadius: BorderRadius.circular(BulkaRadii.control - 4),
-                    onTap: enabled && admin != adminMethod
-                        ? () => onChanged(adminMethod)
-                        : null,
-                    child: BulkaButtonSurface(
-                      ink: true,
-                      disabled: !enabled,
-                      radius: BulkaRadii.control - 4,
-                      tone: admin == adminMethod
-                          ? BulkaButtonTone.choice
-                          : BulkaButtonTone.secondary,
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              adminMethod
-                                  ? Icons.lock_outline_rounded
-                                  : Icons.phone_outlined,
-                              size: 18,
-                              color: enabled && admin == adminMethod
-                                  ? Colors.white
-                                  : colors.brandBrown,
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                (adminMethod
-                                        ? 'auth_method_password'
-                                        : 'auth_method_phone')
-                                    .tr,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: _headingFont,
-                                  color: enabled && admin == adminMethod
-                                      ? Colors.white
-                                      : colors.brandBrown,
-                                  fontSize: BulkaTypeScale.bodySmall,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    textStyle: const TextStyle(
+                      fontFamily: _headingFont,
+                      fontSize: BulkaTypeScale.bodySmall,
+                      fontWeight: FontWeight.w700,
                     ),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Text(
+                    (adminMethod ? 'auth_method_password' : 'auth_method_phone')
+                        .tr,
+                    textAlign: TextAlign.center,
                   ),
                 ),
               ),
@@ -98,6 +74,85 @@ class _AuthLoginMethodSelector extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+InputDecoration _authInputDecoration({
+  required BuildContext context,
+  required String label,
+  String? prefix,
+  String? error,
+  IconData? icon,
+}) {
+  final colors = context.bulkaColors;
+  OutlineInputBorder outline(BorderSide side) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(BulkaRadii.pill),
+    borderSide: side,
+  );
+  final restingBorder = outline(
+    error == null ? BorderSide.none : BorderSide(color: colors.danger),
+  );
+  return _inputDecoration(
+    context: context,
+    label: label,
+    prefix: prefix,
+    error: error,
+  ).copyWith(
+    fillColor: _authControlBackground,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    prefixIcon: icon == null ? null : Icon(icon, size: 18),
+    prefixIconColor: colors.mutedText,
+    border: restingBorder,
+    enabledBorder: restingBorder,
+    disabledBorder: restingBorder,
+    focusedBorder: outline(
+      BorderSide(color: error == null ? colors.brandBrown : colors.danger),
+    ),
+  );
+}
+
+class _AuthSubmitButton extends StatelessWidget {
+  const _AuthSubmitButton({
+    required this.text,
+    required this.onPressed,
+    required this.loading,
+  });
+
+  final String text;
+  final VoidCallback? onPressed;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.bulkaColors;
+    return FilledButton(
+      onPressed: loading ? null : onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: colors.brandBrown,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: _authControlBackground,
+        disabledForegroundColor: colors.mutedText,
+        minimumSize: const Size(0, 46),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        shape: const StadiumBorder(),
+        elevation: 0,
+        overlayColor: Colors.white,
+        textStyle: const TextStyle(
+          fontFamily: _headingFont,
+          fontWeight: FontWeight.w700,
+        ),
+      ).copyWith(backgroundBuilder: (context, states, child) => child!),
+      child: loading
+          ? SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: colors.mutedText,
+                semanticsLabel: text,
+              ),
+            )
+          : Text(text, textAlign: TextAlign.center),
     );
   }
 }
@@ -111,6 +166,7 @@ class _AuthStepHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.bulkaColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -118,14 +174,14 @@ class _AuthStepHeader extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
-              color: _sage.withValues(alpha: 0.12),
+              color: _authControlBackground,
               borderRadius: BorderRadius.circular(BulkaRadii.pill),
             ),
             child: Text(
               step!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: _headingFont,
-                color: _sage,
+                color: colors.brandBrown,
                 fontSize: BulkaTypeScale.caption,
                 fontWeight: FontWeight.w700,
               ),
@@ -137,7 +193,7 @@ class _AuthStepHeader extends StatelessWidget {
           title,
           style: TextStyle(
             fontFamily: _headingFont,
-            color: Theme.of(context).colorScheme.onSurface,
+            color: colors.brandBrown,
             fontSize: BulkaTypeScale.titleLarge,
             fontWeight: FontWeight.w700,
           ),
@@ -147,7 +203,7 @@ class _AuthStepHeader extends StatelessWidget {
           Text(
             subtitle!,
             style: TextStyle(
-              color: context.bulkaColors.mutedText,
+              color: colors.mutedText,
               fontSize: BulkaTypeScale.body,
               height: 1.45,
             ),

@@ -41,7 +41,9 @@ Widget buildCheckoutSavedCardsPanelForTest({
     onRetryAvailability: () {},
     compact: compact,
     active: !personalAccountSelected,
-    onPersonalAccountAvailable: onPersonalAccountAvailable,
+    onPersonalAccountChanged: (account) => onPersonalAccountAvailable?.call(
+      account?['enabled'] == true && account?['blocked'] != true,
+    ),
     onSelectPersonalAccount: onSelectPersonalAccount,
   );
 }
@@ -54,6 +56,7 @@ class _CheckoutDetails {
     this.paymentMethod = 'forte_card',
     this.expectedTotal,
     this.savedPaymentMethodId,
+    this.useNewCard = false,
     this.useBonuses = false,
     this.bonusSpent = 0,
     this.deliveryQuoteToken,
@@ -72,6 +75,7 @@ class _CheckoutDetails {
   final _OrderType orderType;
   final String? scheduledAt;
   final String? savedPaymentMethodId;
+  final bool useNewCard;
   final bool useBonuses;
   final int bonusSpent;
   final String? deliveryQuoteToken;
@@ -95,8 +99,11 @@ class _CheckoutSavedCardsPanel extends StatefulWidget {
     required this.onRetryAvailability,
     this.active = true,
     this.compact = false,
-    this.onPersonalAccountAvailable,
+    this.newCardSelected = false,
+    this.onSelectNewCard,
+    this.onPersonalAccountChanged,
     this.onSelectPersonalAccount,
+    this.accountRefreshRevision = 0,
     this.busy = false,
     this.onBusyChanged,
   });
@@ -110,8 +117,11 @@ class _CheckoutSavedCardsPanel extends StatefulWidget {
   final VoidCallback onRetryAvailability;
   final bool active;
   final bool compact;
-  final ValueChanged<bool>? onPersonalAccountAvailable;
+  final bool newCardSelected;
+  final VoidCallback? onSelectNewCard;
+  final ValueChanged<Map<String, dynamic>?>? onPersonalAccountChanged;
   final VoidCallback? onSelectPersonalAccount;
+  final int accountRefreshRevision;
   final bool busy;
   final ValueChanged<bool>? onBusyChanged;
 
@@ -154,6 +164,7 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
         {'personal-account.updated'},
         _loadAccount,
         busy: () => _accountLoading,
+        fallbackInterval: null,
       )..request(immediate: true);
     }
   }
@@ -199,6 +210,9 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
             (oldWidget.available == null && _methods.isEmpty))) {
       unawaited(_load());
     }
+    if (oldWidget.accountRefreshRevision != widget.accountRefreshRevision) {
+      _accountLive?.request(immediate: true);
+    }
     _notifyPicker();
   }
 
@@ -234,9 +248,7 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
         _account = account;
         _accountError = null;
       });
-      widget.onPersonalAccountAvailable?.call(
-        account['enabled'] == true && account['blocked'] != true,
-      );
+      widget.onPersonalAccountChanged?.call(account);
     } catch (error) {
       if (!mounted ||
           revision != _accountLoadRevision ||
@@ -244,7 +256,7 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
         return;
       }
       _setPaymentState(() => _accountError = localizeErrorMessage(error));
-      if (_account == null) widget.onPersonalAccountAvailable?.call(false);
+      if (_account == null) widget.onPersonalAccountChanged?.call(null);
       rethrow;
     } finally {
       if (mounted && revision == _accountLoadRevision) {
@@ -528,11 +540,14 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
     final colors = context.bulkaColors;
     final selectedId = _preferredMethodId(_methods);
     final selected = _methods.where((method) => method['id'] == selectedId);
-    final hasCard = widget.active && selected.isNotEmpty;
+    final hasCard =
+        widget.active && !widget.newCardSelected && selected.isNotEmpty;
     final label = !widget.active
         ? _accountText('title')
         : hasCard
         ? '•••• ${selected.first['lastFour'] ?? ''}'
+        : widget.newCardSelected && widget.api.forteCardSetupAvailable
+        ? _accountText('otherCard')
         : 'checkout_card_payment'.tr;
     return Semantics(
       key: const ValueKey('checkout-payment-selector'),
@@ -566,10 +581,7 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
                   else
                     Icon(
                       widget.active
-                          ? _methods.isEmpty &&
-                                    widget.api.forteCardSetupAvailable
-                                ? Icons.credit_card_off_rounded
-                                : Icons.credit_card_outlined
+                          ? Icons.credit_card_outlined
                           : Icons.account_balance_wallet_outlined,
                       color: colors.brandBrown,
                       size: 22,
@@ -612,7 +624,11 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
         valueListenable: _pickerRevision,
         builder: (context, _, child) => _CheckoutCardPicker(
           methods: _methods,
-          selectedId: widget.active ? _preferredMethodId(_methods) : null,
+          selectedId: widget.active && !widget.newCardSelected
+              ? _preferredMethodId(_methods)
+              : null,
+          newCardAvailable: widget.onSelectNewCard != null,
+          newCardSelected: widget.active && widget.newCardSelected,
           includePaymentMethods: widget.compact,
           personalAccount: _account,
           personalAccountSelected: !widget.active,
@@ -652,6 +668,8 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
       }
     } else if (selected == 'hosted-card') {
       widget.onActivate();
+    } else if (selected == 'new-card') {
+      widget.onSelectNewCard?.call();
     } else {
       if (_methods.any((method) => method['id'] == selected) &&
           widget.available == true) {

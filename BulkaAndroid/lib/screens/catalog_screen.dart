@@ -7,6 +7,7 @@ class CatalogScreen extends StatefulWidget {
     this.hasSelectedOrderType = false,
     this.selectionRevision = 0,
     this.onRequestOrderType,
+    this.onConfirmOrderType,
     this.onRequireAuth,
     this.initialClientUri,
     super.key,
@@ -17,6 +18,7 @@ class CatalogScreen extends StatefulWidget {
   final bool hasSelectedOrderType;
   final int selectionRevision;
   final VoidCallback? onRequestOrderType;
+  final VoidCallback? onConfirmOrderType;
   final Future<bool> Function()? onRequireAuth;
   final Uri? initialClientUri;
 
@@ -94,6 +96,12 @@ class _CatalogScreenState extends State<CatalogScreen>
   BulkaApiClient get _api => widget.api;
 
   String get _orderType => _orderTypeFromWire(widget.orderType).wireValue;
+
+  bool get _hasFulfillmentSelection =>
+      widget.hasSelectedOrderType ||
+      (_orderType == 'delivery'
+          ? _selectedDeliveryAddress != null
+          : _selectedBakeryId.isNotEmpty);
 
   String get _menuEndpoint {
     final query = <String, String>{'orderType': _orderType};

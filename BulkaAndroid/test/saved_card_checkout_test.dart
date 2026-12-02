@@ -85,6 +85,19 @@ void main() {
     expect(requestBody?.containsKey('deliveryFee'), false);
     expect(requestBody?['expectedBonusSpent'], 250);
     expect(requestBody?['useBonuses'], true);
+    expect(requestBody?.containsKey('useNewCard'), false);
+
+    await api.createFortePayment(
+      cartItems: const [
+        {'productId': 'product-1', 'quantity': 1},
+      ],
+      orderType: 'pickup',
+      scheduledAt: '2026-07-28T16:00:00.000Z',
+      checkoutId: '71f0d793-0102-4d2f-a5a1-744d12cffe7c',
+      useNewCard: true,
+    );
+    expect(requestBody?['useNewCard'], true);
+    expect(requestBody?['savedPaymentMethodId'], null);
   });
 
   testWidgets('card picker keeps selection through background refreshes', (

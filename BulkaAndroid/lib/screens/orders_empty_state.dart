@@ -196,36 +196,16 @@ extension _OrdersCartEmptyView on _OrdersScreenState {
         BulkaLayout.bottomNavContentInset(context),
       ),
       children: [
-        Container(
+        Padding(
           key: const ValueKey('cart-empty-state'),
-          padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(BulkaRadii.card),
-            border: Border.all(
-              color: colors.cardBorder,
-              width: BulkaStrokes.hairline,
-            ),
-            boxShadow: BulkaShadows.card,
-          ),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
           child: Column(
             children: [
-              Container(
-                width: 82,
-                height: 82,
-                decoration: BoxDecoration(
-                  color: colors.brandGold.withValues(alpha: 0.16),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: colors.cardBorder,
-                    width: BulkaStrokes.hairline,
-                  ),
-                ),
-                child: Icon(
-                  Icons.shopping_bag_outlined,
-                  size: 38,
-                  color: colors.brandBrown,
-                ),
+              Image.asset(
+                'assets/brand/cart_empty_basket.webp',
+                width: 92,
+                height: 92,
+                excludeFromSemantics: true,
               ),
               const SizedBox(height: 16),
               Text(

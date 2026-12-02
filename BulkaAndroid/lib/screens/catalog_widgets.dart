@@ -44,21 +44,26 @@ class _CatalogProductImage extends StatelessWidget {
     Widget image = ClipRRect(
       borderRadius: borderRadius,
       child: ColoredBox(
-        color: Colors.white,
+        color: context.bulkaColors.surfaceCream,
         child: Center(
           child: Padding(
             padding: imageUrl.isEmpty ? EdgeInsets.zero : safePadding,
-            child: _NetworkImage(
-              url: imageUrl,
-              fit: BoxFit.cover,
-              photo: true,
-              animate: false,
-              semanticLabel: semanticLabel,
-              loadingPlaceholder: DecoratedBox(
-                decoration: placeholderDecoration,
-                child: const _PhotoLoadingIndicator(),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(BulkaRadii.control),
+              child: _NetworkImage(
+                url: imageUrl,
+                fit: BoxFit.cover,
+                photo: true,
+                animate: false,
+                semanticLabel: semanticLabel,
+                loadingPlaceholder: DecoratedBox(
+                  decoration: placeholderDecoration,
+                  child: const _PhotoLoadingIndicator(),
+                ),
+                errorPlaceholder: DecoratedBox(
+                  decoration: placeholderDecoration,
+                ),
               ),
-              errorPlaceholder: DecoratedBox(decoration: placeholderDecoration),
             ),
           ),
         ),
@@ -131,39 +136,42 @@ class _CatalogCategoryChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.bulkaColors;
     return Semantics(
       button: true,
       selected: selected,
-      label: label,
-      child: BulkaPressScale(
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(BulkaRadii.control),
-            child: BulkaButtonSurface(
-              ink: true,
-              tone: selected
-                  ? BulkaButtonTone.choice
-                  : BulkaButtonTone.secondary,
-              child: Container(
-                height: height,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Center(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: selected ? Colors.white : _bulkaBrown,
-                      fontSize: BulkaTypeScale.bodySmall,
-                      fontFamily: _descriptionFont,
-                      height: 1.2,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                    ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(BulkaRadii.control),
+          child: Container(
+            constraints: BoxConstraints(minWidth: 48, minHeight: height),
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: selected ? _bulkaBrown : colors.mutedText,
+                    fontSize: BulkaTypeScale.bodySmall,
+                    fontFamily: _descriptionFont,
+                    height: 1.2,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
-              ),
+                const SizedBox(height: 6),
+                Container(
+                  width: 14,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: selected ? colors.brandGold : Colors.transparent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

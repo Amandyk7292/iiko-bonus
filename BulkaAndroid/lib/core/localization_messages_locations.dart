@@ -480,6 +480,11 @@ const Map<String, Map<String, String>> _locationTranslations = {
     'kk': 'Басқа қала',
     'en': 'Other city',
   },
+  'directory_filter_empty': {
+    'ru': 'В этом городе нет филиалов с таким вариантом заказа.',
+    'kk': 'Бұл қалада осы тапсырыс түрін қолдайтын филиалдар жоқ.',
+    'en': 'No branches in this city offer this order type.',
+  },
   'locations_search_empty': {
     'ru': 'По запросу ничего не найдено.',
     'kk': 'Сұрау бойынша ештеңе табылмады.',

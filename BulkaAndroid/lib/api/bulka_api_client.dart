@@ -352,7 +352,8 @@ class BulkaApiClient {
     final json = await _post('/api/auth/register', {
       'cashierInviteToken': ?normalizedCashierToken,
       if (referralCode != null && referralCode.isNotEmpty)
-        'referralCode': referralCode,
+        'referralCode':
+            PendingReferral.registrationCode(referralCode) ?? referralCode,
       'installationId': await PushNotifications.installationId(),
       'referralDevice': ?referralDevice,
       'phone': phone,
@@ -679,6 +680,7 @@ class BulkaApiClient {
     required String? scheduledAt,
     required String checkoutId,
     String? savedPaymentMethodId,
+    bool useNewCard = false,
     bool useBonuses = false,
     int expectedBonusSpent = 0,
     String? deliveryQuoteToken,
@@ -709,6 +711,7 @@ class BulkaApiClient {
       'deliveryAddress': deliveryAddress?.toOrderPayload(),
       'checkoutId': checkoutId,
       'savedPaymentMethodId': savedPaymentMethodId,
+      if (useNewCard) 'useNewCard': true,
       'additionalPhone': additionalPhone,
       'promoCode': promoCode,
       'comment': comment,
@@ -880,8 +883,19 @@ class BulkaApiClient {
     'amount': amount,
     'language': AppLang.current,
   });
-  Future<Map<String, dynamic>> checkPersonalAccountTopup(String id) =>
-      _get('/api/customer/personal-account/topups/${Uri.encodeComponent(id)}');
+  Future<Map<String, dynamic>> checkPersonalAccountTopup(
+    String id, {
+    bool resume = false,
+  }) => _get(
+    '/api/customer/personal-account/topups/${Uri.encodeComponent(id)}'
+    '${resume ? '?resume=1&language=${AppLang.current}' : ''}',
+  );
+  Future<Map<String, dynamic>> recoverPersonalAccountTopup(
+    String requestId,
+  ) => _get(
+    '/api/customer/personal-account/topups/by-request/'
+    '${Uri.encodeComponent(requestId)}?resume=1&language=${AppLang.current}',
+  );
   String? get forteSavedCardLabel => _forteSavedCardLabel;
   bool _onlineOrderingDisabled = false;
   bool _forteCardSetupAvailable = true;

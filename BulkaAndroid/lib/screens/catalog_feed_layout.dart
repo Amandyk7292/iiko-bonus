@@ -110,8 +110,9 @@ class _CatalogFeedLayout {
   }
 
   double _cardHeight(CatalogProduct product) {
-    final textWidth = cardWidth - 4;
-    var height = cardWidth + 10 + 6;
+    final textWidth = cardWidth - _catalogCardDetailsPadding.horizontal;
+    var height =
+        cardWidth + _catalogCardPhotoGap + _catalogCardDetailsPadding.vertical;
     if (product.badges.any(ProductPhotoSticker.isSticker)) {
       final badgeHeight = _textBadgeHeight(product.badges);
       if (badgeHeight > 0) height += badgeHeight + 6;
@@ -139,6 +140,16 @@ class _CatalogFeedLayout {
           textWidth,
           maxLines: 2,
         );
+    if (product.isStopListed) {
+      height +=
+          _catalogUnavailableSpacing +
+          _textHeight(
+            'catalog_stop_list'.tr,
+            _catalogUnavailableStyle,
+            textWidth,
+            maxLines: 1,
+          );
+    }
     if (showStock && !product.isStopListed && product.inStockCount != null) {
       final pieces = product.unit == 'шт.' || product.unit == 'шт';
       final label =
@@ -282,7 +293,7 @@ extension _CatalogFeedView on _CatalogScreenState {
             child: Align(
               alignment: Alignment.topCenter,
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (var column = 0; column < feed.columns; column++) ...[
                     if (column > 0)

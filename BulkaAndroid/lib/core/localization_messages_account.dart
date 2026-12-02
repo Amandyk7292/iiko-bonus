@@ -187,6 +187,11 @@ const Map<String, Map<String, String>> _accountTranslations = {
     'kk': 'Аккаунтты жою',
     'en': 'Delete account',
   },
+  'delete_account_countdown': {
+    'ru': 'Удалить · {seconds} с',
+    'kk': 'Жою · {seconds} с',
+    'en': 'Delete · {seconds}s',
+  },
   'delete_account_message': {
     'ru':
         'Вы уверены? Действие необратимо, а накопленные бонусы будут удалены.',

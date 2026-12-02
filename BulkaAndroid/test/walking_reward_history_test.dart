@@ -57,7 +57,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text(entry.value), findsOneWidget);
         expect(find.textContaining('+1000'), findsOneWidget);
-        expect(find.byIcon(Icons.directions_walk), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('balance-pedometer-icon')),
+          findsOneWidget,
+        );
         expect(find.textContaining('customer-private-id'), findsNothing);
         expect(find.textContaining('за покупку'), findsNothing);
         expect(tester.takeException(), isNull);

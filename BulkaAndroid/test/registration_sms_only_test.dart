@@ -62,7 +62,7 @@ Future<void> _requestCode(WidgetTester tester) async {
     'Register2026',
   );
   await tester.pump();
-  final button = find.byType(GradientButton);
+  final button = find.byType(FilledButton);
   await tester.ensureVisible(button);
   await tester.tap(button);
   await tester.pumpAndSettle();
@@ -212,7 +212,7 @@ void main() {
       expect(find.text('code_sent_sms'.tr), findsNothing);
       expect(find.text('error_send_code'.tr), findsOneWidget);
       _expectNoChannelOptions();
-      final button = find.byType(GradientButton);
+      final button = find.byType(FilledButton);
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();

@@ -5,6 +5,20 @@ import 'package:bulka_bonus/core/referral_link.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  test('shows just the code and accepts both forms at registration', () {
+    expect(PendingReferral.displayCode('BULKA-1234ABCD'), '1234ABCD');
+    expect(PendingReferral.registrationCode('1234abcd'), 'BULKA-1234ABCD');
+    expect(
+      PendingReferral.registrationCode('BULKA-1234ABCD'),
+      'BULKA-1234ABCD',
+    );
+    expect(
+      PendingReferral.codeFromUri(
+        Uri.parse('https://bulka.com.kz/catalog?ref=1234ABCD'),
+      ),
+      'BULKA-1234ABCD',
+    );
+  });
   test(
     'accepts supported links and rejects unrelated hosts and invalid codes',
     () {

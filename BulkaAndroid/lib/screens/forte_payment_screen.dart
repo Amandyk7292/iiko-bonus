@@ -382,6 +382,7 @@ class FortePaymentScreen extends StatefulWidget {
     this.checkoutId,
     this.cardSetup = false,
     this.personalAccountTopup = false,
+    this.keepCheckoutOpenOnWeb = false,
     this.statusTimeout = const Duration(minutes: 30),
     this.checkoutViewBuilder,
     super.key,
@@ -393,6 +394,7 @@ class FortePaymentScreen extends StatefulWidget {
   final String? checkoutId;
   final bool cardSetup;
   final bool personalAccountTopup;
+  final bool keepCheckoutOpenOnWeb;
   @visibleForTesting
   final Duration statusTimeout;
   @visibleForTesting
@@ -446,9 +448,12 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
       (_) => unawaited(_checkStatus()),
     );
     unawaited(_checkStatus());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_startCheckout());
-    });
+    // Opening a fresh browser tab requires a user gesture.
+    if (!kIsWeb || !widget.keepCheckoutOpenOnWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_startCheckout());
+      });
+    }
   }
 
   Future<void> _checkStatus({bool manual = false}) async {
@@ -549,7 +554,11 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
         uri,
         mode: kIsWeb ? LaunchMode.platformDefault : LaunchMode.inAppBrowserView,
         browserConfiguration: const BrowserConfiguration(showTitle: false),
-        webOnlyWindowName: kIsWeb ? '_self' : null,
+        webOnlyWindowName: !kIsWeb
+            ? null
+            : widget.keepCheckoutOpenOnWeb
+            ? '_blank'
+            : '_self',
       );
       if (!opened && mounted) {
         setState(() => _checkoutError = 'forte_payment_open_failed'.tr);
@@ -809,6 +818,8 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
         ? 'payment_not_charged'.tr
         : verifying
         ? 'forte_payment_pending_hint'.tr
+        : kIsWeb && widget.keepCheckoutOpenOnWeb
+        ? _accountText('checkoutTopupWebHint')
         : 'forte_payment_hint'.tr;
 
     return PopScope(

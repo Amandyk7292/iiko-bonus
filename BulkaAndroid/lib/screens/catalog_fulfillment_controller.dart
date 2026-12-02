@@ -57,18 +57,24 @@ extension _CatalogFulfillmentController on _CatalogScreenState {
 
   Future<void> _selectFulfillmentSource() async {
     await _navigationGate.run(() async {
-      if (_orderType == 'delivery') {
+      final orderType = _orderType;
+      if (orderType == 'delivery') {
         final selected = await Navigator.of(context).push<DeliveryAddress>(
           MaterialPageRoute(builder: (_) => AddressSelectionScreen(api: _api)),
         );
-        if (!mounted || selected == null) return;
+        if (!mounted || _orderType != orderType || selected == null) return;
         BakeryLocation? branch;
         try {
           branch = await _resolveDeliveryBranch(selected);
         } catch (_) {
           branch = null;
         }
-        if (!mounted) return;
+        if (!mounted || _orderType != orderType) return;
+        final prefs = await SharedPreferences.getInstance();
+        if (!mounted || _orderType != orderType) return;
+        await prefs.setString('selected_order_type', orderType);
+        if (!mounted || _orderType != orderType) return;
+        widget.onConfirmOrderType?.call();
         _updateCatalogState(() {
           _selectedDeliveryAddress = selected;
           _selectedBakery = branch?.displayLabel ?? '';
@@ -80,15 +86,26 @@ extension _CatalogFulfillmentController on _CatalogScreenState {
       }
       final selected = await Navigator.of(context).push<String>(
         MaterialPageRoute(
-          builder: (_) => LocationsScreen(orderType: _orderType),
+          builder: (_) => LocationsScreen(orderType: orderType, api: _api),
         ),
       );
-      if (!mounted || selected == null || selected.trim().isEmpty) return;
+      if (!mounted ||
+          _orderType != orderType ||
+          selected == null ||
+          selected.trim().isEmpty) {
+        return;
+      }
       final value = selected.trim();
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('selected_bakery_location', value);
+      if (!mounted || _orderType != orderType) return;
       final selectedId =
-          prefs.getString('selected_bakery_location_id')?.trim() ?? '';
+          prefs.getString('selected_bakery_location_id_$orderType')?.trim() ??
+          '';
+      if (selectedId.isNotEmpty) {
+        await prefs.setString('selected_order_type', orderType);
+        if (!mounted || _orderType != orderType) return;
+        widget.onConfirmOrderType?.call();
+      }
       if (mounted) {
         BakeryLocation? branch;
         if (selectedId.isNotEmpty) {
@@ -99,14 +116,14 @@ extension _CatalogFulfillmentController on _CatalogScreenState {
                   (location) =>
                       location.id == selectedId &&
                       location.active &&
-                      location.supports(_orderType),
+                      location.supports(orderType),
                 )
                 .firstOrNull;
           } catch (_) {
             // The selected label and id still allow the menu to load offline.
           }
         }
-        if (!mounted) return;
+        if (!mounted || _orderType != orderType) return;
         _updateCatalogState(() {
           _selectedBakery = branch?.displayLabel ?? value;
           _selectedBakeryId = branch?.id ?? selectedId;

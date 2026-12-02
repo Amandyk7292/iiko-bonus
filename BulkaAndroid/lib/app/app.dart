@@ -158,6 +158,8 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
   bool _restoreOrdersScreen = false;
   bool _ordersRouteOpen = false;
   PaymentReturnNotice? _pendingPaymentReturnNotice;
+  bool _checkingSavedTopup = false;
+  (String, String, String)? _shownTopupStatus;
   NotificationTarget? _pendingPushTarget;
   RequiredAppUpdate? _requiredAppUpdate;
   late final _deliveryResolution = DeliveryResolutionCoordinator(
@@ -279,6 +281,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
       unawaited(_resumeSessionRecovery());
       _startSessionRecovery();
     } else if (state == AppLifecycleState.resumed && phone != null) {
+      unawaited(_checkSavedTopup());
       unawaited(_refreshProfile(phone));
       unawaited(_refreshWidgetOrder());
       unawaited(PushNotifications.register(_api));
@@ -357,6 +360,9 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
 
   void _handleCustomerEvent(Map<String, dynamic> event) {
     final type = _asString(event['type']);
+    if (_dataEventMatches(event, {'personal-account.updated'})) {
+      unawaited(_checkSavedTopup());
+    }
     if (_dataEventMatches(event, {
       'order.created',
       'order.updated',
@@ -597,6 +603,9 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
     }
 
     if (phone != null && accessToken != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_checkSavedTopup()),
+      );
       _api.trackEvent('app_open');
       unawaited(PushNotifications.register(_api));
       if (prefs.getBool(BulkaPermissionGate.completedKey) == true) {
@@ -616,6 +625,52 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_openPendingPushTarget());
       });
+    }
+  }
+
+  Future<void> _checkSavedTopup() async {
+    final session = _api.sessionCacheScope;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (!mounted ||
+        _booting ||
+        _checkingSavedTopup ||
+        session == null ||
+        !_api.isAuthenticated ||
+        _api.isFamilyChildSession ||
+        _staff.isAuthenticated ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+      return;
+    }
+    _checkingSavedTopup = true;
+    try {
+      final prefs = _prefs ?? await SharedPreferences.getInstance();
+      final pending = _savedAccountTopup(prefs, session);
+      if (pending == null || session != _api.sessionCacheScope) return;
+      final requestId = pending.requestId;
+      final result = requestId != null
+          ? await _api.recoverPersonalAccountTopup(requestId)
+          : await _api.checkPersonalAccountTopup(pending.operationId!);
+      final status = _terminalAccountTopupStatus(result);
+      if (!mounted ||
+          session != _api.sessionCacheScope ||
+          _savedAccountTopup(prefs, session) != pending ||
+          status == null) {
+        return;
+      }
+      final notice = (session, requestId ?? pending.operationId!, status);
+      if (_shownTopupStatus == notice) return;
+      final context = _navigatorKey.currentContext;
+      if (context == null || !context.mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      if (messenger == null) return;
+      _shownTopupStatus = notice;
+      messenger.showSnackBar(
+        bulkaSnackBar(content: Text(_accountText(status))),
+      );
+    } catch (_) {
+      // An interrupted lookup leaves the original request available to recover.
+    } finally {
+      _checkingSavedTopup = false;
     }
   }
 
@@ -975,6 +1030,10 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
   }
 
   Future<void> _refreshProfileAfterMutation() async {
+    if (_sessionRecoveryPending) {
+      await _resumeSessionRecovery();
+      return;
+    }
     final phone = _savedPhone;
     if (phone == null) return;
     _profileMutationRevision++;
@@ -1882,6 +1941,12 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
       api: _api,
       customer: customer,
       transactions: _booting ? const [] : _transactions,
+      restoringProfile: kIsWeb && _booting,
+      profileNeedsRecovery:
+          kIsWeb &&
+          !_booting &&
+          (_sessionRecoveryPending ||
+              (_api.isAuthenticated && customer == null)),
       onLogout: _logout,
       onRefreshProfile: _refreshProfileAfterMutation,
       onAvatarSaved: _applySavedAvatar,

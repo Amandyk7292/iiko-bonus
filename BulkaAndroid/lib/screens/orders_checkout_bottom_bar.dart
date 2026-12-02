@@ -3,6 +3,8 @@ part of '../main.dart';
 extension _CheckoutBottomBar on _CheckoutScreenState {
   Widget _buildCheckoutBottomBar(BuildContext context) {
     final colors = context.bulkaColors;
+    final shortfall = _onlineOrderingDisabled ? 0 : _accountShortfallMinor;
+    final topupAmount = _shortfallTopupAmount;
     return Container(
       key: const ValueKey('checkout-sticky-action'),
       padding: EdgeInsets.fromLTRB(
@@ -88,28 +90,71 @@ extension _CheckoutBottomBar on _CheckoutScreenState {
             ],
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: GradientButton(
-              key: const ValueKey('checkout-submit'),
-              onPressed: _canSubmit ? _submit : null,
-              loading: _isSubmitting,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  _onlineOrderingDisabled
-                      ? 'checkout_online_ordering_disabled_button'.tr
-                      : 'cart_checkout'.tr,
-                  maxLines: 1,
-                  style: const TextStyle(
-                    fontFamily: _headingFont,
-                    fontSize: BulkaTypeScale.body,
-                    fontWeight: FontWeight.w700,
+          if (shortfall > 0)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _accountText(
+                      'shortfall',
+                    ).replaceFirst('{amount}', _accountMoney(shortfall / 100)),
+                    style: TextStyle(
+                      color: colors.brandBrown,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      if (_forteAvailable == true)
+                        TextButton(
+                          key: const ValueKey('checkout-shortfall-pay-card'),
+                          onPressed: _isSubmitting ? null : _selectNewCard,
+                          child: Text(_accountText('payByCard')),
+                        ),
+                      if (topupAmount != null)
+                        TextButton(
+                          key: const ValueKey('checkout-shortfall-topup'),
+                          onPressed: _isSubmitting
+                              ? null
+                              : () => _topUpShortfall(topupAmount),
+                          child: Text(
+                            _accountText('topupShortfall').replaceFirst(
+                              '{amount}',
+                              _accountMoney(topupAmount.toDouble()),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              child: GradientButton(
+                key: const ValueKey('checkout-submit'),
+                onPressed: _canSubmit ? _submit : null,
+                loading: _isSubmitting,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _onlineOrderingDisabled
+                        ? 'checkout_online_ordering_disabled_button'.tr
+                        : 'cart_checkout'.tr,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontFamily: _headingFont,
+                      fontSize: BulkaTypeScale.body,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

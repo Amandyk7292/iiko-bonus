@@ -762,10 +762,12 @@ class _WalkingProgressRing extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.directions_walk,
-                      size: 24,
-                      color: colors.brandBrown,
+                    Image.asset(
+                      'assets/brand/pedometer.webp',
+                      width: 30,
+                      height: 24,
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
                     ),
                     const SizedBox(height: 6),
                     Text(

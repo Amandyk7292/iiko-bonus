@@ -126,7 +126,7 @@ extension _LoginOtpWidgets on _LoginScreenState {
                 height: pinSize,
                 textStyle: pinTextStyle,
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  color: _authControlBackground,
                   borderRadius: BorderRadius.circular(BulkaRadii.control),
                   border: Border.all(color: _bulkaBrown.withValues(alpha: 0.3)),
                   boxShadow: [
@@ -143,7 +143,7 @@ extension _LoginOtpWidgets on _LoginScreenState {
                 height: pinSize,
                 textStyle: pinTextStyle,
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  color: _authControlBackground,
                   borderRadius: BorderRadius.circular(BulkaRadii.control),
                   border: Border.all(color: _bulkaBrown, width: 2),
                   boxShadow: [
@@ -160,7 +160,7 @@ extension _LoginOtpWidgets on _LoginScreenState {
                 height: pinSize,
                 textStyle: pinTextStyle.copyWith(color: _authErrorRed),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  color: _authControlBackground,
                   borderRadius: BorderRadius.circular(BulkaRadii.control),
                   border: Border.all(color: _authErrorRed, width: 2),
                 ),
@@ -223,11 +223,10 @@ extension _LoginOtpWidgets on _LoginScreenState {
         _InlineAlert(message: _error!, icon: Icons.error_rounded),
       ],
       const SizedBox(height: 26),
-      _PrimaryButton(
+      _AuthSubmitButton(
         text: isRegistration
             ? 'auth_continue_registration'.tr
             : 'auth_save_new_password'.tr,
-        icon: Icons.arrow_forward_rounded,
         loading: _loading,
         onPressed: _otpController.text.length == _otpCodeLength
             ? isRegistration

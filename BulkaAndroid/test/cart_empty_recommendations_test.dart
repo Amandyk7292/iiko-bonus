@@ -59,6 +59,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byType(AppBar), findsNothing);
+    final emptyState = find.byKey(const ValueKey('cart-empty-state'));
+    expect(tester.widget(emptyState), isA<Padding>());
+    final illustration = tester.widget<Image>(
+      find.descendant(of: emptyState, matching: find.byType(Image)),
+    );
+    expect(
+      illustration.image,
+      const AssetImage('assets/brand/cart_empty_basket.webp'),
+    );
     expect(find.text('Корзина пока пуста'), findsOneWidget);
     expect(find.text('Ой!'), findsNothing);
     expect(find.text('Ничего не найдено!'), findsNothing);

@@ -12,6 +12,8 @@ class MainShell extends StatefulWidget {
     required this.transactions,
     required this.onLogout,
     required this.onRefreshProfile,
+    this.restoringProfile = false,
+    this.profileNeedsRecovery = false,
     this.onAvatarSaved,
     this.onRequireAuth,
     this.initialTab = 0,
@@ -30,6 +32,8 @@ class MainShell extends StatefulWidget {
   final List<BonusTransaction> transactions;
   final Future<void> Function() onLogout;
   final Future<void> Function() onRefreshProfile;
+  final bool restoringProfile;
+  final bool profileNeedsRecovery;
   final CustomerAvatarSavedCallback? onAvatarSaved;
   final Future<bool> Function()? onRequireAuth;
   final int initialTab;
@@ -265,7 +269,7 @@ class _MainShellState extends State<MainShell> {
     final prefs = await SharedPreferences.getInstance();
     final savedOrderType = prefs.getString('selected_order_type')?.trim() ?? '';
     final restored = _orderTypeFromWire(savedOrderType).wireValue;
-    if (mounted && _catalogSelectionRevision == 0) {
+    if (mounted && _catalogSelectionRevision == 0 && !_hasCatalogOrderType) {
       setState(() {
         _catalogOrderType = restored;
         _hasCatalogOrderType = savedOrderType.isNotEmpty;
@@ -412,6 +416,11 @@ class _MainShellState extends State<MainShell> {
         hasSelectedOrderType: _hasCatalogOrderType,
         selectionRevision: _catalogSelectionRevision,
         onRequestOrderType: () => _changeTab(0),
+        onConfirmOrderType: () {
+          if (!_hasCatalogOrderType) {
+            setState(() => _hasCatalogOrderType = true);
+          }
+        },
         onRequireAuth: _requireAuth,
         initialClientUri: _pendingCatalogProduct ?? clientRouteNotifier.value,
       ),
@@ -435,7 +444,13 @@ class _MainShellState extends State<MainShell> {
         key: const PageStorageKey('locations-tab'),
         api: widget.api,
       ),
-      if (customer == null || widget.staff?.isAuthenticated == true)
+      if (customer == null &&
+          widget.staff?.isAuthenticated != true &&
+          (widget.restoringProfile || widget.profileNeedsRecovery))
+        _RestoringProfileScreen(
+          onRetry: widget.profileNeedsRecovery ? widget.onRefreshProfile : null,
+        )
+      else if (customer == null || widget.staff?.isAuthenticated == true)
         AccountProfileScreen(
           key: const PageStorageKey('guest-profile-tab'),
           onSignIn: _requireAuth,
@@ -491,7 +506,7 @@ class _MainShellState extends State<MainShell> {
             final useDesktopNavigation = constraints.maxWidth >= 900;
             if (useDesktopNavigation) {
               return Scaffold(
-                backgroundColor: Theme.of(context).colorScheme.surface,
+                backgroundColor: _storefrontBackground,
                 body: Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
@@ -510,6 +525,7 @@ class _MainShellState extends State<MainShell> {
               );
             }
             return Scaffold(
+              backgroundColor: _storefrontBackground,
               extendBody: true,
               body: BulkaAdaptiveFrame(child: tabSwitcher),
               bottomNavigationBar: FloatingNavBar(
@@ -678,7 +694,6 @@ class FloatingNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final cartCount = context.select<CartProvider, int>(
       (cart) => cart.itemCount,
     );
@@ -698,22 +713,15 @@ class FloatingNavBar extends StatelessWidget {
       height: BulkaLayout.navigationBarHeight(context) + safeBottom,
       padding: EdgeInsets.only(bottom: safeBottom),
       decoration: BoxDecoration(
-        color: scheme.surface,
+        color: _storefrontBackground,
         border: Border(
           top: BorderSide(
             color: highContrast
                 ? context.bulkaColors.cardBorder
-                : Colors.white.withValues(alpha: 0.72),
+                : _customerNavigationDivider,
             width: BulkaStrokes.hairline,
           ),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: _cocoa.withValues(alpha: 0.06),
-            blurRadius: 14,
-            offset: const Offset(0, -3),
-          ),
-        ],
       ),
       child: Material(
         color: Colors.transparent,
@@ -758,20 +766,7 @@ class FloatingNavBar extends StatelessWidget {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            gradient: _bulkaGlassGradient,
-                            border: Border.all(
-                              color: context.bulkaColors.brandBrown.withValues(
-                                alpha: 0.72,
-                              ),
-                              width: BulkaStrokes.hairline,
-                            ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x2BFFB300),
-                                blurRadius: 7,
-                                offset: Offset(0, 2),
-                              ),
-                            ],
+                            color: _lightCardHighlight,
                           ),
                         ),
                       ),
@@ -1087,6 +1082,32 @@ class _NavItem {
   final bool prominent;
 }
 
+class _RestoringProfileScreen extends StatelessWidget {
+  const _RestoringProfileScreen({this.onRetry});
+
+  final Future<void> Function()? onRetry;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _storefrontBackground,
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox.square(
+            dimension: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(height: 12),
+          Text('splash_loading_profile'.tr),
+          if (onRetry != null)
+            TextButton(onPressed: onRetry, child: Text('retry'.tr)),
+        ],
+      ),
+    ),
+  );
+}
+
 class AccountProfileScreen extends StatelessWidget {
   const AccountProfileScreen({
     required this.onSignIn,
@@ -1111,9 +1132,8 @@ class AccountProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
-    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: scheme.surface,
+      backgroundColor: _storefrontBackground,
       body: SafeArea(
         bottom: false,
         child: ListView(
@@ -1124,15 +1144,6 @@ class AccountProfileScreen extends StatelessWidget {
             BulkaLayout.bottomNavContentInset(context),
           ),
           children: [
-            Text(
-              'guest_profile_title'.tr,
-              style: const TextStyle(
-                fontFamily: _headingFont,
-                fontSize: BulkaTypeScale.pageTitle,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 20),
             Semantics(
               container: true,
               explicitChildNodes: true,
@@ -1152,7 +1163,7 @@ class AccountProfileScreen extends StatelessWidget {
                       width: 72,
                       height: 72,
                       decoration: BoxDecoration(
-                        color: colors.brandGold.withValues(alpha: 0.18),
+                        color: _authControlBackground,
                         shape: BoxShape.circle,
                       ),
                       child: ExcludeSemantics(
@@ -1195,10 +1206,10 @@ class AccountProfileScreen extends StatelessWidget {
                       const SizedBox(height: 20),
                       SizedBox(
                         width: double.infinity,
-                        child: FilledButton.icon(
+                        child: _AuthSubmitButton(
                           onPressed: () => unawaited(onSignIn()),
-                          icon: const Icon(Icons.login_rounded),
-                          label: Text('guest_sign_in'.tr),
+                          loading: false,
+                          text: 'guest_sign_in'.tr,
                         ),
                       ),
                     ],

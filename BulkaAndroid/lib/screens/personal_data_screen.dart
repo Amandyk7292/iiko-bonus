@@ -34,7 +34,6 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
   late TextEditingController _nameController;
   late TextEditingController _lastNameController;
   late TextEditingController _birthDateController;
-  late TextEditingController _emailController;
 
   String? _selectedGender;
   String? _selectedCity;
@@ -59,7 +58,6 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
     _selectedCity = widget.customer.region;
     _selectedAvatarKey = widget.customer.avatarKey;
     _selectedAvatarUrl = widget.customer.avatarUrl;
-    _emailController = TextEditingController(text: widget.customer.email ?? '');
 
     _selectedGender = widget.customer.gender;
     _birthDate = widget.customer.birthDate;
@@ -109,7 +107,6 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
     _nameController.dispose();
     _lastNameController.dispose();
     _birthDateController.dispose();
-    _emailController.dispose();
     super.dispose();
   }
 
@@ -139,12 +136,6 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
       _showInfoMessage('invalid_date'.tr, isError: true);
       return;
     }
-    final email = _emailController.text.trim();
-    if (email.isNotEmpty &&
-        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-      _showInfoMessage('invalid_email'.tr, isError: true);
-      return;
-    }
     setState(() => _isLoading = true);
     try {
       await widget.api.updateProfile(
@@ -153,7 +144,6 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
         lastName: _lastNameController.text.trim(),
         gender: _selectedGender,
         birthDate: _birthDate,
-        email: email.isEmpty ? null : email,
         region: _selectedCity ?? widget.customer.region ?? '',
         avatarKey: _selectedAvatarKey == 'custom' ? null : _selectedAvatarKey,
       );
@@ -249,36 +239,7 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
       animationStyle: BulkaMotion.reduced(context)
           ? AnimationStyle.noAnimation
           : null,
-      builder: (context) => BulkaActionDialog(
-        title: Text(
-          'delete_account_title'.tr,
-          style: const TextStyle(fontFamily: _headingFont),
-        ),
-        content: Text('delete_account_message'.tr),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BulkaRadii.control),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(
-              'cancel_btn'.tr,
-              style: const TextStyle(color: Colors.grey),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              'delete_btn'.tr,
-              style: const TextStyle(
-                fontFamily: _headingFont,
-                color: Colors.red,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
-      ),
+      builder: (context) => const _DeleteAccountDialog(),
     );
 
     if (confirm == true) {
@@ -510,46 +471,24 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
     );
   }
 
-  Widget _buildTextField(
-    String label,
-    TextEditingController controller, {
-    bool readOnly = false,
-    VoidCallback? onTap,
-    Widget? badge,
-    TextInputType? keyboardType,
-  }) {
+  Widget _buildTextField(String label, TextEditingController controller) {
     final colors = context.bulkaColors;
     final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: BulkaTypeScale.body,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            ?badge,
-          ],
+        Text(
+          label,
+          style: TextStyle(
+            color: scheme.onSurface,
+            fontSize: BulkaTypeScale.body,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 8),
         TextField(
           controller: controller,
           enabled: !_isLoading,
-          readOnly: readOnly,
-          onTap: onTap,
-          keyboardType: keyboardType,
-          autofillHints: keyboardType == TextInputType.emailAddress
-              ? const [AutofillHints.email]
-              : null,
-          autocorrect: keyboardType != TextInputType.emailAddress,
           style: TextStyle(
             fontSize: BulkaTypeScale.body,
             color: scheme.onSurface,
@@ -561,12 +500,6 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
               horizontal: 16,
               vertical: 14,
             ),
-            suffixIcon: onTap != null
-                ? const Icon(
-                    Icons.chevron_right_rounded,
-                    color: Color(0xFFFFC107),
-                  )
-                : null,
           ),
         ),
         const SizedBox(height: 20),
@@ -840,35 +773,6 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
                     // Date of Birth
                     _buildDateField(),
 
-                    _buildTextField(
-                      'email_label'.tr,
-                      _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      badge: widget.customer.emailVerified
-                          ? Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _successGreen.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(
-                                  BulkaRadii.control,
-                                ),
-                              ),
-                              child: Text(
-                                'email_verified'.tr,
-                                style: const TextStyle(
-                                  fontFamily: _headingFont,
-                                  color: _successGreen,
-                                  fontSize: BulkaTypeScale.caption,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            )
-                          : null,
-                    ),
-
                     // City Dropdown
                     _buildCityDropdown(),
 
@@ -926,6 +830,69 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
       key: const ValueKey('personal-data-pop-scope'),
       canPop: !_isLoading && !_isAvatarSaving,
       child: scaffold,
+    );
+  }
+}
+
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  static const _delaySeconds = 10;
+  int _secondsLeft = _delaySeconds;
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final remaining = _delaySeconds - timer.tick;
+      if (remaining <= 0) timer.cancel();
+      setState(() => _secondsLeft = remaining);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canDelete = _secondsLeft <= 0;
+    return BulkaActionDialog(
+      title: Text(
+        'delete_account_title'.tr,
+        style: const TextStyle(fontFamily: _headingFont),
+      ),
+      content: Text('delete_account_message'.tr),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(BulkaRadii.control),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text('cancel_btn'.tr),
+        ),
+        TextButton(
+          onPressed: canDelete ? () => Navigator.pop(context, true) : null,
+          child: Text(
+            canDelete
+                ? 'delete_btn'.tr
+                : 'delete_account_countdown'.trArgs({'seconds': _secondsLeft}),
+            style: TextStyle(
+              color: canDelete ? Theme.of(context).colorScheme.error : null,
+              fontFamily: _headingFont,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

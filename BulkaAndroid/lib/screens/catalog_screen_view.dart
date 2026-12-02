@@ -2,7 +2,7 @@ part of '../main.dart';
 
 extension _CatalogScreenView on _CatalogScreenState {
   double get _catalogSearchHeight => max(
-    56,
+    48,
     MediaQuery.textScalerOf(context).scale(BulkaTypeScale.body) * 1.3 + 24,
   );
 
@@ -12,7 +12,7 @@ extension _CatalogScreenView on _CatalogScreenState {
   );
 
   double _catalogToolsHeight(bool categories) =>
-      _catalogSearchHeight + 12 + (categories ? _catalogCategoryHeight + 8 : 0);
+      _catalogSearchHeight + 8 + (categories ? _catalogCategoryHeight + 8 : 0);
 
   Widget _buildCatalogToolsHeader({
     required bool showCategorySelector,
@@ -28,7 +28,7 @@ extension _CatalogScreenView on _CatalogScreenState {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Row(
             children: [
               Expanded(
@@ -100,7 +100,8 @@ extension _CatalogScreenView on _CatalogScreenState {
                   foregroundColor: _favoritesOnly
                       ? Colors.white
                       : colors.brandBrown,
-                  minimumSize: const Size(48, 48),
+                  fixedSize: Size(48, _catalogSearchHeight),
+                  padding: EdgeInsets.zero,
                   side: BorderSide(color: colors.cardBorder),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(BulkaRadii.control),
@@ -116,7 +117,6 @@ extension _CatalogScreenView on _CatalogScreenState {
               const SizedBox(width: 4),
               _buildFilterButton(
                 filterActive: _filterActive,
-                iconOnly: true,
                 key: const ValueKey('catalog-results-filter'),
               ),
             ],
@@ -131,7 +131,7 @@ extension _CatalogScreenView on _CatalogScreenState {
                 key: const ValueKey('catalog-category-strip'),
                 controller: _categoryStripController,
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(7, 0, 7, 8),
                 child: Row(
                   children: [
                     for (final category in [
@@ -143,7 +143,7 @@ extension _CatalogScreenView on _CatalogScreenState {
                           category,
                           () => GlobalKey(),
                         ),
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.only(right: 3),
                         child: _CatalogCategoryChip(
                           key: ValueKey('catalog-category-chip-$category'),
                           label: category == _catalogAllCategoryKey
@@ -164,20 +164,17 @@ extension _CatalogScreenView on _CatalogScreenState {
             child: Padding(
               key: const ValueKey('catalog-category-skeleton-strip'),
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(
-                children: [
-                  _CatalogSkeletonBox(
-                    width: 68,
-                    height: _catalogCategoryHeight,
-                    radius: 24,
-                  ),
-                  const SizedBox(width: 8),
-                  _CatalogSkeletonBox(
-                    width: 120,
-                    height: _catalogCategoryHeight,
-                    radius: 24,
-                  ),
-                ],
+              child: SizedBox(
+                height: _catalogCategoryHeight,
+                child: const Row(
+                  children: [
+                    _CatalogSkeletonBox(width: 30, height: 10, radius: 4),
+                    SizedBox(width: 22),
+                    _CatalogSkeletonBox(width: 64, height: 10, radius: 4),
+                    SizedBox(width: 22),
+                    _CatalogSkeletonBox(width: 47, height: 10, radius: 4),
+                  ],
+                ),
               ),
             ),
           ),
@@ -194,64 +191,51 @@ extension _CatalogScreenView on _CatalogScreenState {
         ? (_selectedDeliveryAddress?.displayAddress ??
               'checkout_select_delivery_address'.tr)
         : (branchName.isEmpty ? 'catalog_action'.tr : branchName);
+    final label = '$_catalogMenuTitle · $caption';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Semantics(
         button: true,
-        label: '$_catalogMenuTitle. $caption',
-        child: Material(
-          color: colors.surfaceCream,
+        label: label,
+        onTap: _selectFulfillmentSource,
+        excludeSemantics: true,
+        child: InkWell(
+          key: ValueKey('catalog-fulfillment-banner-$_orderType'),
+          onTap: _selectFulfillmentSource,
           borderRadius: BorderRadius.circular(BulkaRadii.control),
-          child: InkWell(
-            key: ValueKey('catalog-fulfillment-banner-$_orderType'),
-            onTap: _selectFulfillmentSource,
-            borderRadius: BorderRadius.circular(BulkaRadii.control),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Row(
-                  children: [
-                    Icon(
-                      _orderType == 'delivery'
-                          ? Icons.delivery_dining_outlined
-                          : Icons.storefront_outlined,
-                      color: colors.brandBrown,
-                      size: 24,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _catalogMenuTitle,
-                            style: TextStyle(
-                              fontFamily: _descriptionFont,
-                              fontSize: 14,
-                              height: 1.25,
-                              fontWeight: FontWeight.w700,
-                              color: colors.brandBrown,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            caption,
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 1.25,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                        ],
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.location_on_outlined,
+                  color: colors.mutedText,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Tooltip(
+                    message: label,
+                    excludeFromSemantics: true,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: _descriptionFont,
+                        fontSize: BulkaTypeScale.caption,
+                        color: colors.mutedText,
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Icon(Icons.chevron_right_rounded, color: colors.brandBrown),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.mutedText,
+                  size: 18,
+                ),
+              ],
             ),
           ),
         ),
@@ -259,11 +243,7 @@ extension _CatalogScreenView on _CatalogScreenState {
     );
   }
 
-  Widget _buildFilterButton({
-    required bool filterActive,
-    required bool iconOnly,
-    Key? key,
-  }) {
+  Widget _buildFilterButton({required bool filterActive, Key? key}) {
     final colors = context.bulkaColors;
     return IconButton(
       key: key,
@@ -274,7 +254,8 @@ extension _CatalogScreenView on _CatalogScreenState {
             ? _bulkaYellow
             : Theme.of(context).colorScheme.surface,
         foregroundColor: colors.brandBrown,
-        minimumSize: const Size(48, 48),
+        fixedSize: Size(48, _catalogSearchHeight),
+        padding: EdgeInsets.zero,
         side: BorderSide(
           color: filterActive ? _bulkaYellow : colors.cardBorder,
         ),

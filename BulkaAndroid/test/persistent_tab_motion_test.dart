@@ -20,7 +20,8 @@ class _MotionApi extends BulkaApiClient {
   Stream<Map<String, dynamic>> get customerEvents => const Stream.empty();
 
   @override
-  Future<List<PromoStory>> getStories({bool includeBanners = false}) async => const [];
+  Future<List<PromoStory>> getStories({bool includeBanners = false}) async =>
+      const [];
 }
 
 Finder _slot(int index) =>
@@ -89,6 +90,7 @@ Future<void> _openCustomer(
   bool reduced = false,
   TargetPlatform platform = TargetPlatform.android,
   ValueNotifier<Customer?>? account,
+  bool Function()? isRestoringProfile,
 }) async {
   _usePhoneViewport(tester);
   SharedPreferences.setMockInitialValues({
@@ -113,6 +115,7 @@ Future<void> _openCustomer(
   Widget shell(Customer? customer) => MainShell(
     api: api,
     customer: customer,
+    restoringProfile: isRestoringProfile?.call() ?? false,
     transactions: const [],
     onLogout: () async {},
     onRefreshProfile: () async {},
@@ -182,7 +185,7 @@ void main() {
     appLanguageNotifier.value = 'ru';
   });
 
-  testWidgets('reused tabs receive profile changes and clear on logout', (
+  testWidgets('profile waits for session restoration and clears on logout', (
     tester,
   ) async {
     const customer = Customer(
@@ -197,11 +200,25 @@ void main() {
       vipThreshold: 0,
       tier: null,
     );
-    final account = ValueNotifier<Customer?>(customer);
+    final account = ValueNotifier<Customer?>(null);
+    var restoring = true;
     addTearDown(account.dispose);
-    await _openCustomer(tester, account: account);
+    await _openCustomer(
+      tester,
+      account: account,
+      isRestoringProfile: () => restoring,
+    );
     await _selectCustomer(tester, 4);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('Загрузка профиля…'), findsOneWidget);
+    expect(
+      find.byType(AccountProfileScreen, skipOffstage: false),
+      findsNothing,
+    );
+    restoring = false;
+    account.value = customer;
     await tester.pumpAndSettle();
+    expect(find.byType(ProfileScreen), findsOneWidget);
     await _selectCustomer(tester, 1);
     await tester.pumpAndSettle();
     final updated = Customer.fromJson({...customer.toJson(), 'balance': 200});

@@ -23,6 +23,7 @@ extension _OrdersPayment on _OrdersScreenState {
       deliveryAddress: details.deliveryAddress,
       checkoutId: details.checkoutId,
       savedPaymentMethodId: details.savedPaymentMethodId,
+      useNewCard: details.useNewCard,
       useBonuses: details.useBonuses,
       expectedBonusSpent: details.bonusSpent,
       deliveryQuoteToken: details.deliveryQuoteToken,
@@ -102,29 +103,69 @@ extension _CheckoutPaymentOptions on _CheckoutScreenState {
     api: widget.api,
     available: _forteAvailable,
     selectedMethodId: _selectedPaymentMethodId,
-    onPersonalAccountAvailable: (available) {
-      if (_personalAccountAvailable == available) return;
-      _updateCheckoutState(() => _personalAccountAvailable = available);
+    newCardSelected: _usesNewCard,
+    onSelectNewCard: _selectNewCard,
+    accountRefreshRevision: _accountRefreshRevision,
+    onPersonalAccountChanged: (account) {
+      final available =
+          account?['enabled'] == true && account?['blocked'] != true;
+      final balance = account == null ? null : _asDouble(account['balance']);
+      final canTopUp = available && account?['canTopUp'] == true;
+      if (_personalAccountAvailable == available &&
+          _personalAccountBalance == balance &&
+          _personalAccountCanTopUp == canTopUp) {
+        return;
+      }
+      _updateCheckoutState(() {
+        _personalAccountAvailable = available;
+        _personalAccountBalance = balance;
+        _personalAccountCanTopUp = canTopUp;
+      });
     },
     onSelectPersonalAccount: () {
       if (_isSubmitting) return;
       _updateCheckoutState(() => _usePersonalAccount = true);
     },
     onDefaultResolved: (methodId) {
-      if (_selectedPaymentMethodId == methodId) return;
-      _updateCheckoutState(() => _selectedPaymentMethodId = methodId);
+      if (_selectedPaymentMethodId == methodId && _savedCardsResolved) return;
+      _updateCheckoutState(() {
+        _selectedPaymentMethodId = methodId;
+        _savedCardsResolved = true;
+      });
     },
     onSelect: (methodId) {
       if (_isSubmitting) return;
       _updateCheckoutState(() {
         _selectedPaymentMethodId = methodId;
+        _payWithNewCard = false;
         _usePersonalAccount = false;
       });
     },
     onActivate: () {
-      if (_isSubmitting) return;
-      _updateCheckoutState(() => _usePersonalAccount = false);
+      _selectNewCard();
     },
     onRetryAvailability: () => unawaited(_loadPaymentAvailability()),
   );
+
+  void _selectNewCard() {
+    if (_isSubmitting || _forteAvailable != true) return;
+    _updateCheckoutState(() {
+      _payWithNewCard = true;
+      _usePersonalAccount = false;
+    });
+  }
+
+  Future<void> _topUpShortfall(int amount) async {
+    if (_isSubmitting || amount != _shortfallTopupAmount) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => PersonalAccountScreen(
+          api: widget.api,
+          initialBalance: _personalAccountBalance,
+          checkoutTopupAmount: amount,
+        ),
+      ),
+    );
+    if (mounted) _updateCheckoutState(() => _accountRefreshRevision++);
+  }
 }

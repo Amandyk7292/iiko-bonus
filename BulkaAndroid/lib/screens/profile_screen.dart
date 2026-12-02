@@ -281,7 +281,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: _storefrontBackground,
       body: SafeArea(
         // The scroll padding already reserves the overlaid navigation bar.
         bottom: false,
@@ -295,100 +295,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Top Bar
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  SizedBox(
-                    width: 48 + MediaQuery.textScalerOf(context).scale(24),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: InkWell(
-                        onTap: _showLanguageBottomSheet,
-                        borderRadius: BorderRadius.circular(BulkaRadii.control),
-                        child: BulkaButtonSurface(
-                          ink: true,
-                          tone: BulkaButtonTone.secondary,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 44),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 6,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.language_rounded,
-                                    color: colors.brandBrown,
-                                    size: 22,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Flexible(
-                                    child: Text(
-                                      _langCode,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.clip,
-                                      style: TextStyle(
-                                        color: colors.brandBrown,
-                                        fontSize: BulkaTypeScale.body,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                  TextButton.icon(
+                    onPressed: _showLanguageBottomSheet,
+                    icon: const Icon(Icons.language_rounded, size: 22),
+                    label: Text(_langCode),
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.brandBrown,
+                      minimumSize: const Size(48, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
                     ),
                   ),
-                  if (MediaQuery.textScalerOf(context).scale(1) > 1.3)
-                    const Spacer()
-                  else
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: _BulkaPageTitle(
-                          'profile_title'.tr,
-                          key: const ValueKey('profile-page-title'),
-                          color: colors.brandBrown,
-                        ),
-                      ),
-                    ),
-                  SizedBox(
-                    width: 48 + MediaQuery.textScalerOf(context).scale(24),
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: _LogoutSplitButton(onLogout: _confirmLogout),
-                    ),
-                  ),
+                  _LogoutSplitButton(onLogout: _confirmLogout),
                 ],
               ),
+              const SizedBox(height: 12),
 
-              if (MediaQuery.textScalerOf(context).scale(1) > 1.3)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: _BulkaPageTitle(
-                      'profile_title'.tr,
-                      key: const ValueKey('profile-page-title'),
-                      color: colors.brandBrown,
-                    ),
-                  ),
-                ),
-
-              const SizedBox(height: 20),
-
-              // User Profile Card
               // User Profile Card
               InkWell(
                 onTap: _openPersonalData,
                 borderRadius: BorderRadius.circular(BulkaRadii.card),
                 child: Container(
                   decoration: BoxDecoration(
-                    gradient: BulkaButtonSurface.ivoryGradient,
+                    color: colors.surfaceCream,
                     borderRadius: BorderRadius.circular(BulkaRadii.card),
                     border: Border.all(
                       color: colors.cardBorder,
@@ -467,7 +398,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               // Menu List Card
               Container(
                 decoration: BoxDecoration(
-                  gradient: BulkaButtonSurface.ivoryGradient,
+                  color: colors.surfaceCream,
                   borderRadius: BorderRadius.circular(BulkaRadii.card),
                   border: Border.all(color: colors.cardBorder),
                 ),
@@ -477,22 +408,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       icon: Icons.shopping_bag_outlined,
                       title: 'menu_orders'.tr,
                       onTap: _openOrders,
-                    ),
-                    const Divider(
-                      height: 1,
-                      indent: 60,
-                      endIndent: 20,
-                      color: Color(0xFFF3F3F3),
-                    ),
-                    _ProfileMenuItem(
-                      icon: Icons.qr_code_2_rounded,
-                      title: fortuneText('title'),
-                      onTap: () => _openPage(
-                        (_) => FortunePrizesScreen(
-                          api: widget.api,
-                          onRefreshProfile: widget.onRefreshProfile,
-                        ),
-                      ),
                     ),
                     _ProfileMenuItem(
                       icon: Icons.credit_card_rounded,

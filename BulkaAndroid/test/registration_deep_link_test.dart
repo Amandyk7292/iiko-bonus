@@ -320,8 +320,8 @@ void main() {
           find.byKey(const ValueKey('auth-confirm-password-field')),
           'Register2026',
         );
-        await tester.ensureVisible(find.byType(GradientButton));
-        await tester.tap(find.byType(GradientButton));
+        await tester.ensureVisible(find.byType(FilledButton));
+        await tester.tap(find.byType(FilledButton));
         await tester.pumpAndSettle();
         expect(registrations, 1);
         expect(find.text('Код отправлен по SMS.'), findsOneWidget);

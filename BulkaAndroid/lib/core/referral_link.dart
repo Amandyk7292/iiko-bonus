@@ -3,15 +3,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 class PendingReferral {
   static const key = 'pendingReferralCodeV1';
 
+  static final _codePattern = RegExp(r'^(?:BULKA-)?([A-Z0-9]{8})$');
+
+  static String displayCode(String code) =>
+      _codePattern.firstMatch(code.trim().toUpperCase())?.group(1) ?? code;
+
+  static String? registrationCode(String code) {
+    final match = _codePattern.firstMatch(code.trim().toUpperCase());
+    return match == null ? null : 'BULKA-${match.group(1)}';
+  }
+
   static String? codeFromUri(Uri uri) {
     final trusted =
         (uri.scheme == 'https' && uri.host == 'bulka.com.kz') ||
         (uri.scheme == 'bulka' && uri.host == 'catalog');
     if (!trusted) return null;
-    final code = uri.queryParameters['ref']?.trim().toUpperCase();
-    return code != null && RegExp(r'^BULKA-[A-Z0-9]{8}$').hasMatch(code)
-        ? code
-        : null;
+    final code = uri.queryParameters['ref'];
+    return code == null ? null : registrationCode(code);
   }
 
   static Future<void> capture(Uri uri) async {

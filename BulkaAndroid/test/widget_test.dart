@@ -614,17 +614,24 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(
-      find.byKey(const ValueKey('checkout-add-saved-card')),
-      findsOneWidget,
+    final addCard = find.byKey(const ValueKey('checkout-add-saved-card'));
+    await tester.scrollUntilVisible(
+      addCard,
+      100,
+      scrollable: find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(Scrollable),
+      ),
     );
+    await tester.pumpAndSettle();
+    expect(addCard.hitTestable(), findsOneWidget);
     expect(find.text('Способ оплаты'), findsOneWidget);
     expect(find.text('Kaspi Pay'), findsNothing);
     expect(find.text('Оплатить картой'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('checkout offers card linking when no saved card exists', (
+  testWidgets('checkout offers one-time payment and optional card linking', (
     tester,
   ) async {
     final cart = CartProvider()
@@ -664,10 +671,12 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Добавить новую карту'), findsOneWidget);
+    final oneTimeCard = find.byKey(const ValueKey('checkout-new-card'));
+    expect(tester.widget<ListTile>(oneTimeCard).selected, isTrue);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('checkout-payment-selector')),
-        matching: find.byIcon(Icons.credit_card_off_rounded),
+        matching: find.byIcon(Icons.credit_card_outlined),
       ),
       findsOneWidget,
     );
@@ -2987,6 +2996,7 @@ class _CheckoutPaymentRoutingApiClient extends _FakeBulkaApiClient {
     required String? scheduledAt,
     required String checkoutId,
     String? savedPaymentMethodId,
+    bool useNewCard = false,
     bool useBonuses = false,
     int expectedBonusSpent = 0,
     String? deliveryQuoteToken,

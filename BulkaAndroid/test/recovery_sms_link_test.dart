@@ -198,7 +198,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          tester.widget<GradientButton>(find.byType(GradientButton)).onPressed,
+          tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
           isNull,
         );
         expect(find.textContaining('86400'), findsNothing);
@@ -213,7 +213,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          tester.widget<GradientButton>(find.byType(GradientButton)).onPressed,
+          tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
           isNull,
         );
         now = now.add(const Duration(minutes: 30));
@@ -221,7 +221,7 @@ void main() {
         lifecycle.didChangeAppLifecycleState(AppLifecycleState.resumed);
         await tester.pump();
         expect(
-          tester.widget<GradientButton>(find.byType(GradientButton)).onPressed,
+          tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
           isNotNull,
         );
         expect(tester.takeException(), isNull);
@@ -280,7 +280,7 @@ void main() {
       await _tap(tester, find.text('auth_back_to_login'.tr));
       await _recovery(tester);
       expect(
-        tester.widget<GradientButton>(find.byType(GradientButton)).onPressed,
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNull,
       );
       await tester.enterText(
@@ -289,14 +289,14 @@ void main() {
       );
       await tester.pump();
       expect(
-        tester.widget<GradientButton>(find.byType(GradientButton)).onPressed,
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNotNull,
       );
       await tester.pumpWidget(const SizedBox());
       await _show(tester, now: () => now, request: request);
       await _recovery(tester);
       expect(
-        tester.widget<GradientButton>(find.byType(GradientButton)).onPressed,
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNull,
       );
       expect(calls, 1);
@@ -315,14 +315,17 @@ void main() {
       final phone = tester.getRect(
         find.byKey(const ValueKey('auth-phone-field')),
       );
-      expect(phone.top - title.bottom, closeTo(22, 0.1));
+      final phoneMethod = tester.getRect(
+        find.byKey(const ValueKey('auth-method-phone')),
+      );
+      expect(phoneMethod.top - title.bottom, inInclusiveRange(12, 20));
+      expect(phone.top - phoneMethod.bottom, inInclusiveRange(16, 22));
       await _tap(tester, find.byKey(const ValueKey('auth-method-password')));
       expect(find.text('auth_admin_subtitle'.tr), findsNothing);
-      final adminTitle = tester.getRect(find.text('auth_login_title'.tr));
       final username = tester.getRect(
         find.byKey(const ValueKey('auth-admin-username')),
       );
-      expect(username.top - adminTitle.bottom, closeTo(22, 0.1));
+      expect(username.top - phoneMethod.bottom, inInclusiveRange(16, 22));
       expect(tester.takeException(), isNull);
     });
 
@@ -521,7 +524,7 @@ void main() {
       await _show(tester);
       await _recovery(tester);
       expect(
-        tester.widget<GradientButton>(find.byType(GradientButton)).onPressed,
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNull,
       );
       await tester.pump(const Duration(seconds: 60));

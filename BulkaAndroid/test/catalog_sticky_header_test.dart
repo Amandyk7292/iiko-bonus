@@ -270,7 +270,7 @@ void main() {
       expect(find.text('Слойка'), findsNothing);
       expect(
         find.byKey(const ValueKey('catalog-fulfillment-banner-pickup')),
-        findsNothing,
+        findsOneWidget,
       );
       await tester.enterText(search, '');
       await tester.pumpAndSettle();
@@ -310,96 +310,109 @@ void main() {
     },
   );
 
-  testWidgets('adding without an order type opens the required prompt', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    var homeRequests = 0;
+  for (final saved in [true, false]) {
+    testWidgets(
+      'pickup skips the order type prompt after choosing a branch; saved=$saved',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        if (!saved) SharedPreferences.setMockInitialValues({});
+        var homeRequests = 0;
+        var confirmations = 0;
 
-    final client = MockClient((request) async {
-      if (request.url.path.endsWith('/api/guest/locations')) {
-        return selectedBakeryLocationsResponse();
-      }
-      if (request.url.path == '/api/public/product-options/summary') {
-        return http.Response(
-          '{"success":true,"products":{"bun-1":false}}',
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        );
-      }
-      final payload = request.url.path.endsWith('/api/guest/menu')
-          ? {
-              'success': true,
-              'categories': [
-                {'id': 'buns', 'name': 'Булочки', 'imageUrl': ''},
-              ],
-              'products': [
-                {
-                  'id': 'bun-1',
-                  'categoryId': 'buns',
-                  'name': 'Плюшка',
-                  'price': 500,
-                  'imageUrl': '',
-                  'onlineOrderable': true,
-                },
-              ],
-            }
-          : {'success': true};
-      return http.Response(
-        jsonEncode(payload),
-        200,
-        headers: {'content-type': 'application/json; charset=utf-8'},
-      );
-    });
-    addTearDown(client.close);
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/api/guest/locations')) {
+            return selectedBakeryLocationsResponse();
+          }
+          if (request.url.path == '/api/public/product-options/summary') {
+            return http.Response(
+              '{"success":true,"products":{"bun-1":false}}',
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          final payload = request.url.path.endsWith('/api/guest/menu')
+              ? {
+                  'success': true,
+                  'categories': [
+                    {'id': 'buns', 'name': 'Булочки', 'imageUrl': ''},
+                  ],
+                  'products': [
+                    {
+                      'id': 'bun-1',
+                      'categoryId': 'buns',
+                      'name': 'Плюшка',
+                      'price': 500,
+                      'imageUrl': '',
+                      'onlineOrderable': true,
+                    },
+                  ],
+                }
+              : {'success': true};
+          return http.Response(
+            jsonEncode(payload),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        });
+        addTearDown(client.close);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildBulkaTheme(),
-        home: ChangeNotifierProvider(
-          create: (_) => CartProvider(),
-          child: CatalogScreen(
-            api: BulkaApiClient(client: client)
-              ..setSession(accessToken: 'fixture-token'),
-            onRequestOrderType: () => homeRequests++,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildBulkaTheme(),
+            home: ChangeNotifierProvider(
+              create: (_) => CartProvider(),
+              child: CatalogScreen(
+                api: BulkaApiClient(client: client)
+                  ..setSession(accessToken: 'fixture-token'),
+                onRequestOrderType: () => homeRequests++,
+                onConfirmOrderType: () => confirmations++,
+              ),
+            ),
           ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-    final categoryCard = find.byKey(
-      const ValueKey('catalog-category-chip-Булочки'),
-    );
-    await tester.ensureVisible(categoryCard);
-    await tester.tap(categoryCard);
-    await tester.pumpAndSettle();
+        if (!saved) {
+          await tester.tap(
+            find.byKey(const ValueKey('catalog-fulfillment-banner-pickup')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Актау').first);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Филиал').first);
+          await tester.pumpAndSettle();
+          final prefs = await SharedPreferences.getInstance();
+          expect(prefs.getString('selected_order_type'), 'pickup');
+          expect(confirmations, 1);
+        }
 
-    final addButton = find.byKey(const ValueKey('catalog-image-add')).first;
-    await tester.ensureVisible(addButton);
-    await tester.tap(addButton);
-    await tester.pumpAndSettle();
+        final categoryCard = find.byKey(
+          const ValueKey('catalog-category-chip-Булочки'),
+        );
+        await tester.ensureVisible(categoryCard);
+        await tester.tap(categoryCard);
+        await tester.pumpAndSettle();
 
-    expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.text('Выбрать тип заказа'), findsOneWidget);
-    expect(find.text('Продолжить просмотр'), findsOneWidget);
-    expect(
-      Provider.of<CartProvider>(
-        tester.element(find.byType(CatalogScreen)),
-        listen: false,
-      ).itemCount,
-      0,
-    );
+        final addButton = find.byKey(const ValueKey('catalog-image-add')).first;
+        await tester.ensureVisible(addButton);
+        await tester.tap(addButton);
+        await tester.pumpAndSettle();
 
-    await tester.tap(
-      find.byKey(const ValueKey('catalog-order-type-required-ok')),
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(
+          Provider.of<CartProvider>(
+            tester.element(find.byType(CatalogScreen)),
+            listen: false,
+          ).itemCount,
+          1,
+        );
+        expect(homeRequests, 0);
+      },
     );
-    await tester.pumpAndSettle();
-    expect(homeRequests, 1);
-  });
+  }
 
   testWidgets('catalog shows placeholders while the menu is loading', (
     tester,
@@ -466,7 +479,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('fulfillment banner keeps a long bakery address visible', (
+  testWidgets('fulfillment banner keeps the full address in a tooltip', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -516,8 +529,9 @@ void main() {
       findsOneWidget,
     );
     final addressText = tester.widget<Text>(find.textContaining(bakeryAddress));
-    expect(addressText.maxLines, isNull);
-    expect(addressText.overflow, isNull);
+    expect(addressText.maxLines, 1);
+    expect(addressText.overflow, TextOverflow.ellipsis);
+    expect(find.byTooltip(addressText.data!), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -274,6 +274,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
+        SharedPreferences.setMockInitialValues({});
         var selected = false;
         var requests = 0;
         late StateSetter update;
@@ -312,6 +313,7 @@ void main() {
                   update = setState;
                   return CatalogScreen(
                     api: api,
+                    initialClientUri: productClientUri('bun-1'),
                     hasSelectedOrderType: selected,
                     selectionRevision: selected ? 1 : 0,
                     onRequestOrderType: () => requests++,
@@ -322,15 +324,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey('catalog-category-chip-Булочки')),
-        );
-        await tester.pumpAndSettle();
-        if (available) {
-          await tester.tap(find.text('Плюшка'));
-          await tester.pumpAndSettle();
-          expect(find.byType(ProductDetailsScreen), findsOneWidget);
-        }
+        expect(find.byType(ProductDetailsScreen), findsOneWidget);
         await tester.tap(
           find.byKey(const ValueKey('catalog-image-add')).hitTestable().last,
         );
@@ -497,6 +491,7 @@ void main() {
   testWidgets('declining fulfillment selection keeps the open product', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     final client = MockClient(
       (request) async => request.url.path.endsWith('/api/guest/locations')
           ? selectedBakeryLocationsResponse()
@@ -518,18 +513,13 @@ void main() {
         child: MaterialApp(
           theme: buildBulkaTheme(),
           home: CatalogScreen(
+            initialClientUri: productClientUri('bun-1'),
             api: BulkaApiClient(client: client)
               ..setSession(accessToken: 'fixture-token'),
           ),
         ),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('catalog-category-chip-Булочки')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Плюшка'));
     await tester.pumpAndSettle();
     expect(find.byType(ProductDetailsScreen), findsOneWidget);
     await tester.tap(

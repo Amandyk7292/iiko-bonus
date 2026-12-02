@@ -10,7 +10,9 @@ void main() {
     appLanguageNotifier.value = 'ru';
   });
 
-  testWidgets('login language selector scrolls with content', (tester) async {
+  testWidgets('login logo stays centered without a language selector', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(320, 600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -27,14 +29,22 @@ void main() {
         ),
       ),
     );
-    final selector = find.byIcon(Icons.language_rounded);
-    final before = tester.getTopLeft(selector).dy;
-    final scrollable = tester.state<ScrollableState>(
-      find.byType(Scrollable).first,
+    expect(find.byIcon(Icons.language_rounded), findsNothing);
+    final logo = find.byWidgetPredicate(
+      (widget) =>
+          widget is Image &&
+          widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName ==
+              'assets/brand/bulka_logo.png',
     );
-    scrollable.position.jumpTo(150);
-    await tester.pump();
-    expect(tester.getTopLeft(selector).dy, closeTo(before - 150, .1));
+    expect(tester.getCenter(logo).dx, closeTo(160, .1));
+    final createAccount = find.byKey(const ValueKey('create-account-button'));
+    expect(tester.getRect(createAccount).bottom, closeTo(576, .1));
+    final recover = find.byKey(const ValueKey('forgot-password-button'));
+    expect(
+      tester.getRect(recover).bottom,
+      lessThan(tester.getRect(find.text('Войти')).top),
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -404,8 +414,8 @@ void main() {
       await tester.ensureVisible(entry);
       expect(entry, findsOneWidget);
       expect(find.text('Вход для сотрудников'), findsNothing);
-      expect(find.text('По номеру'), findsOneWidget);
-      expect(find.text('По паролю'), findsOneWidget);
+      expect(find.text('Телефон'), findsOneWidget);
+      expect(find.text('Логин'), findsOneWidget);
       expect(tester.getSize(entry).height, greaterThanOrEqualTo(44));
       expect(tester.takeException(), isNull);
     },

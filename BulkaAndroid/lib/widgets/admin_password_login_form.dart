@@ -72,11 +72,17 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
 
   @override
   Widget build(BuildContext context) {
+    final staffDesktop = StaffDesktopScope.enabledOf(context);
+    final decoration = staffDesktop ? _inputDecoration : _authInputDecoration;
+    final canSubmit =
+        !_loading &&
+        _username.text.trim().isNotEmpty &&
+        _password.text.isNotEmpty;
     return AutofillGroup(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (StaffDesktopScope.enabledOf(context))
+          if (staffDesktop) ...[
             Text(
               staffText(
                 'Вход сотрудника',
@@ -84,10 +90,9 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
                 'Staff sign in',
               ),
               style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-            )
-          else
-            _AuthStepHeader(title: 'auth_login_title'.tr),
-          const SizedBox(height: 22),
+            ),
+            const SizedBox(height: 22),
+          ],
           StaffTouchField(
             fieldKey: const ValueKey('auth-admin-username'),
             controller: _username,
@@ -97,13 +102,13 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
             autofillHints: const [AutofillHints.username],
             textInputAction: TextInputAction.next,
             onChanged: (_) => setState(() => _errorKey = null),
-            decoration: _inputDecoration(
+            decoration: decoration(
               context: context,
               label: 'auth_admin_username'.tr,
               icon: Icons.person_outline_rounded,
             ),
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: staffDesktop ? 16 : 10),
           StaffTouchField(
             fieldKey: const ValueKey('auth-admin-password'),
             controller: _password,
@@ -120,7 +125,7 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
             },
             onChanged: (_) => setState(() => _errorKey = null),
             decoration:
-                _inputDecoration(
+                decoration(
                   context: context,
                   label: 'auth_password_label'.tr,
                   icon: Icons.lock_outline_rounded,
@@ -142,7 +147,7 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
                 ),
           ),
           if (_needsCode) ...[
-            const SizedBox(height: 16),
+            SizedBox(height: staffDesktop ? 16 : 10),
             StaffTouchField(
               fieldKey: const ValueKey('auth-admin-code'),
               controller: _code,
@@ -156,7 +161,7 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => unawaited(_submit()),
               onChanged: (_) => setState(() => _errorKey = null),
-              decoration: _inputDecoration(
+              decoration: decoration(
                 context: context,
                 label: 'auth_admin_code_label'.tr,
               ),
@@ -169,20 +174,21 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
               icon: Icons.info_outline_rounded,
             ),
           ],
-          const SizedBox(height: 26),
+          SizedBox(height: staffDesktop ? 26 : 18),
           KeyedSubtree(
             key: const ValueKey('auth-admin-submit'),
-            child: _PrimaryButton(
-              text: 'auth_login_button'.tr,
-              icon: Icons.login_rounded,
-              loading: _loading,
-              onPressed:
-                  !_loading &&
-                      _username.text.trim().isNotEmpty &&
-                      _password.text.isNotEmpty
-                  ? _submit
-                  : null,
-            ),
+            child: staffDesktop
+                ? _PrimaryButton(
+                    text: 'auth_login_button'.tr,
+                    icon: Icons.login_rounded,
+                    loading: _loading,
+                    onPressed: canSubmit ? _submit : null,
+                  )
+                : _AuthSubmitButton(
+                    text: 'auth_login_button'.tr,
+                    loading: _loading,
+                    onPressed: canSubmit ? _submit : null,
+                  ),
           ),
         ],
       ),

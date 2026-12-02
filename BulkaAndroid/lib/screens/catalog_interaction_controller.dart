@@ -73,9 +73,9 @@ Future<BakeryLocation?> resolveCatalogDeliveryBranch(
 
 extension _CatalogInteractionController on _CatalogScreenState {
   String get _catalogMenuTitle => switch (_orderType) {
-    'delivery' => 'catalog_delivery_menu'.tr,
-    'preorder' => 'catalog_preorder_menu'.tr,
-    _ => 'catalog_pickup_menu'.tr,
+    'delivery' => 'order_delivery'.tr,
+    'preorder' => 'order_preorder'.tr,
+    _ => 'order_pickup'.tr,
   };
 
   Future<BakeryLocation?> _resolveDeliveryBranch(DeliveryAddress address) =>
@@ -261,7 +261,7 @@ extension _CatalogInteractionController on _CatalogScreenState {
   }
 
   Future<bool> _ensureOrderTypeSelected(CatalogProduct product) async {
-    if (widget.hasSelectedOrderType) return true;
+    if (_hasFulfillmentSelection) return true;
     if (_orderTypeDialogOpen || !mounted) return false;
     _orderTypeDialogOpen = true;
     final chooseOrderType = await showDialog<bool>(
@@ -315,7 +315,7 @@ extension _CatalogInteractionController on _CatalogScreenState {
   void _resumeProductAfterFulfillment() {
     final productId = _productPendingFulfillment;
     if (productId == null ||
-        !widget.hasSelectedOrderType ||
+        !_hasFulfillmentSelection ||
         _selectedBakeryId.isEmpty) {
       return;
     }

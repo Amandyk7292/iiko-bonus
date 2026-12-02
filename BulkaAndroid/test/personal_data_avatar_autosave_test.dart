@@ -110,6 +110,46 @@ Future<void> _selectAvatar(WidgetTester tester, String avatarKey) async {
 void main() {
   setUp(() => appLanguageNotifier.value = 'ru');
 
+  testWidgets('account deletion unlocks ten seconds after each opening', (
+    tester,
+  ) async {
+    await _pumpScreen(
+      tester,
+      api: _AvatarProfileApi(),
+      onAvatarSaved:
+          ({
+            required customerId,
+            required phone,
+            required avatarKey,
+            required avatarUrl,
+          }) async {},
+    );
+
+    final deleteAccount = find.text('Удалить аккаунт');
+    await tester.ensureVisible(deleteAccount);
+    Future<void> openDialog() async {
+      await tester.tap(deleteAccount);
+      await tester.pumpAndSettle();
+    }
+
+    TextButton deleteButton(String label) =>
+        tester.widget<TextButton>(find.widgetWithText(TextButton, label));
+
+    await openDialog();
+    expect(deleteButton('Удалить · 10 с').onPressed, isNull);
+    await tester.pump(const Duration(seconds: 9));
+    expect(deleteButton('Удалить · 1 с').onPressed, isNull);
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+
+    await openDialog();
+    expect(deleteButton('Удалить · 10 с').onPressed, isNull);
+    await tester.pump(const Duration(seconds: 10));
+    expect(deleteButton('Удалить').onPressed, isNotNull);
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('avatar is saved immediately and blocks duplicate selection', (
     tester,
   ) async {

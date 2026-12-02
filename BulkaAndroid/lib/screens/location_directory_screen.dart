@@ -3,22 +3,31 @@ part of '../main.dart';
 const _directoryWeek = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
 Uri bakeryDirectionsUri(BakeryLocation branch) {
+  const host = '2gis.kz';
+  final cityPath = switch (branch.city.trim().toLowerCase()) {
+    'актау' || 'ақтау' || 'aktau' || 'aqtau' => '/aktau',
+    'астана' || 'astana' || 'нур-султан' || 'нұр-сұлтан' => '/astana',
+    'алматы' || 'almaty' => '/almaty',
+    _ => '',
+  };
+  final firm = branch.twoGisId.trim();
+  if (RegExp(r'^\d+$').hasMatch(firm)) {
+    return Uri.https(host, '$cityPath/firm/$firm');
+  }
   final lat = branch.latitude;
   final lon = branch.longitude;
-  if (lat != null &&
+  if (cityPath.isNotEmpty &&
+      lat != null &&
       lon != null &&
       lat.isFinite &&
       lon.isFinite &&
       lat.abs() <= 90 &&
       lon.abs() <= 180) {
-    return Uri.parse('https://2gis.ru/directions/points/|$lon,$lat');
-  }
-  if (RegExp(r'^\d+$').hasMatch(branch.twoGisId)) {
-    return Uri.https('2gis.ru', '/firm/${branch.twoGisId}');
+    return Uri.https(host, '$cityPath/directions/points/|$lon,$lat');
   }
   return Uri.https(
-    '2gis.ru',
-    '/search/${branch.city} ${branch.address} ${branch.name}',
+    host,
+    '$cityPath/search/Bulka ${branch.city} ${branch.address} ${branch.name}',
   );
 }
 
@@ -64,6 +73,18 @@ Uri bakeryDirectionsUri(BakeryLocation branch) {
   );
 }
 
+List<BakeryLocation> orderBakeryLocationsOpenFirst(
+  Iterable<BakeryLocation> branches,
+  DateTime now,
+) {
+  final open = <BakeryLocation>[];
+  final other = <BakeryLocation>[];
+  for (final branch in branches) {
+    (bakeryHoursToday(branch, now).open == true ? open : other).add(branch);
+  }
+  return [...open, ...other];
+}
+
 Map<String, dynamic>? _bakeryDayHours(BakeryLocation branch, String day) {
   final raw = branch.hours[day] ?? branch.hours['daily'];
   return raw is Map ? Map<String, dynamic>.from(raw) : null;
@@ -89,7 +110,6 @@ class LocationDirectoryScreen extends StatefulWidget {
 
 class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
   final _map = YandexMapController();
-  final _search = TextEditingController();
   List<BakeryLocation> _branches = [];
   String _city = '';
   String _filter = 'all';
@@ -103,7 +123,8 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
   LatLng _center = const LatLng(43.6532, 51.1975);
   double _zoom = 12;
   late final _LiveRefresh _live;
-  final _branchUpdates = ValueNotifier<int>(0);
+  final _selectedCard = GlobalKey();
+  String? _selectedBranchId;
   Timer? _clock;
 
   @override
@@ -133,25 +154,19 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
   @override
   void dispose() {
     _live.dispose();
-    _branchUpdates.dispose();
     _clock?.cancel();
-    _search.dispose();
     _map.dispose();
     super.dispose();
   }
 
   List<String> get _cities =>
       _branches.map((b) => b.city).toSet().toList()..sort();
-  List<BakeryLocation> get _visible => _branches
-      .where(
-        (b) =>
-            b.city == _city &&
-            (_filter == 'all' || b.supports(_filter)) &&
-            '${b.name} ${b.address}'.toLowerCase().contains(
-              _search.text.trim().toLowerCase(),
-            ),
-      )
-      .toList();
+  List<BakeryLocation> get _visible => orderBakeryLocationsOpenFirst(
+    _branches.where(
+      (b) => b.city == _city && (_filter == 'all' || b.supports(_filter)),
+    ),
+    DateTime.now(),
+  );
 
   Future<void> _load({bool silent = false}) async {
     if (_refreshingLocations) return;
@@ -212,9 +227,14 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
       _failed = false;
       _usingCachedLocations = result.fromCache && !preview;
       _locationsCachedAt = result.cachedAt;
-      if (!silent || saved != _city) _focusCity();
+      if (!_branches.any(
+        (branch) => branch.id == _selectedBranchId && branch.city == _city,
+      )) {
+        _selectedBranchId = null;
+      }
+      if (_selectedBranchId == null && (!silent || saved != _city))
+        _focusCity();
     });
-    _branchUpdates.value++;
   }
 
   void _focusCity() {
@@ -256,46 +276,22 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
       showDragHandle: true,
       backgroundColor: Colors.white,
       builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+        child: Semantics(
+          container: true,
+          label: 'directory_city'.tr,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            shrinkWrap: true,
             children: [
-              Row(
-                children: [
-                  Expanded(child: Text('directory_city'.tr, style: _title(22))),
-                  IconButton(
-                    tooltip: 'close_btn'.tr,
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Material(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final city in _cities)
-                          ListTile(
-                            title: Text(
-                              localizeCityName(city),
-                              style: _body(17),
-                            ),
-                            trailing: city == _city
-                                ? const Icon(Icons.check, color: _cocoa)
-                                : null,
-                            onTap: () => Navigator.pop(context, city),
-                          ),
-                      ],
-                    ),
-                  ),
+              for (final city in _cities)
+                ListTile(
+                  title: Text(localizeCityName(city), style: _body(17)),
+                  selected: city == _city,
+                  trailing: city == _city
+                      ? const Icon(Icons.check, color: _cocoa)
+                      : null,
+                  onTap: () => Navigator.pop(context, city),
                 ),
-              ),
             ],
           ),
         ),
@@ -306,7 +302,7 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
       _sheetOpen = false;
       if (selected != null) {
         _city = selected;
-        _search.clear();
+        _selectedBranchId = null;
         _focusCity();
       }
     });
@@ -320,7 +316,7 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
     try {
       if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
     } catch (_) {
-      /* Keep the sheet usable when no URL handler is installed. */
+      // Report the failure when no URL handler is installed.
     }
     if (mounted) {
       ScaffoldMessenger.of(
@@ -329,198 +325,104 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
     }
   }
 
-  Future<void> _openBranch(BakeryLocation branch) async {
-    if (_sheetOpen) return;
+  void _selectBranch(BakeryLocation branch, {bool fromMap = false}) {
     FocusScope.of(context).unfocus();
     setState(() {
-      _sheetOpen = true;
+      _selectedBranchId = branch.id;
       if (branch.latitude != null && branch.longitude != null) {
         _center = LatLng(branch.latitude!, branch.longitude!);
         _zoom = 15;
       }
     });
-    await showModalBottomSheet<void>(
-      context: context,
-      sheetAnimationStyle: BulkaMotion.sheetStyle(context),
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      builder: (context) => ValueListenableBuilder<int>(
-        valueListenable: _branchUpdates,
-        builder: (context, _, child) {
-          final current = _branches.where((b) => b.id == branch.id).firstOrNull;
-          if (current == null) {
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('directory_closed'.tr, style: _title(20)),
-              ),
-            );
-          }
-          return _branchSheet(context, current);
-        },
-      ),
-    );
-    if (mounted) setState(() => _sheetOpen = false);
+    if (fromMap) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final card = _selectedCard.currentContext;
+        if (!mounted || _selectedBranchId != branch.id || card == null) return;
+        unawaited(
+          Scrollable.ensureVisible(
+            card,
+            alignment: .08,
+            duration: BulkaMotion.duration(context, BulkaMotion.standard),
+          ),
+        );
+      });
+    }
   }
 
-  Widget _branchSheet(BuildContext context, BakeryLocation branch) {
-    final hours = bakeryHoursToday(branch, DateTime.now());
-    final phone = branch.phone.replaceAll(RegExp(r'[^+0-9]'), '');
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _branchCard(BakeryLocation branch, DateTime now) {
+    final colors = context.bulkaColors;
+    final mapUri = bakeryDirectionsUri(branch);
+    final selected = branch.id == _selectedBranchId;
+    final hours = bakeryHoursToday(branch, now);
+    final border = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(BulkaRadii.control),
+      side: selected
+          ? BorderSide(color: colors.brandBrown, width: 1.5)
+          : BorderSide.none,
+    );
+    final status = hours.open == null
+        ? hours.label
+        : [
+            (hours.open! ? 'directory_open' : 'directory_closed').tr,
+            hours.label,
+          ].join(' · ');
+    return Padding(
+      key: selected ? _selectedCard : ValueKey(branch.id),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: colors.surfaceCream,
+        shape: border,
+        clipBehavior: Clip.antiAlias,
+        child: Row(
           children: [
-            Row(
-              children: [
-                const CircleAvatar(
-                  radius: 24,
-                  backgroundColor: Color(0xFFFFDC68),
-                  child: Icon(Icons.bakery_dining_outlined, color: _cocoa),
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: Text(branch.name, style: _title(22))),
-                IconButton(
-                  tooltip: 'close_btn'.tr,
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Text(
-              [
-                branch.city,
-                branch.address,
-              ].where((s) => s.isNotEmpty).join(', '),
-              style: _body(16, color: const Color(0xFF82766E)),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFFFD758),
-                  foregroundColor: _cocoa,
-                  padding: const EdgeInsets.symmetric(vertical: 17),
-                ),
-                onPressed: () => _launch(bakeryDirectionsUri(branch)),
-                icon: const Icon(Icons.alt_route_rounded),
-                label: Text(
-                  (branch.latitude != null && branch.longitude != null
-                          ? 'directory_route'
-                          : 'directory_open_2gis')
-                      .tr,
-                  style: _body(16),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Material(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(24),
-              clipBehavior: Clip.antiAlias,
-              child: ExpansionTile(
-                shape: const Border(),
-                collapsedShape: const Border(),
-                tilePadding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 6,
-                ),
-                title: Text('directory_hours'.tr, style: _body(17)),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${'directory_today'.tr}: ${hours.label}',
-                        style: _body(15),
-                      ),
-                      if (hours.open != null)
-                        Text(
-                          (hours.open! ? 'directory_open' : 'directory_closed')
-                              .tr,
-                          style: _body(
-                            14,
-                            color: hours.open!
-                                ? const Color(0xFF458363)
-                                : const Color(0xFF9C6257),
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: selected,
+                child: InkWell(
+                  onTap: () => _selectBranch(branch),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(branch.name, style: _title(16)),
+                        if (branch.address.isNotEmpty &&
+                            branch.address != branch.name)
+                          Text(
+                            branch.address,
+                            style: _body(13, color: colors.mutedText),
                           ),
-                        ),
-                    ],
+                        const SizedBox(height: 2),
+                        Text(status, style: _body(12, color: colors.mutedText)),
+                      ],
+                    ),
                   ),
                 ),
-                children: [
-                  for (final day in _directoryWeek)
-                    Builder(
-                      builder: (_) {
-                        final schedule = _bakeryDayHours(branch, day);
-                        final label = schedule == null
-                            ? 'directory_hours_unknown'.tr
-                            : schedule['closed'] == true
-                            ? 'directory_day_off'.tr
-                            : _bakeryMinute(schedule['open']) == null ||
-                                  _bakeryMinute(schedule['close']) == null
-                            ? 'directory_hours_unknown'.tr
-                            : '${schedule['open']} – ${schedule['close']}';
-                        return Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'directory_$day'.tr,
-                                  style: _body(14),
-                                ),
-                              ),
-                              Text(label, style: _body(14)),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                ],
               ),
             ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _tag('directory_bakery'.tr),
-                if (branch.pickupEnabled) _tag('order_pickup'.tr),
-                if (branch.deliveryEnabled) _tag('order_delivery'.tr),
-                if (branch.preorderEnabled) _tag('order_preorder'.tr),
-              ],
-            ),
-            if (phone.length >= 7) ...[
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () => _launch(Uri(scheme: 'tel', path: phone)),
-                  icon: const Icon(Icons.phone_outlined),
-                  label: Text(branch.phone),
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: IconButton(
+                tooltip:
+                    (mapUri.path.contains('/directions/')
+                            ? 'directory_route'
+                            : 'directory_open_2gis')
+                        .tr,
+                style: IconButton.styleFrom(
+                  backgroundColor: colors.brandBrown,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.square(44),
                 ),
+                onPressed: () => _launch(mapUri),
+                icon: const Icon(Icons.near_me_rounded, size: 20),
               ),
-            ],
+            ),
           ],
         ),
       ),
     );
   }
-
-  Widget _tag(String label) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: Text(label, style: _body(12)),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -534,9 +436,11 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
       );
     }
     final branches = _visible;
+    final now = DateTime.now();
     return ColoredBox(
-      color: Colors.white,
+      color: _storefrontBackground,
       child: SafeArea(
+        top: !kIsWeb,
         bottom: true,
         child: Column(
           children: [
@@ -569,7 +473,8 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
                           final branch = branches
                               .where((b) => b.id == id)
                               .firstOrNull;
-                          if (branch != null) unawaited(_openBranch(branch));
+                          if (branch != null)
+                            _selectBranch(branch, fromMap: true);
                         },
                         branches: [
                           for (final branch in branches)
@@ -579,6 +484,7 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
                                 id: branch.id,
                                 name: branch.name,
                                 address: branch.address,
+                                selected: branch.id == _selectedBranchId,
                                 point: LatLng(
                                   branch.latitude!,
                                   branch.longitude!,
@@ -590,59 +496,14 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
                     Expanded(
                       child: Container(
                         decoration: const BoxDecoration(
-                          color: Colors.white,
+                          color: _storefrontBackground,
                           borderRadius: BorderRadius.vertical(
                             top: Radius.circular(28),
                           ),
                         ),
                         child: Column(
                           children: [
-                            const SizedBox(height: 10),
-                            Container(
-                              width: 34,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE5DFD4),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                18,
-                                12,
-                                18,
-                                10,
-                              ),
-                              child: TextField(
-                                controller: _search,
-                                onChanged: (_) => setState(() {}),
-                                style: _body(15),
-                                decoration: InputDecoration(
-                                  hintText:
-                                      (MediaQuery.textScalerOf(
-                                                    context,
-                                                  ).scale(1) >
-                                                  1.3
-                                              ? 'search_hint'
-                                              : 'directory_search')
-                                          .tr,
-                                  prefixIcon: const Icon(Icons.search),
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                    horizontal: 16,
-                                  ),
-                                  suffixIcon: _search.text.isEmpty
-                                      ? null
-                                      : IconButton(
-                                          tooltip: 'catalog_clear_search'.tr,
-                                          onPressed: () =>
-                                              setState(_search.clear),
-                                          icon: const Icon(Icons.close),
-                                        ),
-                                ),
-                              ),
-                            ),
+                            const SizedBox(height: 8),
                             SizedBox(
                               height: 44,
                               child: ListView(
@@ -669,7 +530,7 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
                                         ),
                                         selected: _filter == filter,
                                         showCheckmark: false,
-                                        selectedColor: const Color(0xFFFFDD70),
+                                        selectedColor: _lightCardHighlight,
                                         backgroundColor: Colors.white,
                                         side: BorderSide.none,
                                         onSelected: (_) =>
@@ -683,104 +544,27 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
                               child: branches.isEmpty
                                   ? Center(
                                       child: Text(
-                                        'locations_search_empty'.tr,
+                                        'directory_filter_empty'.tr,
                                         style: _body(15),
                                       ),
                                     )
                                   : RefreshIndicator(
                                       onRefresh: _load,
-                                      child: ListView.separated(
+                                      child: SingleChildScrollView(
+                                        physics:
+                                            const AlwaysScrollableScrollPhysics(),
                                         padding: const EdgeInsets.fromLTRB(
-                                          20,
+                                          18,
                                           8,
-                                          20,
+                                          18,
                                           24,
                                         ),
-                                        itemCount: branches.length,
-                                        separatorBuilder: (_, index) =>
-                                            const Divider(
-                                              height: 1,
-                                              color: Color(0xFFEEE8DD),
-                                            ),
-                                        itemBuilder: (context, index) {
-                                          final branch = branches[index];
-                                          final hours = bakeryHoursToday(
-                                            branch,
-                                            DateTime.now(),
-                                          );
-                                          return ListTile(
-                                            contentPadding:
-                                                const EdgeInsets.symmetric(
-                                                  vertical: 9,
-                                                ),
-                                            title: Text(
-                                              branch.name,
-                                              style: _title(18),
-                                            ),
-                                            subtitle: Padding(
-                                              padding: const EdgeInsets.only(
-                                                top: 7,
-                                              ),
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    branch.address,
-                                                    style: _body(
-                                                      14,
-                                                      color: const Color(
-                                                        0xFF908780,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 7),
-                                                  Row(
-                                                    children: [
-                                                      const Icon(
-                                                        Icons.schedule,
-                                                        size: 15,
-                                                        color: _caramel,
-                                                      ),
-                                                      const SizedBox(width: 5),
-                                                      Expanded(
-                                                        child: Text(
-                                                          hours.label,
-                                                          style: _body(
-                                                            12,
-                                                            color: _caramel,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      if (hours.open != null)
-                                                        Text(
-                                                          (hours.open!
-                                                                  ? 'directory_open'
-                                                                  : 'directory_closed')
-                                                              .tr,
-                                                          style: _body(
-                                                            11,
-                                                            color: hours.open!
-                                                                ? const Color(
-                                                                    0xFF458363,
-                                                                  )
-                                                                : const Color(
-                                                                    0xFF9C6257,
-                                                                  ),
-                                                          ),
-                                                        ),
-                                                    ],
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            trailing: const Icon(
-                                              Icons.chevron_right_rounded,
-                                              color: _cocoa,
-                                            ),
-                                            onTap: () => _openBranch(branch),
-                                          );
-                                        },
+                                        child: Column(
+                                          children: [
+                                            for (final branch in branches)
+                                              _branchCard(branch, now),
+                                          ],
+                                        ),
                                       ),
                                     ),
                             ),
