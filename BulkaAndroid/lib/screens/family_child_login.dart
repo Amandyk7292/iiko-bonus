@@ -47,99 +47,118 @@ class _FamilyChildLoginScreenState extends State<FamilyChildLoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _familyCanvas(context),
-    appBar: AppBar(
-      backgroundColor: _familyCanvas(context),
-      leading: IconButton(
-        onPressed: _loading ? null : widget.onBack,
-        tooltip: 'back_tooltip'.tr,
-        icon: const Icon(Icons.arrow_back),
+  Widget build(BuildContext context) {
+    final colors = context.bulkaColors;
+    return Scaffold(
+      backgroundColor: _storefrontBackground,
+      appBar: AppBar(
+        backgroundColor: _storefrontBackground,
+        foregroundColor: colors.brandBrown,
+        leading: IconButton(
+          onPressed: _loading ? null : widget.onBack,
+          tooltip: 'back_tooltip'.tr,
+          icon: const Icon(Icons.arrow_back),
+        ),
+        title: _BulkaPageTitle(_familyText('childLogin')),
+        actions: [
+          if (widget.onClose != null)
+            IconButton(
+              onPressed: widget.onClose,
+              tooltip: 'close_tooltip'.tr,
+              icon: const Icon(Icons.close),
+            ),
+        ],
       ),
-      title: _BulkaPageTitle(_familyText('childLogin')),
-      actions: [
-        if (widget.onClose != null)
-          IconButton(
-            onPressed: widget.onClose,
-            tooltip: 'close_tooltip'.tr,
-            icon: const Icon(Icons.close),
-          ),
-      ],
-    ),
-    body: SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: AutofillGroup(
-              child: Form(
-                key: _form,
-                child: _FamilyPanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Center(child: _FamilyAvatar(name: '', child: true)),
-                      const SizedBox(height: 24),
-                      TextFormField(
-                        controller: _login,
-                        decoration: InputDecoration(
-                          labelText: _familyText('login'),
-                        ),
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.username],
-                        validator: (value) =>
-                            value == null || value.trim().length < 3
-                            ? _familyText('required')
-                            : null,
-                      ),
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        controller: _password,
-                        obscureText: !_visible,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        autofillHints: const [AutofillHints.password],
-                        onFieldSubmitted: (_) => _submit(),
-                        decoration: InputDecoration(
-                          labelText: _familyText('password'),
-                          suffixIcon: IconButton(
-                            onPressed: () =>
-                                setState(() => _visible = !_visible),
-                            tooltip:
-                                (_visible
-                                        ? 'auth_hide_password'
-                                        : 'auth_show_password')
-                                    .tr,
-                            icon: Icon(
-                              _visible
-                                  ? Icons.visibility_off
-                                  : Icons.visibility,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: AutofillGroup(
+                child: Form(
+                  key: _form,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: CircleAvatar(
+                            backgroundColor: _authControlBackground,
+                            foregroundColor: colors.brandBrown,
+                            child: const Icon(
+                              Icons.person_outline_rounded,
+                              size: 20,
                             ),
                           ),
                         ),
-                        validator: (value) => value?.isNotEmpty != true
-                            ? _familyText('required')
-                            : null,
-                      ),
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 16),
-                          child: Text(
-                            _error!,
-                            style: const TextStyle(color: _errorRed),
+                        const SizedBox(height: 24),
+                        TextFormField(
+                          controller: _login,
+                          decoration: _authInputDecoration(
+                            context: context,
+                            label: _familyText('login'),
+                            icon: Icons.person_outline_rounded,
                           ),
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          textInputAction: TextInputAction.next,
+                          autofillHints: const [AutofillHints.username],
+                          validator: (value) =>
+                              value == null || value.trim().length < 3
+                              ? _familyText('required')
+                              : null,
                         ),
-                      const SizedBox(height: 24),
-                      _PrimaryButton(
-                        text: 'auth_login_button'.tr,
-                        icon: Icons.login_rounded,
-                        loading: _loading,
-                        onPressed: _loading ? null : _submit,
-                      ),
-                    ],
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          controller: _password,
+                          obscureText: !_visible,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          autofillHints: const [AutofillHints.password],
+                          onFieldSubmitted: (_) => _submit(),
+                          decoration:
+                              _authInputDecoration(
+                                context: context,
+                                label: _familyText('password'),
+                                icon: Icons.lock_outline_rounded,
+                              ).copyWith(
+                                suffixIcon: IconButton(
+                                  onPressed: () =>
+                                      setState(() => _visible = !_visible),
+                                  tooltip:
+                                      (_visible
+                                              ? 'auth_hide_password'
+                                              : 'auth_show_password')
+                                          .tr,
+                                  icon: Icon(
+                                    _visible
+                                        ? Icons.visibility_off
+                                        : Icons.visibility,
+                                  ),
+                                ),
+                              ),
+                          validator: (value) => value?.isNotEmpty != true
+                              ? _familyText('required')
+                              : null,
+                        ),
+                        if (_error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 16),
+                            child: _InlineAlert(
+                              message: _error!,
+                              icon: Icons.info_rounded,
+                            ),
+                          ),
+                        const SizedBox(height: 24),
+                        _AuthSubmitButton(
+                          text: 'auth_login_button'.tr,
+                          loading: _loading,
+                          onPressed: _loading ? null : _submit,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -147,6 +166,6 @@ class _FamilyChildLoginScreenState extends State<FamilyChildLoginScreen> {
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

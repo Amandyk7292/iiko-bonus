@@ -17,6 +17,7 @@ const _customer = Customer(
   cashbackPercent: 5,
   vipThreshold: 300000,
   tier: null,
+  email: 'audit@example.test',
   emailVerified: true,
 );
 
@@ -45,6 +46,7 @@ class _Api extends BulkaApiClient {
     String? region,
     String? avatarKey,
   }) async {
+    expect(email, isNull);
     savedNames.add(name);
     await profileSave?.future;
   }
@@ -271,7 +273,7 @@ void main() {
       find.byKey(const ValueKey('auth-phone-field')),
       '7012345678',
     );
-    final button = find.byType(GradientButton);
+    final button = find.byType(FilledButton);
     await _tap(tester, button, settle: false);
     await _tap(tester, find.text('Вернуться ко входу'));
     pending.complete(
@@ -305,7 +307,7 @@ void main() {
         find.byKey(const ValueKey('auth-phone-field')),
         '7012345678',
       );
-      await _tap(tester, find.byType(GradientButton));
+      await _tap(tester, find.byType(FilledButton));
       final resend = find.byKey(const ValueKey('recovery-link-resend-button'));
       await _tap(tester, resend, settle: false);
       expect(tester.widget<TextButton>(resend).onPressed, isNull);
@@ -333,6 +335,8 @@ void main() {
       var closed = 0;
       await tester.pumpWidget(_app(_profile(api, back: () => closed++)));
       await tester.pumpAndSettle();
+      expect(find.text('E-mail'), findsNothing);
+      expect(find.text('audit@example.test'), findsNothing);
       await _tap(tester, find.text('Сохранить'), settle: false);
       expect(api.savedNames, ['Алия']);
       for (final field in tester.widgetList<TextField>(

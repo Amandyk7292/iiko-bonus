@@ -148,7 +148,7 @@ extension _CatalogRouteController on _CatalogScreenState {
             onToggleFavorite: () => _toggleFavorite(product),
             onRequireAuth: widget.onRequireAuth,
             orderType: _orderType,
-            hasSelectedOrderType: widget.hasSelectedOrderType,
+            hasSelectedOrderType: _hasFulfillmentSelection,
             onEnsureOrderTypeSelected: () => _ensureOrderTypeSelected(product),
           ),
         );

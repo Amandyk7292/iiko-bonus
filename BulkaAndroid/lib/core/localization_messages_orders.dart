@@ -71,6 +71,70 @@ const Map<String, Map<String, String>> _orderAndPaymentTranslations = {
     'kk': 'Менің шақыруларым',
     'en': 'My invitations',
   },
+  'referral_both_earn': {
+    'ru': 'Бонусы вам и другу',
+    'kk': 'Сізге және досыңызға бонус',
+    'en': 'Rewards for you and a friend',
+  },
+  'referral_bonus_you': {'ru': 'Вам', 'kk': 'Сізге', 'en': 'For you'},
+  'referral_bonus_friend': {
+    'ru': 'Другу',
+    'kk': 'Досыңызға',
+    'en': 'For your friend',
+  },
+  'referral_how_it_works': {
+    'ru':
+        'Друг регистрируется по вашей ссылке или коду. Бонусы начислятся после его первой покупки. На кассе другу нужно показать карту Bulka.',
+    'kk':
+        'Досыңыз сілтеме немесе код арқылы тіркеледі. Бонус алғашқы сатып алудан кейін беріледі. Досыңыз кассада Bulka картасын көрсетуі керек.',
+    'en':
+        'Your friend signs up using your link or code. You both earn rewards after their first purchase. In store, your friend must show their Bulka card.',
+  },
+  'referral_minimum': {
+    'ru': 'Минимальная сумма покупки — {amount}',
+    'kk': 'Сатып алудың ең аз сомасы — {amount}',
+    'en': 'Minimum purchase — {amount}',
+  },
+  'referral_your_link': {
+    'ru': 'Ссылка приглашения',
+    'kk': 'Шақыру сілтемесі',
+    'en': 'Invitation link',
+  },
+  'referral_copy_link': {
+    'ru': 'Скопировать ссылку',
+    'kk': 'Сілтемені көшіру',
+    'en': 'Copy link',
+  },
+  'referral_copy_code': {
+    'ru': 'Скопировать код',
+    'kk': 'Кодты көшіру',
+    'en': 'Copy code',
+  },
+  'referral_code_copied': {
+    'ru': 'Код приглашения скопирован',
+    'kk': 'Шақыру коды көшірілді',
+    'en': 'Invitation code copied',
+  },
+  'referral_registered_count': {
+    'ru': 'Регистрации',
+    'kk': 'Тіркелді',
+    'en': 'Signed up',
+  },
+  'referral_purchased_count': {
+    'ru': 'Сделали заказ',
+    'kk': 'Тапсырыс берді',
+    'en': 'Placed an order',
+  },
+  'referral_earned_total': {
+    'ru': 'Начислено',
+    'kk': 'Есептелді',
+    'en': 'Earned',
+  },
+  'referral_reversed_total': {
+    'ru': 'Отозвано {amount}',
+    'kk': 'Қайтарылды {amount}',
+    'en': 'Reversed {amount}',
+  },
   'referral_summary': {
     'ru':
         'Зарегистрировались: {registered}\nСовершили покупку: {purchased}\nНачислено вам: {earned} ₸\nОтозвано: {reversed} ₸',
@@ -1307,9 +1371,9 @@ const Map<String, Map<String, String>> _orderAndPaymentTranslations = {
         'Join me on Bulka! Register with my link and we both earn bonuses after your first purchase.',
   },
   'referral_share_error': {
-    'ru': 'Не удалось отправить ссылку. Скопируйте её кнопкой рядом с кодом.',
-    'kk': 'Сілтеме жіберілмеді. Код жанындағы түймемен көшіріңіз.',
-    'en': 'Could not share. Copy the link using the button beside the code.',
+    'ru': 'Не удалось отправить. Скопируйте ссылку кнопкой рядом с ней.',
+    'kk': 'Жіберілмеді. Сілтемені жанындағы түймемен көшіріңіз.',
+    'en': 'Could not share. Use the copy button beside the link.',
   },
   'referral_link_copied': {
     'ru': 'Ссылка приглашения скопирована',

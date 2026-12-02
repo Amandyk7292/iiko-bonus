@@ -154,15 +154,19 @@ class TransactionCard extends StatelessWidget {
                       : _errorRed.withValues(alpha: 0.08),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(
-                  transaction.isWalkingReward
-                      ? Icons.directions_walk
-                      : earning
-                      ? Icons.add_rounded
-                      : Icons.remove_rounded,
-                  color: color,
-                  size: 23,
-                ),
+                child: transaction.isWalkingReward
+                    ? Center(
+                        child: CustomPaint(
+                          key: const ValueKey('balance-pedometer-icon'),
+                          size: const Size.square(24),
+                          painter: _PedometerIconPainter(color),
+                        ),
+                      )
+                    : Icon(
+                        earning ? Icons.add_rounded : Icons.remove_rounded,
+                        color: color,
+                        size: 23,
+                      ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -221,4 +225,44 @@ class TransactionCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PedometerIconPainter extends CustomPainter {
+  const _PedometerIconPainter(this.color);
+
+  final Color color;
+
+  static final _steps = Path()
+    ..moveTo(7.6, 13.4)
+    ..lineTo(10.4, 13.4)
+    ..lineTo(10.4, 10.8)
+    ..lineTo(13.2, 10.8)
+    ..lineTo(13.2, 8.2)
+    ..lineTo(16.4, 8.2);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    final outline = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTRB(3.6, 3.4, 20.4, 20.6),
+        const Radius.circular(5),
+      ),
+      outline,
+    );
+    canvas.drawPath(_steps, outline);
+    canvas.drawLine(const Offset(10.5, 17), const Offset(13.5, 17), outline);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _PedometerIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

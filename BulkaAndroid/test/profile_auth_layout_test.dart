@@ -35,12 +35,21 @@ class ProfileApi extends BulkaApiClient {
   }
   @override
   Stream<Map<String, dynamic>> get customerEvents => const Stream.empty();
+
+  @override
+  Future<Map<String, dynamic>> getReferral() async => {
+    'enabled': true,
+    'code': 'BULKA-1234ABCD',
+    'url': 'https://bulka.com.kz/catalog?ref=BULKA-1234ABCD',
+    'reward_referrer': 1000,
+    'reward_friend': 300,
+  };
 }
 
 void main() {
   for (final scale in [1.0, 1.8]) {
     testWidgets(
-      'auth controls stay separated and profile prizes open, text $scale',
+      'auth controls stay separated and profile shows language above account, text $scale',
       (tester) async {
         appLanguageNotifier.value = 'ru';
         SharedPreferences.setMockInitialValues({});
@@ -125,13 +134,63 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final prizes = find.text('Мои призы');
-        await tester.ensureVisible(prizes);
-        await tester.pumpAndSettle();
+        final language = find.ancestor(
+          of: find.byIcon(Icons.language_rounded),
+          matching: find.byWidgetPredicate((widget) => widget is TextButton),
+        );
+        final account = find.text('Амандык');
+        expect(
+          tester.getBottomLeft(language).dy,
+          lessThan(tester.getTopLeft(account).dy),
+        );
+        final languageButton = tester.widget<TextButton>(language);
+        expect(languageButton.style?.side?.resolve({}), isNull);
+        expect(find.byIcon(Icons.qr_code_2_rounded), findsNothing);
         await screenshot(tester, boundary, 'profile-$scale');
-        await tester.tap(prizes);
+        await tester.tap(language);
         await tester.pumpAndSettle();
-        expect(find.text(fortuneText('empty')), findsOneWidget);
+        expect(find.text('Қазақша'), findsOneWidget);
+        Navigator.of(tester.element(find.text('Қазақша'))).pop();
+        await tester.pumpAndSettle();
+        final invite = find.text('Пригласите друга');
+        await tester.ensureVisible(invite);
+        await tester.tap(invite);
+        await tester.pumpAndSettle();
+        expect(find.text('Бонусы вам и другу'), findsOneWidget);
+        const gift = AssetImage('assets/brand/referral_gift.webp');
+        final artwork = find.byWidgetPredicate(
+          (widget) => widget is Image && widget.image == gift,
+        );
+        expect(artwork, findsOneWidget);
+        if (capture) {
+          await tester.runAsync(
+            () => precacheImage(gift, tester.element(artwork)),
+          );
+          await tester.pumpAndSettle();
+        }
+        await screenshot(tester, boundary, 'referral-$scale');
+        final copyCode = find.byTooltip('Скопировать код');
+        await tester.scrollUntilVisible(copyCode.hitTestable(), 160);
+        await tester.pumpAndSettle();
+        expect(find.text('1234ABCD'), findsOneWidget);
+        expect(find.text('BULKA-1234ABCD'), findsNothing);
+        String? copied;
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        await tester.tap(copyCode);
+        await tester.pump();
+        expect(copied, '1234ABCD');
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },

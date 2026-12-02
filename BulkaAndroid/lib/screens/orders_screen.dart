@@ -378,45 +378,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
   @override
   Widget build(BuildContext context) {
     final cart = context.watch<CartProvider>();
-    final scheme = Theme.of(context).colorScheme;
+    final isEmpty = cart.items.isEmpty;
 
     return Scaffold(
-      backgroundColor: scheme.surface,
-      appBar: AppBar(
-        toolbarHeight: BulkaLayout.appBarHeight(context),
-        automaticallyImplyLeading: false,
-        leadingWidth: BulkaLayout.appBarSideSlot,
-        leading: const SizedBox(width: BulkaLayout.appBarSideSlot),
-        centerTitle: true,
-        backgroundColor: scheme.surface,
-        title: _BulkaPageTitle(
-          'nav_cart'.tr,
-          key: const ValueKey('cart-page-title'),
-        ),
-        actions: [
-          SizedBox(
-            width: BulkaLayout.appBarSideSlot,
-            child: cart.items.isNotEmpty
-                ? IconButton(
-                    onPressed: () => _confirmClear(context, cart),
-                    tooltip: 'cart_clear'.tr,
-                    icon: const Icon(Icons.delete_outline_rounded),
-                  )
-                : null,
+      backgroundColor: _storefrontBackground,
+      body: SafeArea(
+        bottom: false,
+        child: BulkaMotionSwitcher(
+          duration: const Duration(milliseconds: 200),
+          scale: 1,
+          offset: Offset.zero,
+          child: KeyedSubtree(
+            key: ValueKey(isEmpty ? 'cart-empty-body' : 'cart-items-body'),
+            child: isEmpty
+                ? _buildEmptyState(context)
+                : _buildCartItems(context, cart),
           ),
-        ],
-      ),
-      body: BulkaMotionSwitcher(
-        duration: const Duration(milliseconds: 200),
-        scale: 1,
-        offset: Offset.zero,
-        child: KeyedSubtree(
-          key: ValueKey(
-            cart.items.isEmpty ? 'cart-empty-body' : 'cart-items-body',
-          ),
-          child: cart.items.isEmpty
-              ? _buildEmptyState(context)
-              : _buildCartItems(context, cart),
         ),
       ),
     );
@@ -428,6 +405,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
     return Column(
       children: [
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: IconButton(
+            onPressed: () => _confirmClear(context, cart),
+            tooltip: 'cart_clear'.tr,
+            icon: const Icon(Icons.delete_outline_rounded),
+          ),
+        ),
         Expanded(
           child: _AnimatedCartList(
             items: items,

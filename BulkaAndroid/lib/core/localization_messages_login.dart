@@ -170,12 +170,8 @@ const Map<String, Map<String, String>> _loginTranslations = {
     'en': 'Loading profile…',
   },
   'auth_login_badge': {'ru': 'Аккаунт', 'kk': 'Аккаунт', 'en': 'Account'},
-  'auth_method_phone': {'ru': 'По номеру', 'kk': 'Нөмірмен', 'en': 'Phone'},
-  'auth_method_password': {
-    'ru': 'По паролю',
-    'kk': 'Құпиясөзбен',
-    'en': 'Password',
-  },
+  'auth_method_phone': {'ru': 'Телефон', 'kk': 'Телефон', 'en': 'Phone'},
+  'auth_method_password': {'ru': 'Логин', 'kk': 'Логин', 'en': 'Username'},
   'auth_admin_subtitle': {
     'ru': 'Введите логин и пароль администратора.',
     'kk': 'Әкімшінің логині мен құпиясөзін енгізіңіз.',

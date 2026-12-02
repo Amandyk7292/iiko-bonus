@@ -4,10 +4,10 @@ extension _LoginScreenForms on _LoginScreenState {
   Widget _buildRegistrationScreen(BuildContext context) {
     const sideWidth = 56.0;
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: _storefrontBackground,
       appBar: AppBar(
         toolbarHeight: BulkaLayout.appBarHeight(context),
-        backgroundColor: Theme.of(context).colorScheme.surface,
+        backgroundColor: _storefrontBackground,
         elevation: 0,
         leadingWidth: sideWidth,
         leading: Align(
@@ -164,60 +164,15 @@ extension _LoginScreenForms on _LoginScreenState {
                 _buildRegistrationConsent(context),
                 if (_error != null) ...[
                   const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF0F0),
-                      borderRadius: BorderRadius.circular(BulkaRadii.control),
-                      border: Border.all(
-                        color: Colors.redAccent.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: Text(
-                      _error!,
-                      style: const TextStyle(
-                        color: Colors.redAccent,
-                        fontSize: BulkaTypeScale.bodySmall,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
+                  _InlineAlert(message: _error!, icon: Icons.info_rounded),
                 ],
-                const SizedBox(height: 28),
-                ElevatedButton(
+                const SizedBox(height: 24),
+                _AuthSubmitButton(
+                  text: 'reg_next_btn'.tr,
+                  loading: _loading,
                   onPressed: _loading || _cashierInviteChecking
                       ? null
                       : _submitRegister,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFDEC588),
-                    foregroundColor: const Color(0xFF6D3317),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(BulkaRadii.card),
-                    ),
-                    elevation: 0,
-                  ),
-                  child: _loading
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: Color(0xFF6D3317),
-                          ),
-                        )
-                      : Text(
-                          'reg_next_btn'.tr,
-                          style: const TextStyle(
-                            fontFamily: _headingFont,
-                            color: _textDark,
-                            fontSize: BulkaTypeScale.body,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
                 ),
               ],
             ),
@@ -407,7 +362,11 @@ extension _LoginScreenForms on _LoginScreenState {
         color: Theme.of(context).colorScheme.onSurface,
         fontSize: BulkaTypeScale.body,
       ),
-      decoration: InputDecoration(labelText: label, errorText: errorText),
+      decoration: _authInputDecoration(
+        context: context,
+        label: label,
+        error: errorText,
+      ).copyWith(errorText: errorText),
     );
   }
 
@@ -435,10 +394,13 @@ extension _LoginScreenForms on _LoginScreenState {
         color: Theme.of(context).colorScheme.onSurface,
         fontSize: BulkaTypeScale.body,
       ),
-      decoration: InputDecoration(
-        labelText: 'reg_dob_hint'.tr,
-        suffixIcon: const Icon(Icons.calendar_today_rounded, size: 20),
-      ),
+      decoration:
+          _authInputDecoration(
+            context: context,
+            label: 'reg_dob_hint'.tr,
+          ).copyWith(
+            suffixIcon: const Icon(Icons.calendar_today_rounded, size: 20),
+          ),
     );
   }
 
@@ -450,10 +412,13 @@ extension _LoginScreenForms on _LoginScreenState {
       label: 'reg_phone_label'.tr,
       value: phoneText,
       child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: 'reg_phone_label'.tr,
-          suffixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
-        ),
+        decoration:
+            _authInputDecoration(
+              context: context,
+              label: 'reg_phone_label'.tr,
+            ).copyWith(
+              suffixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+            ),
         child: Text(
           phoneText,
           style: TextStyle(
@@ -482,7 +447,7 @@ extension _LoginScreenForms on _LoginScreenState {
             shadows: BulkaButtonSurface.softShadow,
             child: Container(
               constraints: const BoxConstraints(minHeight: BulkaTouch.minimum),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -492,13 +457,17 @@ extension _LoginScreenForms on _LoginScreenState {
                     size: 18,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    _langCode,
-                    style: TextStyle(
-                      fontFamily: _headingFont,
-                      color: colors.brandBrown,
-                      fontSize: BulkaTypeScale.bodySmall,
-                      fontWeight: FontWeight.w700,
+                  Flexible(
+                    child: Text(
+                      _langCode,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: _headingFont,
+                        color: colors.brandBrown,
+                        fontSize: BulkaTypeScale.bodySmall,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -514,24 +483,20 @@ extension _LoginScreenForms on _LoginScreenState {
     final isLogin = _flow == _CustomerAuthFlow.login;
     final isRegistration = _flow == _CustomerAuthFlow.registration;
     return [
-      _AuthStepHeader(
-        step: isLogin
-            ? null
-            : isRegistration
-            ? 'auth_registration_badge'.tr
-            : 'auth_recovery_badge'.tr,
-        title: isLogin
-            ? 'auth_login_title'.tr
-            : isRegistration
-            ? 'auth_registration_title'.tr
-            : 'auth_recovery_title'.tr,
-        subtitle: isLogin
-            ? null
-            : isRegistration
-            ? 'auth_registration_subtitle'.tr
-            : 'auth_recovery_subtitle'.tr,
-      ),
-      const SizedBox(height: 22),
+      if (!isLogin) ...[
+        _AuthStepHeader(
+          step: isRegistration
+              ? 'auth_registration_badge'.tr
+              : 'auth_recovery_badge'.tr,
+          title: isRegistration
+              ? 'auth_registration_title'.tr
+              : 'auth_recovery_title'.tr,
+          subtitle: isRegistration
+              ? 'auth_registration_subtitle'.tr
+              : 'auth_recovery_subtitle'.tr,
+        ),
+        const SizedBox(height: 22),
+      ],
       if (MediaQuery.textScalerOf(context).scale(1) > 1.3) ...[
         Text('phone_label'.tr),
         const SizedBox(height: 8),
@@ -566,7 +531,7 @@ extension _LoginScreenForms on _LoginScreenState {
           _syncRecoveryRetry();
         },
         decoration:
-            _inputDecoration(
+            _authInputDecoration(
               context: context,
               label: 'phone_label'.tr,
               prefix: '+7 ',
@@ -587,7 +552,7 @@ extension _LoginScreenForms on _LoginScreenState {
             ),
       ),
       if (_flow != _CustomerAuthFlow.passwordReset) ...[
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         _buildPasswordField(
           controller: _passwordController,
           label: 'auth_password_label'.tr,
@@ -596,7 +561,7 @@ extension _LoginScreenForms on _LoginScreenState {
         ),
       ],
       if (isRegistration) ...[
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         _buildPasswordField(
           controller: _confirmPasswordController,
           label: 'auth_password_confirm'.tr,
@@ -633,12 +598,23 @@ extension _LoginScreenForms on _LoginScreenState {
           ],
         ),
       ],
+      if (isLogin)
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton(
+            key: const ValueKey('forgot-password-button'),
+            onPressed: _loading
+                ? null
+                : () => _selectFlow(_CustomerAuthFlow.passwordReset),
+            child: Text('auth_forgot_password'.tr),
+          ),
+        ),
       if (_error != null) ...[
         const SizedBox(height: 10),
         _InlineAlert(message: _error!, icon: Icons.info_rounded),
       ],
-      const SizedBox(height: 26),
-      _PrimaryButton(
+      SizedBox(height: isLogin ? 18 : 26),
+      _AuthSubmitButton(
         text: isLogin
             ? 'auth_login_button'.tr
             : isRegistration
@@ -646,7 +622,6 @@ extension _LoginScreenForms on _LoginScreenState {
             : _recoveryRetrySeconds > 0
             ? _recoveryRetryLabel
             : 'auth_recovery_button'.tr,
-        icon: isLogin ? Icons.login_rounded : Icons.verified_user_outlined,
         loading: _loading,
         onPressed:
             _phoneController.text.length == 10 &&
@@ -657,49 +632,8 @@ extension _LoginScreenForms on _LoginScreenState {
                   : _startPhoneConfirmation
             : null,
       ),
-      const SizedBox(height: 10),
-      if (isLogin) ...[
-        TextButton(
-          key: const ValueKey('forgot-password-button'),
-          onPressed: _loading
-              ? null
-              : () => _selectFlow(_CustomerAuthFlow.passwordReset),
-          child: Text('auth_forgot_password'.tr),
-        ),
-        Row(
-          children: [
-            const Expanded(child: Divider()),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(
-                'auth_or'.tr,
-                style: TextStyle(
-                  color: context.bulkaColors.mutedText,
-                  fontSize: BulkaTypeScale.caption,
-                ),
-              ),
-            ),
-            const Expanded(child: Divider()),
-          ],
-        ),
+      if (!isLogin) ...[
         const SizedBox(height: 10),
-        OutlinedButton(
-          key: const ValueKey('create-account-button'),
-          onPressed: _loading
-              ? null
-              : () => _selectFlow(_CustomerAuthFlow.registration),
-          child: Text('auth_create_account'.tr),
-        ),
-        if (widget.onChildLogin != null)
-          TextButton.icon(
-            key: const ValueKey('family-child-login-link'),
-            onPressed: _loading
-                ? null
-                : () => _update(() => _childLogin = true),
-            icon: const Icon(Icons.face_outlined),
-            label: Text(_familyText('childLogin')),
-          ),
-      ] else ...[
         TextButton.icon(
           onPressed: () => _selectFlow(_CustomerAuthFlow.login),
           icon: const Icon(Icons.arrow_back_rounded, size: 18),
@@ -707,6 +641,30 @@ extension _LoginScreenForms on _LoginScreenState {
         ),
       ],
     ];
+  }
+
+  Widget _buildAccountLinks() {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 6,
+      children: [
+        TextButton(
+          key: const ValueKey('create-account-button'),
+          onPressed: _loading
+              ? null
+              : () => _selectFlow(_CustomerAuthFlow.registration),
+          child: Text('auth_create_account'.tr),
+        ),
+        if (widget.onChildLogin != null)
+          TextButton(
+            key: const ValueKey('family-child-login-link'),
+            onPressed: _loading
+                ? null
+                : () => _update(() => _childLogin = true),
+            child: Text(_familyText('childLogin')),
+          ),
+      ],
+    );
   }
 
   Widget _buildPasswordField({
@@ -737,7 +695,7 @@ extension _LoginScreenForms on _LoginScreenState {
         }
       },
       decoration:
-          _inputDecoration(
+          _authInputDecoration(
             context: context,
             label: label,
             error: _error == 'auth_passwords_mismatch'.tr

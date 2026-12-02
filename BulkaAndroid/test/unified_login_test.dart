@@ -185,8 +185,8 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<InkWell>(find.byKey(const ValueKey('auth-method-phone')))
-          .onTap,
+          .widget<TextButton>(find.byKey(const ValueKey('auth-method-phone')))
+          .onPressed,
       isNull,
     );
     expect(

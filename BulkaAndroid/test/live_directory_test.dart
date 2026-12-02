@@ -52,7 +52,7 @@ void main() {
     api.dispose();
   });
   testWidgets(
-    'guest directory and its open branch sheet update without losing search',
+    'guest directory updates a selected branch without resetting the filter',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       appLanguageNotifier.value = 'ru';
@@ -64,11 +64,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Филиал');
+      final pickup = find.widgetWithText(ChoiceChip, 'Самовывоз');
+      await tester.tap(pickup);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Филиал').last);
       await tester.pumpAndSettle();
-      expect(find.text('Актау, Старый адрес'), findsOneWidget);
+      expect(find.text('Старый адрес'), findsOneWidget);
       api.address = 'Новый полный адрес';
       api.events.add({
         'type': 'client.data.changed',
@@ -79,14 +80,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
-      expect(find.text('Актау, Новый полный адрес'), findsOneWidget);
-      expect(find.text('Актау, Старый адрес'), findsNothing);
-      await tester.tap(find.byIcon(Icons.close).last);
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'Филиал',
-      );
+      expect(find.text('Новый полный адрес'), findsOneWidget);
+      expect(find.text('Старый адрес'), findsNothing);
+      expect(tester.widget<ChoiceChip>(pickup).selected, isTrue);
       api.address = 'После переподключения';
       api.events.add({'type': 'connected'});
       await tester.pump();

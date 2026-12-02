@@ -55,22 +55,25 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  test('2GIS uses longitude first and falls back without fake coordinates', () {
+  test('2GIS opens a branch in the correct Kazakhstan city', () {
+    expect(bakeryDirectionsUri(branch).host, '2gis.kz');
     expect(
       Uri.decodeComponent(bakeryDirectionsUri(branch).path),
-      '/directions/points/|51.16,43.65',
+      '/aktau/directions/points/|51.16,43.65',
     );
     expect(
       bakeryDirectionsUri(
         const BakeryLocation(
           id: 'x',
           name: 'Bakery',
-          city: '',
+          city: 'Астана',
           address: '',
-          twoGisId: '1234',
+          latitude: 51.13,
+          longitude: 71.42,
+          twoGisId: '70000001000000000',
         ),
       ).path,
-      '/firm/1234',
+      '/astana/firm/70000001000000000',
     );
     expect(
       bakeryDirectionsUri(
@@ -81,7 +84,7 @@ void main() {
           address: '10',
         ),
       ).path,
-      startsWith('/search/'),
+      startsWith('/aktau/search/Bulka'),
     );
   });
 
@@ -151,44 +154,115 @@ void main() {
     );
   });
 
+  test('open locations are listed first and keep their relative order', () {
+    const closed = BakeryLocation(
+      id: 'closed',
+      name: 'Closed first from API',
+      city: 'Актау',
+      address: '1',
+      hours: {
+        'daily': {'open': '08:00', 'close': '21:00'},
+      },
+    );
+    const unknown = BakeryLocation(
+      id: 'unknown',
+      name: 'Unknown hours',
+      city: 'Актау',
+      address: '2',
+    );
+    const openOne = BakeryLocation(
+      id: 'open-one',
+      name: 'Open one',
+      city: 'Актау',
+      address: '3',
+      hours: {
+        'daily': {'open': '08:00', 'close': '23:30'},
+      },
+    );
+    const openTwo = BakeryLocation(
+      id: 'open-two',
+      name: 'Open two',
+      city: 'Актау',
+      address: '4',
+      hours: {
+        'daily': {'open': '09:00', 'close': '23:45'},
+      },
+    );
+
+    final ordered = orderBakeryLocationsOpenFirst(const [
+      closed,
+      unknown,
+      openOne,
+      openTwo,
+    ], DateTime.utc(2026, 11, 25, 17, 35));
+
+    expect(ordered.map((branch) => branch.id), [
+      'open-one',
+      'open-two',
+      'closed',
+      'unknown',
+    ]);
+  });
+
   for (final language in ['ru', 'kk', 'en']) {
-    testWidgets('directory city, search and details work in $language', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      appLanguageNotifier.value = language;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildBulkaTheme(),
-          home: Scaffold(body: LocationDirectoryScreen(api: DirectoryApi())),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Ardager'), findsOneWidget);
-      expect(find.text('Inactive'), findsNothing);
-      await tester.tap(find.text('Ardager'));
-      await tester.pumpAndSettle();
-      expect(find.text('directory_route'.tr), findsOneWidget);
-      expect(find.textContaining('08:00 – 21:00'), findsWidgets);
-      await tester.tap(find.byTooltip('close_btn'.tr));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(localizeCityName('Актау')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Алматы'));
-      await tester.pumpAndSettle();
-      expect(find.text('Almaty bakery'), findsOneWidget);
-      expect(find.text('Ardager'), findsNothing);
-      await tester.enterText(find.byType(TextField), 'нет такого адреса');
-      await tester.pumpAndSettle();
-      expect(find.text('locations_search_empty'.tr), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('directory_city'), 'Алматы');
-      expect(prefs.getString('selected_bakery_location_id'), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
+    testWidgets(
+      'directory city picker and inline selection work in $language',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        appLanguageNotifier.value = language;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildBulkaTheme(),
+            home: Scaffold(body: LocationDirectoryScreen(api: DirectoryApi())),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Ardager'), findsOneWidget);
+        expect(find.text('Inactive'), findsNothing);
+        await tester.tap(find.text('Ardager'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('directory_route'.tr), findsOneWidget);
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(
+          find.ancestor(
+            of: find.text('Ardager'),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics && widget.properties.selected == true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('08:00 – 21:00'), findsWidgets);
+        await tester.tap(find.text(localizeCityName('Актау')));
+        await tester.pumpAndSettle();
+        final sheet = find.byType(BottomSheet);
+        expect(sheet, findsOneWidget);
+        expect(find.text('directory_city'.tr), findsNothing);
+        expect(find.byTooltip('close_btn'.tr), findsNothing);
+        expect(
+          find.descendant(of: sheet, matching: find.byIcon(Icons.check)),
+          findsOneWidget,
+        );
+        await tester.tapAt(const Offset(20, 20));
+        await tester.pumpAndSettle();
+        expect(sheet, findsNothing);
+        await tester.tap(find.text(localizeCityName('Актау')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Алматы'));
+        await tester.pumpAndSettle();
+        expect(find.text('Almaty bakery'), findsOneWidget);
+        expect(find.text('Ardager'), findsNothing);
+        expect(find.byType(TextField), findsNothing);
+        expect(tester.takeException(), isNull);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('directory_city'), 'Алматы');
+        expect(prefs.getString('selected_bakery_location_id'), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   }
 }

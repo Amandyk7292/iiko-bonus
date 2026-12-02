@@ -34,6 +34,7 @@ class YandexMapBranch {
     required this.point,
     this.active = true,
     this.deliveryEnabled = true,
+    this.selected,
   });
 
   final String id;
@@ -42,6 +43,7 @@ class YandexMapBranch {
   final LatLng point;
   final bool active;
   final bool deliveryEnabled;
+  final bool? selected;
 
   Map<String, Object?> toPayload() => {
     'id': id,
@@ -50,6 +52,7 @@ class YandexMapBranch {
     'point': [point.latitude, point.longitude],
     'active': active,
     'deliveryEnabled': deliveryEnabled,
+    if (selected != null) 'selected': selected,
   };
 }
 

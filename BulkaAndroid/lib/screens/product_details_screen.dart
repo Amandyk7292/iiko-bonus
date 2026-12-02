@@ -1087,21 +1087,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                         if (product.description
                                             .trim()
                                             .isNotEmpty)
-                                          Container(
-                                            width: double.infinity,
-                                            padding: const EdgeInsets.all(20),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white,
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    BulkaRadii.card,
-                                                  ),
-                                              border: Border.all(
-                                                color: colors.cardBorder,
-                                              ),
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 6,
                                             ),
                                             child: Text(
                                               product.description.trim(),
+                                              textAlign: TextAlign.center,
                                               style: TextStyle(
                                                 fontFamily: _descriptionFont,
                                                 fontSize: BulkaTypeScale.body,
@@ -1302,14 +1295,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                             ),
                                           ),
                                         ],
-                                        if (_loadingOptions) ...[
-                                          const SizedBox(height: 24),
-                                          const LinearProgressIndicator(
-                                            minHeight: 3,
-                                            color: _bulkaYellow,
-                                            backgroundColor: Color(0xFFEDE5DB),
-                                          ),
-                                        ] else if (_optionsFailed) ...[
+                                        if (!_loadingOptions &&
+                                            _optionsFailed) ...[
                                           const SizedBox(height: 16),
                                           Text('catalog_options_load_error'.tr),
                                           TextButton(
@@ -1320,7 +1307,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                                 _live.request(immediate: true),
                                             child: Text('retry_btn'.tr),
                                           ),
-                                        ] else if (_hasCustomOptions) ...[
+                                        ] else if (!_loadingOptions &&
+                                            _hasCustomOptions) ...[
                                           _buildSavedVariants(product),
                                           Builder(
                                             builder: (context) {
