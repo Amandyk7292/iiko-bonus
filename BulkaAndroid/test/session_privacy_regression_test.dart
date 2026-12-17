@@ -705,9 +705,8 @@ void main() {
   test('startup uses transparent order art and bounded native decoding', () {
     final source = File('lib/screens/home_screen.dart').readAsStringSync();
     for (final assetPath in [
-      'assets/order/pickup_transparent.png',
-      'assets/order/preorder_transparent.png',
-      'assets/order/delivery.webp',
+      'assets/order/pickup-customer.webp',
+      'assets/order/delivery-courier.webp',
     ]) {
       final asset = File(assetPath);
       expect(asset.existsSync(), isTrue);

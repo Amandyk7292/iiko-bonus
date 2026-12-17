@@ -45,7 +45,8 @@ void main() {
       for (final entry in const {
         'ru': 'Бонус за 10 000 шагов · 2026-10-06',
         'kk': '10 000 қадам үшін бонус · 2026-10-06',
-        'en': 'Reward for 10,000 steps · 2026-10-06',
+        // Unsupported locales fall back to Russian.
+        'en': 'Бонус за 10 000 шагов · 2026-10-06',
       }.entries) {
         appLanguageNotifier.value = entry.key;
         await tester.pumpWidget(
@@ -56,7 +57,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text(entry.value), findsOneWidget);
-        expect(find.textContaining('+1000'), findsOneWidget);
+        expect(find.textContaining('+1 000'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('balance-pedometer-icon')),
           findsOneWidget,

@@ -8,13 +8,13 @@ extension _CheckoutBottomBar on _CheckoutScreenState {
     return Container(
       key: const ValueKey('checkout-sticky-action'),
       padding: EdgeInsets.fromLTRB(
-        24,
+        _pickupSheet ? 18 : 24,
         12,
-        24,
-        14 + BulkaLayout.safeBottomInset(context),
+        _pickupSheet ? 18 : 24,
+        (_pickupSheet ? 18 : 14) + BulkaLayout.safeBottomInset(context),
       ),
-      decoration: BoxDecoration(
-        color: Colors.white,
+      decoration: _pickupSheet ? const BoxDecoration(color: _pickupCanvas) : BoxDecoration(
+        color: _storefrontBackground,
         border: Border(
           top: BorderSide(
             color: colors.cardBorder,
@@ -46,50 +46,52 @@ extension _CheckoutBottomBar on _CheckoutScreenState {
             ),
             const SizedBox(height: 10),
           ],
-          Row(
-            children: [
-              if (!_onlineOrderingDisabled) ...[
+          if (!widget.closeFlow) ...[
+            Row(
+              children: [
+                if (!_onlineOrderingDisabled) ...[
+                  Expanded(
+                    flex: 3,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _buildPaymentOptions(),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
-                  flex: 3,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _buildPaymentOptions(),
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        'checkout_total'.tr,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          color: colors.mutedText,
+                          fontSize: BulkaTypeScale.caption,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        _quotedTotal == null
+                            ? '—'
+                            : '${_formatCartMoney(_quotedTotal!)} ₸',
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(
+                          color: _textDark,
+                          fontFamily: _headingFont,
+                          fontSize: BulkaTypeScale.title,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
               ],
-              Expanded(
-                flex: 2,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      'checkout_total'.tr,
-                      textAlign: TextAlign.end,
-                      style: TextStyle(
-                        color: colors.mutedText,
-                        fontSize: BulkaTypeScale.caption,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      _quotedTotal == null
-                          ? '—'
-                          : '${_formatCartMoney(_quotedTotal!)} ₸',
-                      textAlign: TextAlign.end,
-                      style: const TextStyle(
-                        color: _textDark,
-                        fontFamily: _headingFont,
-                        fontSize: BulkaTypeScale.title,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
+            ),
+            const SizedBox(height: 10),
+          ],
           if (shortfall > 0)
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -132,6 +134,8 @@ extension _CheckoutBottomBar on _CheckoutScreenState {
                 ],
               ),
             )
+          else if (_pickupSheet)
+            _pickupSubmitButton()
           else
             SizedBox(
               width: double.infinity,
@@ -144,6 +148,8 @@ extension _CheckoutBottomBar on _CheckoutScreenState {
                   child: Text(
                     _onlineOrderingDisabled
                         ? 'checkout_online_ordering_disabled_button'.tr
+                        : widget.closeFlow
+                        ? 'checkout_go_to_payment'.tr
                         : 'cart_checkout'.tr,
                     maxLines: 1,
                     style: const TextStyle(

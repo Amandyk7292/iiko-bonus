@@ -2,7 +2,7 @@ part of '../main.dart';
 
 enum ForteCheckoutReturn { cancelled, completed }
 
-enum FortePaymentOutcome { paid, failed, pending }
+enum FortePaymentOutcome { paid, failed, pending, closed }
 
 @immutable
 class FortePaymentResult {
@@ -12,6 +12,9 @@ class FortePaymentResult {
     this.checkoutId,
     this.openOrders = false,
     this.cancelCardSetup = false,
+    this.closedCart = false,
+    this.topupStatus,
+    this.cardStatus,
   });
 
   final FortePaymentOutcome outcome;
@@ -19,6 +22,9 @@ class FortePaymentResult {
   final String? checkoutId;
   final bool openOrders;
   final bool cancelCardSetup;
+  final bool closedCart;
+  final String? topupStatus;
+  final String? cardStatus;
 
   bool get paid => outcome == FortePaymentOutcome.paid;
 }
@@ -342,7 +348,6 @@ ForteCheckoutReturn? forteCheckoutReturnFromUri(Uri uri) {
 String forteCheckoutAcceptLanguage(String languageCode) {
   return switch (languageCode.toLowerCase()) {
     'kk' => 'kk-KZ,kk;q=1.0,ru;q=0.8',
-    'en' => 'en-US,en;q=1.0,ru;q=0.6',
     _ => 'ru-RU,ru;q=1.0',
   };
 }
@@ -382,7 +387,10 @@ class FortePaymentScreen extends StatefulWidget {
     this.checkoutId,
     this.cardSetup = false,
     this.personalAccountTopup = false,
+    this.giftCheckout = false,
+    this.giftTab,
     this.keepCheckoutOpenOnWeb = false,
+    this.webReturnHint,
     this.statusTimeout = const Duration(minutes: 30),
     this.checkoutViewBuilder,
     super.key,
@@ -394,7 +402,10 @@ class FortePaymentScreen extends StatefulWidget {
   final String? checkoutId;
   final bool cardSetup;
   final bool personalAccountTopup;
+  final bool giftCheckout;
+  final BrowserCheckoutTab? giftTab;
   final bool keepCheckoutOpenOnWeb;
+  final String? webReturnHint;
   @visibleForTesting
   final Duration statusTimeout;
   @visibleForTesting
@@ -406,6 +417,8 @@ class FortePaymentScreen extends StatefulWidget {
 
 class _FortePaymentScreenState extends State<FortePaymentScreen> {
   Timer? _timer;
+  Timer? _tabMonitor;
+  BrowserCheckoutTab? _giftTab;
   late DateTime _deadline;
   String _paymentStatus = 'pending';
   String? _checkoutError;
@@ -414,6 +427,7 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
   bool _opening = false;
   bool _embeddedCheckoutVisible = false;
   bool _checkoutReturned = false;
+  String? _topupReturnStatus;
   bool _closeConfirmationPending = false;
   bool _finished = false;
   bool _cardSaved = false;
@@ -433,7 +447,8 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
     return uri == null ? null : forteEmbeddedCheckoutUri(uri);
   }
 
-  bool get _supportsEmbeddedCheckout => supportsEmbeddedForteCheckout(
+  bool get _supportsEmbeddedCheckout => !widget.keepCheckoutOpenOnWeb &&
+      !_productCheckout && !widget.giftCheckout && supportsEmbeddedForteCheckout(
     isWeb: kIsWeb,
     platform: defaultTargetPlatform,
   );
@@ -442,6 +457,15 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
   void initState() {
     super.initState();
     _session = widget.api.sessionCacheScope;
+    if ((widget.giftCheckout || _productCheckout) && kIsWeb) {
+      _giftTab = widget.giftTab;
+      _tabMonitor = Timer.periodic(const Duration(milliseconds: 500), (_) {
+        if ((_productCheckout ? _giftTab?.orderClosed : _giftTab?.closed) == true && !_finished && mounted &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          if (_productCheckout) { unawaited(_cancelCart()); } else { _finish(); }
+        }
+      });
+    }
     _deadline = DateTime.now().add(widget.statusTimeout);
     _timer = Timer.periodic(
       const Duration(seconds: 3),
@@ -449,7 +473,7 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
     );
     unawaited(_checkStatus());
     // Opening a fresh browser tab requires a user gesture.
-    if (!kIsWeb || !widget.keepCheckoutOpenOnWeb) {
+    if (!widget.keepCheckoutOpenOnWeb) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_startCheckout());
       });
@@ -486,7 +510,7 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
                 .checkForteCardSetupStatus(widget.operationId)
                 .timeout(const Duration(seconds: 8))
           : await widget.api.checkFortePaymentStatus(widget.operationId);
-      if (!mounted || _session != widget.api.sessionCacheScope) return;
+      if (!mounted || _cancellingCart || _session != widget.api.sessionCacheScope) return;
       final providerStatus =
           (result['paymentStatus'] ?? result['status'] ?? 'pending')
               .toString()
@@ -501,7 +525,10 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
       });
       if (_paid || _terminalFailure) {
         _timer?.cancel();
-        if (widget.cardSetup && !_closeConfirmationPending) _finish();
+        if ((_productCheckout || widget.cardSetup || widget.personalAccountTopup) &&
+            !_closeConfirmationPending) {
+          _finish();
+        }
         if (!widget.cardSetup &&
             !widget.personalAccountTopup &&
             _terminalFailure) {
@@ -550,6 +577,20 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
       _checkoutError = null;
     });
     try {
+      if ((widget.giftCheckout || _productCheckout) && kIsWeb) {
+        if (_giftTab?.closed == false) return;
+        final tab = BrowserCheckoutTab.open('gift_opening_payment'.tr);
+        final random=Random.secure();
+        final nonce=List.generate(16,(_)=>random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();
+        if (tab != null && (_productCheckout?tab.navigateOrder(uri,nonce):tab.navigate(uri))) {
+          _giftTab?.clearSignal();
+          _giftTab = tab;
+        } else {
+          tab?.clearSignal();tab?.close();
+          setState(() => _checkoutError = 'forte_payment_open_failed'.tr);
+        }
+        return;
+      }
       final opened = await launchUrl(
         uri,
         mode: kIsWeb ? LaunchMode.platformDefault : LaunchMode.inAppBrowserView,
@@ -589,6 +630,24 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
     if (_checkoutReturned) return;
     final result = forteCheckoutReturnFromUri(uri);
     if (result == null) return;
+    if (_productCheckout && result == ForteCheckoutReturn.cancelled) {
+      unawaited(_cancelCart());
+      return;
+    }
+    if (widget.giftCheckout && result == ForteCheckoutReturn.cancelled) {
+      _finish();
+      return;
+    }
+    if (widget.personalAccountTopup) {
+      if (uri.queryParameters['topup'] != widget.operationId ||
+          _closeConfirmationPending) {
+        return;
+      }
+      _checkoutReturned = true;
+      _topupReturnStatus = uri.queryParameters['status'] ?? 'returned';
+      _finish();
+      return;
+    }
     if (widget.cardSetup) {
       if (forteCardSetupReturnFromUri(uri)?.operationId != widget.operationId) {
         return;
@@ -615,9 +674,16 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
     bool cancelCardSetup = false,
   }) => FortePaymentResult(
     outcome: outcome,
+    cardStatus: widget.cardSetup ? _paymentStatus : null,
+    topupStatus: widget.personalAccountTopup
+        ? (outcome == FortePaymentOutcome.pending
+              ? _topupReturnStatus
+              : _paymentStatus)
+        : null,
     operationId: widget.operationId,
     checkoutId: widget.checkoutId,
     openOrders: openOrders,
+    closedCart: _cancellingCart,
     cancelCardSetup: cancelCardSetup,
   );
 
@@ -689,7 +755,38 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
     if (!_finished && mounted) await _cancelAndCloseCardSetup();
   }
 
+  bool get _productCheckout => !widget.giftCheckout && !widget.personalAccountTopup &&
+      !widget.cardSetup && widget.checkoutId != null;
+  bool _cancellingCart = false;
+  Future<void> _cancelCart() async {
+    if (!mounted || _finished || _cancellingCart || _session != widget.api.sessionCacheScope) return;
+    if (_paid || _terminalFailure) { _finish(); return; }
+    _cancellingCart = true;
+    _timer?.cancel();
+    _giftTab?.close();
+    setState(() {
+      _checkoutReturned = true;
+      _embeddedCheckoutVisible = false;
+      _opening = false;
+    });
+    try {
+      final reply = await widget.api.cancelCartPayment(widget.operationId).timeout(const Duration(seconds:10));
+      if (!mounted || _finished || _session != widget.api.sessionCacheScope) return;
+      _paymentStatus = _asString(reply['paymentStatus'] ?? reply['status']);
+      if (_terminalFailure) await PendingForteOperationStore.clear(widget.api, expectedCheckoutId: widget.checkoutId);
+    } catch (_) {
+      // An unconfirmed cancellation stays recoverable in the cart.
+    }
+    if (mounted) _finish();
+  }
+
   Future<void> _requestClose() async {
+    if (_productCheckout) return _cancelCart();
+    if (widget.giftCheckout) {
+      _giftTab?.close();
+      _finish();
+      return;
+    }
     if (widget.cardSetup) return _cancelAndCloseCardSetup();
     if (_closeConfirmationPending) return;
     if (_paid || _terminalFailure) {
@@ -725,6 +822,12 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
       _closeConfirmationPending = false;
     }
     if (!mounted) return;
+    if (widget.personalAccountTopup &&
+        (shouldClose || _paid || _terminalFailure)) {
+      _topupReturnStatus = 'closed';
+      _finish();
+      return;
+    }
     if (!shouldClose) return;
     setState(() {
       _checkoutReturned = true;
@@ -764,12 +867,16 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
 
   @override
   void dispose() {
+    _tabMonitor?.cancel();_giftTab?.clearSignal();
     _timer?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_cancellingCart) {
+      return const PopScope(canPop: false, child: _PaymentDot());
+    }
     final paid = _paid;
     final refunded = _paymentStatus == 'refunded';
     final terminalFailure = _terminalFailure;
@@ -819,7 +926,7 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
         : verifying
         ? 'forte_payment_pending_hint'.tr
         : kIsWeb && widget.keepCheckoutOpenOnWeb
-        ? _accountText('checkoutTopupWebHint')
+        ? widget.webReturnHint ?? _accountText('checkoutTopupWebHint')
         : 'forte_payment_hint'.tr;
 
     return PopScope(
@@ -828,7 +935,7 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
         if (!didPop) unawaited(_requestClose());
       },
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: _storefrontBackground,
         appBar: AppBar(
           toolbarHeight: BulkaLayout.appBarHeight(context),
           leading: IconButton(

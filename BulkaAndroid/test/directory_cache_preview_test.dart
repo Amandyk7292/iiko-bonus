@@ -186,7 +186,14 @@ void main() {
       );
       await _frames(tester);
       expect(find.text('Сохранённая пекарня'), findsOneWidget);
-      expect(find.byType(TextField), findsNothing);
+      final search = find.byKey(const ValueKey('directory-search'));
+      expect(search, findsOneWidget);
+      expect(
+        tester.getBottomLeft(search).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const ValueKey('directory-map-ru'))).dy,
+        ),
+      );
       expect(find.byType(LocationCacheNotice), findsNothing);
       final mapRect = tester.getRect(
         find.byKey(const ValueKey('directory-map-ru')),

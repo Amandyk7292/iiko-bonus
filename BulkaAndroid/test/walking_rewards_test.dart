@@ -653,6 +653,22 @@ void main() {
     },
   );
 
+  iosWidgetTest('orbit plays once after confirmed credit', (tester) async {
+    await api.setWalkingConsent(true);
+    serverSteps = 10000;
+    serverRewarded = true;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: WalkingRewardsCard(api: api, onReward: () async {}))));
+    await tester.pump(const Duration(milliseconds: 300));
+    const key = ValueKey('walking-reward-orbit');
+    expect(find.byKey(key), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byKey(key), findsNothing);
+    now = const Duration(minutes: 1);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(key), findsNothing);
+  });
+
   iosWidgetTest(
     'a failed balance refresh preserves successfully synchronized steps',
     (tester) async {

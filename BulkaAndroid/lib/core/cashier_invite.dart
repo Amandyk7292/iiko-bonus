@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'customer_session_hint.dart';
+
 class CashierInviteDetails {
   const CashierInviteDetails({
     required this.token,
@@ -70,7 +72,7 @@ class PendingCashierInvite {
     final token = tokenFromUri(uri);
     if (token == null) return;
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getString('phone') != null || await read() != null) return;
+    if (hasCustomerSessionHint(prefs) || await read() != null) return;
     await setToken(token);
   }
 
@@ -94,7 +96,7 @@ class PendingCashierInvite {
             capturedAt == null ||
             capturedAt.isAfter(current) ||
             current.difference(capturedAt) >= lifetime ||
-            prefs.getString('phone') != null) {
+            hasCustomerSessionHint(prefs)) {
           await prefs.remove(key);
           if (revision == _mutationRevision) tokenNotifier.value = null;
           return null;
@@ -121,7 +123,7 @@ class PendingCashierInvite {
     return _serialize(() async {
       final prefs = await SharedPreferences.getInstance();
       if (!current()) return;
-      if (prefs.getString('phone') != null) {
+      if (hasCustomerSessionHint(prefs)) {
         await prefs.remove(key);
         if (current()) tokenNotifier.value = null;
         return;
@@ -135,7 +137,7 @@ class PendingCashierInvite {
       );
       // Writes and removals are serialized: this cleanup cannot erase a newer
       // invitation even when an older platform write finishes after cancel.
-      if (!current() || prefs.getString('phone') != null) {
+      if (!current() || hasCustomerSessionHint(prefs)) {
         await prefs.remove(key);
         return;
       }

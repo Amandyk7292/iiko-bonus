@@ -64,11 +64,100 @@ class _FamilyAvatar extends StatelessWidget {
   );
 }
 
-class _FamilyBonusHero extends StatelessWidget {
-  const _FamilyBonusHero({required this.balance, this.owner, this.members = 0});
+class _FamilyOverviewBonus extends StatelessWidget {
+  const _FamilyOverviewBonus({required this.balance, this.owner});
+
   final double balance;
   final String? owner;
-  final int members;
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFF4B2514);
+    return Container(
+      constraints: const BoxConstraints(minHeight: 180),
+      alignment: Alignment.center,
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 10, 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(23),
+        gradient: const LinearGradient(
+          colors: [Color(0xFFFFD975), Color(0xFFFFB300)],
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 57,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    BulkaNavIcon(
+                      kind: BulkaNavIconKind.family,
+                      size: 20,
+                      color: context.bulkaColors.brandBrown,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        _familyText('sharedBonus'),
+                        style: const TextStyle(fontSize: 12, color: ink),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text.rich(
+                    TextSpan(
+                      text: formatGroupedNumber(balance),
+                      children: [
+                        TextSpan(
+                          text: ' ${_familyText('bonusUnit')}',
+                          style: const TextStyle(fontSize: 17),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontFamily: _headingFont,
+                      fontSize: 29,
+                      letterSpacing: -1.1,
+                      color: ink,
+                    ),
+                  ),
+                ),
+                if (owner?.isNotEmpty == true) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    owner!,
+                    style: const TextStyle(fontSize: 12, color: ink),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 43,
+            child: Image.asset(
+              'assets/brand/family_overview.webp',
+              height: 154,
+              fit: BoxFit.contain,
+              excludeFromSemantics: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FamilyBonusHero extends StatelessWidget {
+  const _FamilyBonusHero({required this.balance});
+  final double balance;
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(24),
@@ -87,7 +176,11 @@ class _FamilyBonusHero extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.family_restroom_rounded, size: 22),
+              BulkaNavIcon(
+                kind: BulkaNavIconKind.family,
+                size: 22,
+                color: context.bulkaColors.brandBrown,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -106,26 +199,6 @@ class _FamilyBonusHero extends StatelessWidget {
               height: 1.15,
             ),
           ),
-          if (owner?.isNotEmpty == true || members > 0) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(
-                  owner == null
-                      ? Icons.people_outline_rounded
-                      : Icons.person_outline_rounded,
-                  size: 16,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    owner ?? '${_familyText('members')}: $members',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ],
       ),
     ),
@@ -133,26 +206,18 @@ class _FamilyBonusHero extends StatelessWidget {
 }
 
 class _FamilyRoleChip extends StatelessWidget {
-  const _FamilyRoleChip(this.text, {this.blocked = false});
+  const _FamilyRoleChip(this.text);
   final String text;
-  final bool blocked;
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     decoration: BoxDecoration(
-      color: blocked
-          ? context.bulkaColors.danger.withValues(alpha: 0.08)
-          : context.bulkaColors.brandGold.withValues(alpha: 0.1),
+      color: context.bulkaColors.brandGold.withValues(alpha: 0.1),
       borderRadius: BorderRadius.circular(8),
     ),
     child: Text(
       text,
-      style: TextStyle(
-        fontSize: 11,
-        color: blocked
-            ? context.bulkaColors.danger
-            : context.bulkaColors.brandBrown,
-      ),
+      style: TextStyle(fontSize: 11, color: context.bulkaColors.brandBrown),
     ),
   );
 }
@@ -206,7 +271,4 @@ class _FamilyAllowance extends StatelessWidget {
   );
 }
 
-Color _familyCanvas(BuildContext context) => Color.alphaBlend(
-  context.bulkaColors.brandGold.withValues(alpha: 0.04),
-  context.bulkaColors.surfaceCream,
-);
+Color _familyCanvas(BuildContext context) => _storefrontBackground;

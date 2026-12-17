@@ -144,7 +144,11 @@ Future<void> _openCustomer(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (isRestoringProfile?.call() == true) {
+    await tester.pump(const Duration(milliseconds: 500));
+  } else {
+    await tester.pumpAndSettle();
+  }
 }
 
 void _usePhoneViewport(WidgetTester tester) {
@@ -169,7 +173,7 @@ Duration _elapsedForProgress(double desired) {
       upper = middle;
     }
   }
-  return Duration(microseconds: (420000 * (lower + upper) / 2).round());
+  return Duration(microseconds: (260000 * (lower + upper) / 2).round());
 }
 
 Future<void> _selectCashier(WidgetTester tester, String label) async {
@@ -185,7 +189,7 @@ void main() {
     appLanguageNotifier.value = 'ru';
   });
 
-  testWidgets('profile waits for session restoration and clears on logout', (
+  testWidgets('profile opens during session restoration and clears on logout', (
     tester,
   ) async {
     const customer = Customer(
@@ -208,9 +212,31 @@ void main() {
       account: account,
       isRestoringProfile: () => restoring,
     );
+    final chip = find.byKey(const ValueKey('qr-chip-loading'));
+    expect(tester.getSize(chip), const Size(182,66));
+    expect(find.byKey(const ValueKey('qr-preview-button')), findsNothing);
+    expect(find.byKey(const ValueKey('loyalty-cascade')), findsNothing);
+    expect(find.text('Накопительная'), findsNothing);
+    expect(find.text('Бонусы и Wallet'), findsNothing);
     await _selectCustomer(tester, 4);
     await tester.pump(const Duration(seconds: 3));
-    expect(find.text('Загрузка профиля…'), findsOneWidget);
+    expect(find.text('Загрузка профиля…'), findsNothing);
+    final profile = tester.state(find.byType(ProfileScreen));
+    expect(find.byType(LoyaltyTierCard), findsOneWidget);
+    for (final field in ['avatar', 'name', 'tier', 'bonus', 'balance']) {
+      expect(find.byKey(ValueKey('profile-$field-loading')), findsOneWidget);
+    }
+    for (final text in ['—', '— Б', '— ₸']) {
+      expect(find.text(text), findsNothing);
+    }
+    final shimmer = tester
+        .widget<LoyaltyTierCard>(find.byType(LoyaltyTierCard))
+        .loadingAnimation!;
+    final frame = shimmer.value;
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(shimmer.value, isNot(frame));
+    final wallet = find.byKey(const ValueKey('loyalty-personal-account'));
+    expect(tester.widget<InkWell>(wallet).onTap, isNull);
     expect(
       find.byType(AccountProfileScreen, skipOffstage: false),
       findsNothing,
@@ -218,7 +244,14 @@ void main() {
     restoring = false;
     account.value = customer;
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('qr-chip-loading'), skipOffstage: false), findsNothing);
+    expect(find.byKey(const ValueKey('qr-preview-button'), skipOffstage: false), findsOneWidget);
     expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(tester.state(find.byType(ProfileScreen)), same(profile));
+    expect(tester.widget<InkWell>(wallet).onTap, isNotNull);
+    expect(find.text(customer.phone), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-name-loading')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-bonus-loading')), findsNothing);
     await _selectCustomer(tester, 1);
     await tester.pumpAndSettle();
     final updated = Customer.fromJson({...customer.toJson(), 'balance': 200});
@@ -280,21 +313,25 @@ void main() {
     );
 
     testWidgets(
-      'opposite-side painted destination keeps coverage on complex reversal: $platform',
+      'fade keeps opaque base and intermediate opacity on reversal: $platform',
       (tester) async {
         await _openCustomer(tester, platform: platform);
-        await _selectCustomer(tester, 2);
+        await _selectCustomer(tester, 3);
         await tester.pump(_elapsedForProgress(0.1));
         _expectNoGap(tester, 5);
         await _selectCustomer(tester, 1);
         await tester.pump(_elapsedForProgress(0.9));
         _expectNoGap(tester, 5);
         final before = _paintedPositions(tester, 5);
-        // Logical 1→0 is backwards, but slot 0 is already painted on the right.
-        // Index-only direction used to expose >40% of the viewport mid-slide.
-        expect(before[0], greaterThan(0.8));
-        expect(before[1], lessThan(0));
+        double opacity(int slot) => tester
+            .widget<FadeTransition>(find.byKey(ValueKey('tab-fade-$slot')))
+            .opacity
+            .value;
+        expect(opacity(0), 1);
+        final partial = opacity(1);
+        expect(partial, inExclusiveRange(.8, 1));
         await _selectCustomer(tester, 0);
+        expect(opacity(1), closeTo(partial, .0001));
         for (final entry in before.entries) {
           expect(_position(tester, entry.key), closeTo(entry.value, 0.000001));
         }
@@ -309,6 +346,51 @@ void main() {
       },
     );
 
+    testWidgets('cart fades in and closes to the previous tab: $platform', (
+      tester,
+    ) async {
+      await _openCustomer(tester, platform: platform);
+      await _selectCustomer(tester, 1);
+      await tester.pumpAndSettle();
+
+      double cartOpacity() => tester
+          .widget<FadeTransition>(find.byKey(const ValueKey('tab-fade-2')))
+          .opacity
+          .value;
+      await _selectCustomer(tester, 2);
+      expect(cartOpacity(), 0);
+      expect(_position(tester, 1), 0);
+      await tester.pump(const Duration(milliseconds: 130));
+      expect(cartOpacity(), inExclusiveRange(0.4, 0.6));
+      await tester.pumpAndSettle();
+      expect(find.byType(FloatingNavBar), findsNothing);
+      final panel = tester.getRect(
+        find.byKey(const ValueKey('compact-empty-cart')),
+      );
+      expect(panel.height, inInclusiveRange(180, 280));
+      expect(panel.bottom, 844);
+      expect(_paintedPositions(tester, 5), {1: 0.0, 2: 0.0});
+      _expectGuards(tester, active: 2, count: 5);
+
+      await tester.tapAt(Offset(panel.center.dx, panel.top / 2));
+      await tester.pump();
+      expect(_position(tester, 1), 0);
+      await tester.pump(const Duration(milliseconds: 130));
+      expect(cartOpacity(), inExclusiveRange(0.4, 0.6));
+      expect(
+        find.byKey(const ValueKey('cart-sheet-backdrop')).hitTestable(),
+        findsNothing,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<Offstage>(_slot(2)).offstage, isTrue);
+      expect(
+        tester
+            .widget<FloatingNavBar>(find.byType(FloatingNavBar))
+            .selectedIndex,
+        1,
+      );
+    });
+
     testWidgets(
       'rapid customer tabs preserve pixels and never expose a gap: $platform',
       (tester) async {
@@ -316,18 +398,26 @@ void main() {
         final home = tester.state(find.byType(HomeScreen));
         await _selectCustomer(tester, 1);
         final catalog = tester.state(find.byType(CatalogScreen));
-        await tester.pump(const Duration(milliseconds: 210));
+        await tester.pump(const Duration(milliseconds: 130));
         final beforeThird = _paintedPositions(tester, 5);
         expect(beforeThird.keys, unorderedEquals([0, 1]));
-        expect(beforeThird[0], inExclusiveRange(-0.6, -0.4));
+        expect(beforeThird[0], 0);
+        double alpha(int i) => tester
+            .widget<FadeTransition>(find.byKey(ValueKey('tab-fade-$i')))
+            .opacity
+            .value;
+        final midway = alpha(1);
+        expect(midway, inExclusiveRange(.4, .6));
 
-        await _selectCustomer(tester, 2);
-        expect(_paintedPositions(tester, 5).keys, unorderedEquals([0, 1, 2]));
+        await _selectCustomer(tester, 3);
+        expect(alpha(1), closeTo(midway, .00001));
+        expect(alpha(3), 0);
+        expect(_paintedPositions(tester, 5).keys, unorderedEquals([0, 1, 3]));
         for (final entry in beforeThird.entries) {
           expect(_position(tester, entry.key), closeTo(entry.value, 0.000001));
         }
         _expectNoGap(tester, 5);
-        _expectGuards(tester, active: 2, count: 5);
+        _expectGuards(tester, active: 3, count: 5);
         await tester.pump(const Duration(milliseconds: 105));
         _expectNoGap(tester, 5);
 
@@ -351,7 +441,7 @@ void main() {
           same(catalog),
         );
         expect(tester.widget<Offstage>(_slot(1)).offstage, isTrue);
-        expect(tester.widget<Offstage>(_slot(2)).offstage, isTrue);
+        expect(tester.widget<Offstage>(_slot(3)).offstage, isTrue);
         expect(tester.takeException(), isNull);
       },
     );
@@ -360,10 +450,20 @@ void main() {
       'reduced motion settles immediately during quick navigation: $platform',
       (tester) async {
         await _openCustomer(tester, reduced: true, platform: platform);
-        for (final index in [1, 2, 0, 2]) {
-          await _selectCustomer(tester, index);
-          expect(_paintedPositions(tester, 5), {index: 0.0});
+        var previous = 0;
+        for (final index in [1, 2, 1, 0, 2]) {
+          if (find.byType(FloatingNavBar).evaluate().isEmpty) {
+            await tester.tap(find.byTooltip('Закрыть'));
+            await tester.pump();
+          } else {
+            await _selectCustomer(tester, index);
+          }
+          expect(_paintedPositions(tester, 5), {
+            if (index == 2) previous: 0.0,
+            index: 0.0,
+          });
           _expectGuards(tester, active: index, count: 5);
+          previous = index;
         }
         expect(tester.takeException(), isNull);
       },

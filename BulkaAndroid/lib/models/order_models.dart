@@ -106,6 +106,8 @@ class CustomerOrder {
     this.refundStatus,
     this.refundAmount,
     this.refundedAt,
+    this.tabletReadyAt,
+    this.deliveryConfirmedAt,
     this.estimatedDeliveryAt,
     this.promisedReadyAt,
     this.liveActivityExpiresAt,
@@ -156,6 +158,8 @@ class CustomerOrder {
   final String? refundStatus;
   final int? refundAmount;
   final DateTime? refundedAt;
+  final DateTime? tabletReadyAt;
+  final DateTime? deliveryConfirmedAt;
   final DateTime? estimatedDeliveryAt;
   final DateTime? promisedReadyAt;
   final DateTime? liveActivityExpiresAt;
@@ -251,6 +255,10 @@ class CustomerOrder {
       refundStatus: _nullableString(json['refundStatus']),
       refundAmount: _nullableInt(json['refundAmount']),
       refundedAt: DateTime.tryParse(_asString(json['refundedAt'])),
+      tabletReadyAt: DateTime.tryParse(_asString(json['tabletReadyAt'])),
+      deliveryConfirmedAt: DateTime.tryParse(
+        _asString(json['deliveryConfirmedAt']),
+      ),
       estimatedDeliveryAt: DateTime.tryParse(
         _asString(json['estimatedDeliveryAt']),
       ),
@@ -290,6 +298,22 @@ class CustomerOrder {
     final fromApi = _effectiveFulfillmentType;
     if (fromApi == 'pickup' || fromApi == 'delivery') return fromApi!;
     return fulfillmentType == 'delivery' ? 'delivery' : 'pickup';
+  }
+
+  // Older checkouts saved the location displayLabel (name, address).
+  String get purchaseBranchName {
+    final label = branch.trim();
+    final address = branchAddress?.trim() ?? '';
+    if (address.isEmpty) return label;
+    final lower = label.toLowerCase();
+    if (lower == address.toLowerCase()) return '';
+    for (final separator in [', ', ' · ', '\n']) {
+      final suffix = '$separator$address';
+      if (lower.endsWith(suffix.toLowerCase())) {
+        return label.substring(0, label.length - suffix.length).trim();
+      }
+    }
+    return label;
   }
 
   bool get usesDelivery => effectiveFulfillmentType == 'delivery';
@@ -346,6 +370,8 @@ class CustomerOrder {
     'refundStatus': refundStatus,
     'refundAmount': refundAmount,
     'refundedAt': refundedAt?.toUtc().toIso8601String(),
+    'tabletReadyAt': tabletReadyAt?.toUtc().toIso8601String(),
+    'deliveryConfirmedAt': deliveryConfirmedAt?.toUtc().toIso8601String(),
     'estimatedDeliveryAt': estimatedDeliveryAt?.toUtc().toIso8601String(),
     'promisedReadyAt': promisedReadyAt?.toUtc().toIso8601String(),
     'liveActivityExpiresAt': liveActivityExpiresAt?.toUtc().toIso8601String(),

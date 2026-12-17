@@ -7,6 +7,7 @@ class OtpRequestResult {
     this.whatsappUrl,
     this.whatsappPhone,
     this.deliveryMode,
+    this.nextStep,
     this.channel,
     this.codeLength = 4,
     this.retryAfterSeconds = 0,
@@ -17,6 +18,7 @@ class OtpRequestResult {
   final String? whatsappUrl;
   final String? whatsappPhone;
   final String? deliveryMode;
+  final String? nextStep;
   final String? channel;
   final int codeLength;
   final int retryAfterSeconds;
@@ -239,9 +241,11 @@ class TierItem {
   const TierItem({
     required this.name,
     required this.percent,
+    this.code = '',
     this.threshold = 0,
     this.localizedNames = const {},
   });
+  final String code;
   final String name;
   final int percent;
   final double threshold;
@@ -253,6 +257,7 @@ class TierItem {
   factory TierItem.fromJson(Map<String, dynamic> json) {
     final names = _localizedLabels(json, 'name');
     return TierItem(
+      code: _asString(json['code']),
       name: _localizedFallback(json['name'], names),
       percent: _asInt(
         json['percent'] ?? json['cashbackPercent'] ?? json['cashback_percent'],
@@ -271,6 +276,7 @@ class TierItem {
   Map<String, dynamic> toJson() => {
     'name': name,
     'percent': percent,
+    if(code.isNotEmpty) 'code':code,
     'threshold': threshold,
     for (final entry in localizedNames.entries)
       'name_${entry.key}': entry.value,
@@ -369,7 +375,7 @@ class Tier {
           ? _localizedFallback(nextJson['name'], nextNames)
           : _nullableString(rawNext),
       nextTh: _nullableInt(
-        source['nextTh'] ?? source['next_th'] ?? source['nextThreshold'],
+        source['nextTh'] ?? source['next_th'] ?? source['nextThreshold'] ?? nextJson['minSpend'] ?? nextJson['threshold'],
       ),
       nextPercent: nextJson.isEmpty
           ? null
@@ -447,12 +453,18 @@ class BonusTransaction {
     'earning',
   }.contains(type.toLowerCase());
 
+  bool get isLentaPost => isEarning && (orderId ?? '').startsWith('LENTA-POST-');
+  bool get isLentaLike => isEarning && !isLentaPost &&
+      (orderId ?? '').startsWith('LENTA-') && !orderId!.startsWith('LENTA-RETURN-');
+
   bool get isWalkingReward =>
       RegExp(r'^WALKING-\d{4}-\d{2}-\d{2}-').hasMatch(orderId ?? '');
 
   String? get walkingDate => isWalkingReward ? orderId!.substring(8, 18) : null;
 
   String get label {
+    if (isLentaPost) return 'tx_lenta_post'.tr;
+    if (isLentaLike) return 'tx_lenta_like'.tr;
     if (isWalkingReward) return 'tx_walking_reward'.tr;
     return localizeTransactionType(type, isEarning: isEarning);
   }

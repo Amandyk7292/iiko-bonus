@@ -8,10 +8,12 @@ class ProductDetailsScreen extends StatefulWidget {
     required this.liveProducts,
     required this.initialQuantity,
     required this.onQuantityChanged,
+    this.staff,
     this.branchId,
     this.initialFavorite = false,
     this.onToggleFavorite,
     this.onRequireAuth,
+    this.onOpenCart,
     this.orderType = 'pickup',
     this.hasSelectedOrderType = true,
     this.onEnsureOrderTypeSelected,
@@ -20,11 +22,14 @@ class ProductDetailsScreen extends StatefulWidget {
   });
 
   final String? branchId;
+  final VoidCallback? onOpenCart;
   final BulkaApiClient api;
+  final StaffAccountSession? staff;
   final CatalogProduct product;
   final ValueListenable<Map<String, CatalogProduct>> liveProducts;
   final num initialQuantity;
-  final void Function(CatalogProduct product, num quantity) onQuantityChanged;
+  final FutureOr<void> Function(CatalogProduct product, num quantity)
+  onQuantityChanged;
   final bool initialFavorite;
   final Future<bool> Function()? onToggleFavorite;
   final Future<bool> Function()? onRequireAuth;
@@ -39,10 +44,26 @@ class ProductDetailsScreen extends StatefulWidget {
 }
 
 class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
+  final _flightScope = GlobalKey<_CartFlightScopeState>();
+  final _flightPhoto = GlobalKey();
+
+  void _flyToBag(CatalogProduct product) {
+    final photo = _flightPhoto.currentContext;
+    if (photo == null || ModalRoute.isCurrentOf(context) == false) return;
+    _flightScope.currentState?.launch(
+      photo,
+      product.imageUrl,
+      false,
+      fullPhoto: true,
+    );
+  }
+
   late final _LiveRefresh _live;
   late final _LiveRefresh _recommendationsLive;
   bool _loadingRecommendations = false;
   late num _quantity;
+  int _draft = 1;
+  final _scroll = ScrollController();
   late bool _isFavorite;
   Map<String, dynamic> _options = const {};
   final Map<String, Set<String>> _selectedModifiers = {};
@@ -87,6 +108,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _live.dispose();
     _recommendationsLive.dispose();
     updateDocumentTitle('Bulka');
@@ -141,7 +163,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     final scale = MediaQuery.textScalerOf(context).scale(1);
     return Padding(
       key: const ValueKey('product-bought-together'),
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -341,8 +363,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     return await widget.onEnsureOrderTypeSelected?.call() ?? false;
   }
 
-  Future<bool> _ensureCustomerAuthenticated() async {
-    if (widget.api.isAuthenticated) return true;
+  Future<bool> _ensureCartAccess() async {
+    if (widget.api.isAuthenticated || widget.staff?.canOpenPortal == true) {
+      return true;
+    }
     final signedIn =
         await (widget.onRequireAuth?.call() ?? Future.value(false));
     return mounted && signedIn && widget.api.isAuthenticated;
@@ -350,14 +374,23 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   Future<void> _updateQuantity(CatalogProduct product, num newQty) async {
     if (product.isStopListed) return;
-    if (newQty > _quantity && !await _ensureCustomerAuthenticated()) return;
+    if (newQty > _quantity && !await _ensureCartAccess()) return;
     if (newQty > _quantity && !await _ensureOrderTypeSelected()) return;
     if (!mounted) return;
     final next = newQty.clamp(0, _catalogProductQuantityLimit(product));
+    final cart = context.read<CartProvider>();
     setState(() {
       _quantity = next;
     });
-    widget.onQuantityChanged(product, next);
+    final previous = cart.getQuantity(product.id);
+    await widget.onQuantityChanged(product, next);
+    if (mounted) {
+      if (cart.getQuantity(product.id) > previous) _flyToBag(product);
+      setState(() {
+        _quantity = cart.getQuantity(product.id);
+        _draft = 1;
+      });
+    }
   }
 
   Widget _choiceSection({
@@ -411,7 +444,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   ),
                 ),
                 selectedColor: _bulkaYellow.withValues(alpha: 0.24),
-                backgroundColor: Colors.white,
+                backgroundColor: _storefrontBackground,
                 side: BorderSide(
                   color: selected == code
                       ? _bulkaYellow
@@ -591,7 +624,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   }
 
   Future<void> _addConfiguredProduct(CatalogProduct product) async {
-    if (!await _ensureCustomerAuthenticated()) return;
+    if (!await _ensureCartAccess()) return;
     if (!await _ensureOrderTypeSelected()) return;
     if (!mounted) return;
     if (_loadingOptions || _optionsFailed || !_validateConfiguredSelection()) {
@@ -599,9 +632,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     }
     product = widget.liveProducts.value[product.id] ?? product;
     final cart = context.read<CartProvider>();
+    final previous = cart.getQuantity(product.id);
     if (product.isStopListed ||
-        cart.getQuantity(product.id) + product.increment >
-            _catalogProductQuantityLimit(product)) {
+        previous + product.increment > _catalogProductQuantityLimit(product)) {
       ScaffoldMessenger.of(context).showSnackBar(
         bulkaSnackBar(content: Text('catalog_quantity_limit_reached'.tr)),
       );
@@ -616,9 +649,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       quantityStep: product.quantityStep,
       unit: product.unit,
       imageUrl: product.imageUrl,
+      weightGrams: product.weightGrams,
       configuration: _selectedVariantConfiguration(),
       modifiers: _selectedVariantModifiers(),
     );
+    if (cart.getQuantity(product.id) > previous) _flyToBag(product);
     BulkaMotion.lightImpact();
   }
 
@@ -794,7 +829,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         sheetAnimationStyle: BulkaMotion.sheetStyle(context),
         isScrollControlled: true,
         useSafeArea: true,
-        backgroundColor: Colors.white,
+        backgroundColor: _storefrontBackground,
         barrierColor: Colors.black.withValues(alpha: 0.34),
         builder: (sheetContext) => FractionallySizedBox(
           heightFactor: 0.88,
@@ -830,7 +865,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         onPressed: () => Navigator.pop(sheetContext),
                         tooltip: 'close_tooltip'.tr,
                         style: IconButton.styleFrom(
-                          backgroundColor: Colors.white,
+                          backgroundColor: _storefrontBackground,
                           foregroundColor: colors.brandBrown,
                           minimumSize: const Size(48, 48),
                           side: BorderSide(
@@ -913,60 +948,66 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   Widget _buildPhotoActions(CatalogProduct product) {
     final colors = context.bulkaColors;
+    Widget action(String name, String label, Widget icon, VoidCallback? tap) =>
+        IconButton(
+          key: ValueKey(name),
+          tooltip: label,
+          onPressed: tap,
+          icon: icon,
+          style: IconButton.styleFrom(
+            backgroundColor: const Color(0xf4fffdf8),
+            foregroundColor: colors.brandBrown,
+            minimumSize: const Size.square(40),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
-          IconButton(
-            key: const ValueKey('product-share'),
-            onPressed: () => _shareProduct(product),
-            icon: const Icon(Icons.ios_share_rounded, size: 23),
-            tooltip: 'catalog_share_product'.tr,
-            style: IconButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              tapTargetSize: MaterialTapTargetSize.padded,
-              backgroundColor: Colors.white,
-              foregroundColor: colors.brandBrown,
-              side: BorderSide(
-                color: colors.cardBorder,
-                width: BulkaStrokes.hairline,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            key: const ValueKey('product-favorite'),
-            onPressed: widget.onToggleFavorite == null
-                ? null
-                : _toggleProductFavorite,
-            icon: BulkaFavoriteGlyph(selected: _isFavorite),
-            tooltip: 'catalog_favorites'.tr,
-            style: IconButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              backgroundColor: Colors.white,
-              foregroundColor: colors.brandBrown,
-              disabledForegroundColor: colors.mutedText,
-              side: BorderSide(
-                color: _isFavorite ? colors.brandGold : colors.cardBorder,
-              ),
-            ),
+          action(
+            'product-close',
+            'close_tooltip'.tr,
+            const Icon(Icons.chevron_left_rounded),
+            _closeProduct,
           ),
           const Spacer(),
-          IconButton(
-            key: const ValueKey('product-close'),
-            onPressed: _closeProduct,
-            icon: const Icon(Icons.close_rounded, size: 27),
-            tooltip: 'close_tooltip'.tr,
-            style: IconButton.styleFrom(
-              minimumSize: const Size(52, 52),
-              backgroundColor: Colors.white,
-              foregroundColor: colors.brandBrown,
-              side: BorderSide(
-                color: colors.cardBorder,
-                width: BulkaStrokes.hairline,
-              ),
-            ),
+          action(
+            'product-share',
+            'catalog_share_product'.tr,
+            const Icon(Icons.ios_share_rounded, size: 20),
+            () => _shareProduct(product),
           ),
+          const SizedBox(width: 7),
+          action(
+            'product-favorite',
+            'catalog_favorites'.tr,
+            BulkaFavoriteGlyph(selected: _isFavorite, size: 21),
+            widget.onToggleFavorite == null ? null : _toggleProductFavorite,
+          ),
+          if (widget.onOpenCart != null) ...[
+            const SizedBox(width: 7),
+            Builder(
+              builder: (ctx) {
+                final n = ctx.select<CartProvider, int>(
+                  (cart) => cart.itemCount,
+                );
+                return _cartLanding(
+                  ctx,
+                  action(
+                    'product-bag',
+                    'nav_cart'.tr,
+                    Badge.count(
+                      count: n,
+                      isLabelVisible: n > 0,
+                      child: const Icon(Icons.shopping_bag_outlined, size: 21),
+                    ),
+                    widget.onOpenCart,
+                  ),
+                );
+              },
+            ),
+          ],
         ],
       ),
     );
@@ -976,476 +1017,550 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     final colors = context.bulkaColors;
     final scheme = Theme.of(context).colorScheme;
 
+    final cover = product.imageUrl.trim().isEmpty
+        ? (product.badges.any(ProductPhotoSticker.isSticker) ? 184.0 : 88.0)
+        : (MediaQuery.sizeOf(context).height * .62 - 36).clamp(265.0, 540.0);
+    final amount = _hasCustomOptions ? _configuredPrice : product.price;
+    final canChoose =
+        !_hasCustomOptions &&
+        product.quantityStep == 1 &&
+        product.increment == 1 &&
+        _quantity == 0 &&
+        !product.isStopListed;
+    final draft = canChoose
+        ? min(_draft, max(1, _catalogProductQuantityLimit(product).floor()))
+        : 1;
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        top: false,
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: Material(
-              color: Colors.white,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                mainAxisSize: MainAxisSize.max,
-                children: [
-                  Expanded(
-                    child: Stack(
-                      children: [
-                        NotificationListener<ScrollNotification>(
-                          onNotification: _trackProductPull,
-                          child: Listener(
-                            onPointerUp: (_) => _finishProductPull(),
-                            onPointerCancel: (_) {
-                              _pullStartY = null;
-                              _pullDistance = 0;
-                            },
-                            child: SingleChildScrollView(
-                              key: const ValueKey('product-content-scroll'),
-                              physics: const BouncingScrollPhysics(
-                                parent: AlwaysScrollableScrollPhysics(),
-                              ),
-                              clipBehavior: Clip.hardEdge,
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _ProductPhotoHeader(product: product),
-                                  Container(
-                                    width: double.infinity,
-                                    decoration: BoxDecoration(
-                                      color: scheme.surface,
-                                      borderRadius: const BorderRadius.vertical(
-                                        top: Radius.circular(BulkaRadii.card),
-                                      ),
-                                    ),
-                                    padding: const EdgeInsets.fromLTRB(
-                                      24,
-                                      0,
-                                      24,
-                                      8,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        if (product.weightGrams != null) ...[
-                                          const SizedBox(height: 12),
-                                          Center(
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 16,
-                                                    vertical: 8,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: colors.brandGold
-                                                    .withValues(alpha: 0.15),
-                                                borderRadius:
-                                                    BorderRadius.circular(
-                                                      BulkaRadii.pill,
-                                                    ),
-                                                border: Border.all(
-                                                  color: colors.brandGold
-                                                      .withValues(alpha: 0.48),
-                                                ),
-                                              ),
-                                              child: Text(
-                                                'catalog_weight_short'.trArgs({
-                                                  'weight': product.weightGrams,
-                                                }),
-                                                style: TextStyle(
-                                                  fontFamily: _headingFont,
-                                                  color: colors.brandBrown,
-                                                  fontSize:
-                                                      BulkaTypeScale.bodySmall,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                        if (product.hasProductDetails) ...[
-                                          const SizedBox(height: 16),
-                                          Center(
-                                            child: Text(
-                                              'catalog_about_product'.tr,
-                                              style: const TextStyle(
-                                                fontFamily: _headingFont,
-                                                fontSize:
-                                                    BulkaTypeScale.bodySmall,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 10),
-                                        ],
-                                        if (product.description
-                                            .trim()
-                                            .isNotEmpty)
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                              vertical: 6,
-                                            ),
-                                            child: Text(
-                                              product.description.trim(),
-                                              textAlign: TextAlign.center,
-                                              style: TextStyle(
-                                                fontFamily: _descriptionFont,
-                                                fontSize: BulkaTypeScale.body,
-                                                color: scheme.onSurface,
-                                                height: 1.5,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ),
-                                        if (product.hasNutrition ||
-                                            product.hasAllergens) ...[
-                                          if (product.description
-                                              .trim()
-                                              .isNotEmpty)
-                                            const SizedBox(height: 14),
-                                          Container(
-                                            width: double.infinity,
-                                            padding: const EdgeInsets.fromLTRB(
-                                              14,
-                                              20,
-                                              14,
-                                              18,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white,
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    BulkaRadii.card,
-                                                  ),
-                                              border: Border.all(
-                                                color: colors.cardBorder,
-                                              ),
-                                            ),
-                                            child: Column(
-                                              children: [
-                                                if (product.hasNutrition) ...[
-                                                  Text(
-                                                    'catalog_product_information'
-                                                        .tr,
-                                                    textAlign: TextAlign.center,
-                                                    style: const TextStyle(
-                                                      fontFamily: _headingFont,
-                                                      fontSize:
-                                                          BulkaTypeScale.title,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 5),
-                                                  Text(
-                                                    'catalog_nutrition_whole_product'
-                                                        .tr,
-                                                    style: TextStyle(
-                                                      fontFamily:
-                                                          _descriptionFont,
-                                                      color: colors.mutedText,
-                                                      fontSize: BulkaTypeScale
-                                                          .bodySmall,
-                                                      fontWeight:
-                                                          FontWeight.w500,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 18),
-                                                  _nutritionGrid(product),
-                                                ],
-                                                if (product.hasNutrition &&
-                                                    product.hasAllergens)
-                                                  const SizedBox(height: 18),
-                                                if (product.hasAllergens)
-                                                  SizedBox(
-                                                    width: double.infinity,
-                                                    child: OutlinedButton(
-                                                      key: const ValueKey(
-                                                        'product-show-allergens',
-                                                      ),
-                                                      onPressed: () =>
-                                                          _showAllergensSheet(
-                                                            product,
+      backgroundColor: _storefrontBackground,
+      body: CartFlightScope(
+        key: _flightScope,
+        active: widget.onOpenCart != null,
+        child: SafeArea(
+          top: false,
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(
+              context,
+            ).copyWith(scrollbars: false),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Material(
+                color: Colors.white,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.max,
+                  children: [
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            height: cover + 36,
+                            child: KeyedSubtree(
+                              key: _flightPhoto,
+                              child: _ProductPhotoHeader(product: product),
+                            ),
+                          ),
+                          NotificationListener<ScrollNotification>(
+                            onNotification: _trackProductPull,
+                            child: Listener(
+                              onPointerUp: (_) => _finishProductPull(),
+                              onPointerCancel: (_) {
+                                _pullStartY = null;
+                                _pullDistance = 0;
+                              },
+                              child: SingleChildScrollView(
+                                key: const ValueKey('product-content-scroll'),
+                                controller: _scroll,
+                                physics: const BouncingScrollPhysics(
+                                  parent: AlwaysScrollableScrollPhysics(),
+                                ),
+                                clipBehavior: Clip.hardEdge,
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SizedBox(
+                                      height: cover,
+                                      child: product.imageUrl.trim().isEmpty
+                                          ? null
+                                          : GestureDetector(
+                                              onTap: () => showDialog<void>(
+                                                context: context,
+                                                builder: (ctx) => Dialog.fullscreen(
+                                                  backgroundColor: Colors.black,
+                                                  child: Stack(
+                                                    children: [
+                                                      Positioned.fill(
+                                                        child: InteractiveViewer(
+                                                          maxScale: 4,
+                                                          child: _NetworkImage(
+                                                            url: product
+                                                                .imageUrl,
+                                                            fit: BoxFit.contain,
+                                                            photo: true,
                                                           ),
-                                                      style: OutlinedButton.styleFrom(
-                                                        backgroundColor:
-                                                            colors.surfaceCream,
-                                                        foregroundColor:
-                                                            colors.brandBrown,
-                                                        side: BorderSide(
-                                                          color:
-                                                              colors.cardBorder,
                                                         ),
-                                                        minimumSize:
-                                                            const Size.fromHeight(
-                                                              52,
+                                                      ),
+                                                      SafeArea(
+                                                        child: CloseButton(
+                                                            key:const ValueKey('product-photo-close'),
+                                                            color: const Color(0xff51270f),
+                                                            style: IconButton.styleFrom(
+                                                              backgroundColor:const Color(0xfffffcf6),
+                                                              shape:const CircleBorder(side:BorderSide(color:Color(0xffeedbc3))),
+                                                              minimumSize:const Size.square(46),
                                                             ),
-                                                        shape:
-                                                            const StadiumBorder(),
-                                                      ),
-                                                      child: Text(
-                                                        'catalog_allergens'.tr,
-                                                        style: const TextStyle(
-                                                          fontFamily:
-                                                              _headingFont,
-                                                          fontSize:
-                                                              BulkaTypeScale
-                                                                  .body,
-                                                          fontWeight:
-                                                              FontWeight.w700,
+                                                            onPressed: () =>
+                                                              Navigator.pop(
+                                                                ctx,
+                                                              ),
                                                         ),
                                                       ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                              behavior: HitTestBehavior.opaque,
+                                              child: Align(
+                                                alignment:
+                                                    product.badges.any(
+                                                      ProductPhotoSticker
+                                                          .isSticker,
+                                                    )
+                                                    ? Alignment.bottomLeft
+                                                    : Alignment.bottomRight,
+                                                child: const Padding(
+                                                  padding: EdgeInsets.all(22),
+                                                  child: CircleAvatar(
+                                                    radius: 17,
+                                                    backgroundColor: Color(
+                                                      0xf4fffdf8,
+                                                    ),
+                                                    child: Icon(
+                                                      Icons.search_rounded,
+                                                      size: 21,
+                                                      color: _catalogInk,
                                                     ),
                                                   ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                        if (product
-                                            .storageConditions
-                                            .isNotEmpty) ...[
-                                          if (product.description
-                                                  .trim()
-                                                  .isNotEmpty ||
-                                              product.hasNutrition ||
-                                              product.hasAllergens)
-                                            const SizedBox(height: 14),
-                                          Container(
-                                            width: double.infinity,
-                                            padding: const EdgeInsets.all(20),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white,
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    BulkaRadii.card,
-                                                  ),
-                                              border: Border.all(
-                                                color: colors.cardBorder,
+                                                ),
                                               ),
                                             ),
-                                            child: Column(
-                                              children: [
-                                                Text(
-                                                  'catalog_storage_conditions'
-                                                      .tr,
-                                                  textAlign: TextAlign.center,
-                                                  style: const TextStyle(
-                                                    fontFamily: _headingFont,
-                                                    fontSize:
-                                                        BulkaTypeScale.title,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 18),
-                                                _ProductStorageConditions(
-                                                  conditions:
-                                                      product.storageConditions,
-                                                ),
-                                              ],
+                                    ),
+
+                                    _ProductEntrance(
+                                      delay: 115,
+                                      offset: 76,
+                                      child: Container(
+                                        width: double.infinity,
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xfffffcf7),
+                                          boxShadow: const [
+                                            BoxShadow(
+                                              blurRadius: 28,
+                                              color: Color(0x10432200),
+                                              offset: Offset(0, -8),
                                             ),
-                                          ),
-                                        ],
-                                        if (product.dietaryTags.isNotEmpty) ...[
-                                          if (product.description
-                                                  .trim()
-                                                  .isNotEmpty ||
-                                              product.hasNutrition ||
-                                              product.hasAllergens ||
-                                              product
-                                                  .storageConditions
-                                                  .isNotEmpty)
-                                            const SizedBox(height: 14),
-                                          Container(
-                                            width: double.infinity,
-                                            padding: const EdgeInsets.all(20),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white,
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    BulkaRadii.card,
-                                                  ),
-                                              border: Border.all(
-                                                color: colors.cardBorder,
+                                          ],
+                                          borderRadius:
+                                              const BorderRadius.vertical(
+                                                top: Radius.circular(34),
                                               ),
-                                            ),
-                                            child: Column(
-                                              children: [
-                                                Text(
-                                                  'catalog_certificates'.tr,
-                                                  style: const TextStyle(
-                                                    fontFamily: _headingFont,
-                                                    fontSize:
-                                                        BulkaTypeScale.title,
-                                                    fontWeight: FontWeight.w700,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                    24,
+                                                    0,
+                                                    24,
+                                                    8,
                                                   ),
-                                                ),
-                                                const SizedBox(height: 14),
-                                                _ProductFactGrid(
-                                                  values: product.dietaryTags,
-                                                  isAllergen: false,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                        if (!_loadingOptions &&
-                                            _optionsFailed) ...[
-                                          const SizedBox(height: 16),
-                                          Text('catalog_options_load_error'.tr),
-                                          TextButton(
-                                            key: const ValueKey(
-                                              'product-options-retry',
-                                            ),
-                                            onPressed: () =>
-                                                _live.request(immediate: true),
-                                            child: Text('retry_btn'.tr),
-                                          ),
-                                        ] else if (!_loadingOptions &&
-                                            _hasCustomOptions) ...[
-                                          _buildSavedVariants(product),
-                                          Builder(
-                                            builder: (context) {
-                                              final configuration = _asMap(
-                                                _options['configuration'],
-                                              );
-                                              return Column(
+                                              child: Column(
                                                 crossAxisAlignment:
                                                     CrossAxisAlignment.start,
                                                 children: [
-                                                  _choiceSection(
-                                                    title: 'catalog_weight'.tr,
-                                                    rawOptions:
-                                                        configuration['weightOptions'],
-                                                    selected: _weight,
-                                                    onSelected: (value) =>
-                                                        setState(
-                                                          () => _weight = value,
+                                                  GestureDetector(
+                                                    behavior:
+                                                        HitTestBehavior.opaque,
+                                                    onTap: () {
+                                                      if (!_scroll.hasClients)
+                                                        return;
+                                                      final target =
+                                                          _scroll.offset > 60
+                                                          ? 0.0
+                                                          : min(
+                                                              cover - 70,
+                                                              _scroll
+                                                                  .position
+                                                                  .maxScrollExtent,
+                                                            );
+                                                      if (BulkaMotion.reduced(
+                                                        context,
+                                                      )) {
+                                                        _scroll.jumpTo(target);
+                                                      } else {
+                                                        _scroll.animateTo(
+                                                          target,
+                                                          duration:
+                                                              const Duration(
+                                                                milliseconds:
+                                                                    350,
+                                                              ),
+                                                          curve: Curves
+                                                              .easeOutCubic,
+                                                        );
+                                                      }
+                                                    },
+                                                    child: Center(
+                                                      child: SizedBox(
+                                                        height: 38,
+                                                        width: 120,
+                                                        child: Center(
+                                                          child: Container(
+                                                            width: 46,
+                                                            height: 4,
+                                                            decoration: BoxDecoration(
+                                                              color:
+                                                                  const Color(
+                                                                    0xffd9cbbb,
+                                                                  ),
+                                                              borderRadius:
+                                                                  BorderRadius.circular(
+                                                                    4,
+                                                                  ),
+                                                            ),
+                                                          ),
                                                         ),
-                                                  ),
-                                                  _choiceSection(
-                                                    title:
-                                                        'catalog_builder_filling'
-                                                            .tr,
-                                                    rawOptions:
-                                                        configuration['fillingOptions'],
-                                                    selected: _filling,
-                                                    onSelected: (value) =>
-                                                        setState(
-                                                          () =>
-                                                              _filling = value,
-                                                        ),
-                                                  ),
-                                                  _choiceSection(
-                                                    title:
-                                                        'catalog_builder_design'
-                                                            .tr,
-                                                    rawOptions:
-                                                        configuration['designOptions'],
-                                                    selected: _design,
-                                                    onSelected: (value) =>
-                                                        setState(
-                                                          () => _design = value,
-                                                        ),
-                                                  ),
-                                                  _modifierSections(),
-                                                  if (configuration['allowInscription'] ==
-                                                      true) ...[
-                                                    const SizedBox(height: 22),
-                                                    Text(
-                                                      'catalog_inscription'.tr,
-                                                      style: TextStyle(
-                                                        fontFamily:
-                                                            _headingFont,
-                                                        fontSize:
-                                                            BulkaTypeScale.body,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        color: scheme.onSurface,
                                                       ),
                                                     ),
-                                                    const SizedBox(height: 10),
-                                                    TextField(
-                                                      controller:
-                                                          _inscriptionController,
-                                                      maxLength:
-                                                          (configuration['inscriptionMaxLength']
-                                                                  as num?)
-                                                              ?.toInt() ??
-                                                          80,
-                                                      decoration: InputDecoration(
-                                                        hintText:
-                                                            'catalog_inscription_hint'
-                                                                .tr,
-                                                        filled: true,
-                                                        fillColor: Colors.white,
-                                                        border: OutlineInputBorder(
+                                                  ),
+                                                  Row(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Expanded(
+                                                        child: Text(
+                                                          product.title,
+                                                          key: const ValueKey(
+                                                            'product-photo-title',
+                                                          ),
+                                                          style: const TextStyle(
+                                                            fontFamily:
+                                                                _headingFont,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            letterSpacing: -.85,
+                                                            height: 1.1,
+                                                            fontSize: 24,
+                                                            color: _catalogInk,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 10),
+                                                      ConstrainedBox(
+                                                        constraints: BoxConstraints(
+                                                          maxWidth:
+                                                              MediaQuery.sizeOf(
+                                                                context,
+                                                              ).width *
+                                                              .37,
+                                                        ),
+                                                        child: DecoratedBox(
+                                                          decoration: BoxDecoration(
+                                                            color: const Color(
+                                                              0xffffecb1,
+                                                            ),
+                                                            borderRadius:
+                                                                BorderRadius.circular(
+                                                                  24,
+                                                                ),
+                                                          ),
+                                                          child: Padding(
+                                                            padding:
+                                                                const EdgeInsets.symmetric(
+                                                                  horizontal:
+                                                                      13,
+                                                                  vertical: 8,
+                                                                ),
+                                                            child: FittedBox(
+                                                              fit: BoxFit
+                                                                  .scaleDown,
+                                                              child: Text(
+                                                                formatUiInteger(
+                                                                      context,
+                                                                      amount,
+                                                                    ) +
+                                                                    ' ₸',
+                                                                style: const TextStyle(
+                                                                  fontFamily:
+                                                                      _headingFont,
+                                                                  fontSize: 17,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                  color:
+                                                                      _catalogInk,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 14),
+                                                  if (product.weightGrams !=
+                                                      null) ...[
+                                                    const SizedBox(height: 12),
+                                                    Center(
+                                                      child: Container(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 16,
+                                                              vertical: 8,
+                                                            ),
+                                                        decoration: BoxDecoration(
+                                                          color: colors
+                                                              .brandGold
+                                                              .withValues(
+                                                                alpha: 0.15,
+                                                              ),
                                                           borderRadius:
                                                               BorderRadius.circular(
-                                                                16,
+                                                                BulkaRadii.pill,
                                                               ),
-                                                          borderSide:
-                                                              BorderSide.none,
+                                                          border: Border.all(
+                                                            color: colors
+                                                                .brandGold
+                                                                .withValues(
+                                                                  alpha: 0.48,
+                                                                ),
+                                                          ),
+                                                        ),
+                                                        child: Text(
+                                                          'catalog_weight_short'
+                                                              .trArgs({
+                                                                'weight': product
+                                                                    .weightGrams,
+                                                              }),
+                                                          style: TextStyle(
+                                                            fontFamily:
+                                                                _headingFont,
+                                                            color: colors
+                                                                .brandBrown,
+                                                            fontSize:
+                                                                BulkaTypeScale
+                                                                    .bodySmall,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                          ),
                                                         ),
                                                       ),
                                                     ),
                                                   ],
-                                                  if (configuration['allowCandles'] ==
-                                                      true) ...[
-                                                    const SizedBox(height: 16),
-                                                    Row(
-                                                      children: [
-                                                        Expanded(
-                                                          child: Text(
-                                                            'catalog_candles'
-                                                                .tr,
-                                                            style: const TextStyle(
-                                                              fontFamily:
-                                                                  _headingFont,
-                                                              fontSize:
-                                                                  BulkaTypeScale
-                                                                      .body,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w700,
-                                                            ),
+                                                  if (product.description
+                                                      .trim()
+                                                      .isNotEmpty)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 0,
+                                                            vertical: 6,
                                                           ),
+                                                      child: Text(
+                                                        product.description
+                                                            .trim(),
+                                                        textAlign:
+                                                            TextAlign.start,
+                                                        style: TextStyle(
+                                                          fontFamily:
+                                                              _descriptionFont,
+                                                          fontSize:
+                                                              BulkaTypeScale
+                                                                  .body,
+                                                          color:
+                                                              scheme.onSurface,
+                                                          height: 1.5,
+                                                          fontWeight:
+                                                              FontWeight.w500,
                                                         ),
-                                                        Semantics(
-                                                          button: true,
-                                                          enabled: _candles > 0,
-                                                          label:
-                                                              'catalog_decrease_quantity'
+                                                      ),
+                                                    ),
+                                                  if (product.hasNutrition ||
+                                                      product.hasAllergens) ...[
+                                                    if (product.description
+                                                        .trim()
+                                                        .isNotEmpty)
+                                                      const SizedBox(
+                                                        height: 14,
+                                                      ),
+                                                    Container(
+                                                      width: double.infinity,
+                                                      padding:
+                                                          const EdgeInsets.fromLTRB(
+                                                            14,
+                                                            20,
+                                                            14,
+                                                            18,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white,
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              BulkaRadii.card,
+                                                            ),
+                                                        border: Border.all(
+                                                          color:
+                                                              colors.cardBorder,
+                                                        ),
+                                                      ),
+                                                      child: Column(
+                                                        children: [
+                                                          if (product
+                                                              .hasNutrition) ...[
+                                                            Text(
+                                                              'catalog_product_information'
                                                                   .tr,
-                                                          child: ExcludeSemantics(
-                                                            child: IconButton(
-                                                              onPressed:
-                                                                  _candles > 0
-                                                                  ? () => setState(
-                                                                      () =>
-                                                                          _candles--,
-                                                                    )
-                                                                  : null,
-                                                              tooltip:
-                                                                  'catalog_decrease_quantity'
-                                                                      .tr,
-                                                              icon: const Icon(
-                                                                Icons
-                                                                    .remove_rounded,
+                                                              textAlign:
+                                                                  TextAlign
+                                                                      .center,
+                                                              style: const TextStyle(
+                                                                fontFamily:
+                                                                    _headingFont,
+                                                                fontSize:
+                                                                    BulkaTypeScale
+                                                                        .title,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
                                                               ),
                                                             ),
+                                                            const SizedBox(
+                                                              height: 5,
+                                                            ),
+                                                            Text(
+                                                              'catalog_nutrition_whole_product'
+                                                                  .tr,
+                                                              style: TextStyle(
+                                                                fontFamily:
+                                                                    _descriptionFont,
+                                                                color: colors
+                                                                    .mutedText,
+                                                                fontSize:
+                                                                    BulkaTypeScale
+                                                                        .bodySmall,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w500,
+                                                              ),
+                                                            ),
+                                                            const SizedBox(
+                                                              height: 18,
+                                                            ),
+                                                            _nutritionGrid(
+                                                              product,
+                                                            ),
+                                                          ],
+                                                          if (product
+                                                                  .hasNutrition &&
+                                                              product
+                                                                  .hasAllergens)
+                                                            const SizedBox(
+                                                              height: 18,
+                                                            ),
+                                                          if (product
+                                                              .hasAllergens)
+                                                            SizedBox(
+                                                              width: double
+                                                                  .infinity,
+                                                              child: OutlinedButton(
+                                                                key: const ValueKey(
+                                                                  'product-show-allergens',
+                                                                ),
+                                                                onPressed: () =>
+                                                                    _showAllergensSheet(
+                                                                      product,
+                                                                    ),
+                                                                style: OutlinedButton.styleFrom(
+                                                                  backgroundColor:
+                                                                      colors
+                                                                          .surfaceCream,
+                                                                  foregroundColor:
+                                                                      colors
+                                                                          .brandBrown,
+                                                                  side: BorderSide(
+                                                                    color: colors
+                                                                        .cardBorder,
+                                                                  ),
+                                                                  minimumSize:
+                                                                      const Size.fromHeight(
+                                                                        52,
+                                                                      ),
+                                                                  shape:
+                                                                      const StadiumBorder(),
+                                                                ),
+                                                                child: Text(
+                                                                  'catalog_allergens'
+                                                                      .tr,
+                                                                  style: const TextStyle(
+                                                                    fontFamily:
+                                                                        _headingFont,
+                                                                    fontSize:
+                                                                        BulkaTypeScale
+                                                                            .body,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w700,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
+                                                  if (product
+                                                      .storageConditions
+                                                      .isNotEmpty) ...[
+                                                    if (product.description
+                                                            .trim()
+                                                            .isNotEmpty ||
+                                                        product.hasNutrition ||
+                                                        product.hasAllergens)
+                                                      const SizedBox(
+                                                        height: 14,
+                                                      ),
+                                                    Container(
+                                                      width: double.infinity,
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            20,
                                                           ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white,
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              BulkaRadii.card,
+                                                            ),
+                                                        border: Border.all(
+                                                          color:
+                                                              colors.cardBorder,
                                                         ),
-                                                        SizedBox(
-                                                          width: 36,
-                                                          child: Text(
-                                                            '$_candles',
+                                                      ),
+                                                      child: Column(
+                                                        children: [
+                                                          Text(
+                                                            'catalog_storage_conditions'
+                                                                .tr,
                                                             textAlign: TextAlign
                                                                 .center,
                                                             style: const TextStyle(
@@ -1453,162 +1568,497 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                                                   _headingFont,
                                                               fontSize:
                                                                   BulkaTypeScale
-                                                                      .body,
+                                                                      .title,
                                                               fontWeight:
                                                                   FontWeight
                                                                       .w700,
                                                             ),
                                                           ),
-                                                        ),
-                                                        Semantics(
-                                                          button: true,
-                                                          enabled:
-                                                              _candles < 99,
-                                                          label:
-                                                              'catalog_increase_quantity'
-                                                                  .tr,
-                                                          child: ExcludeSemantics(
-                                                            child: IconButton(
-                                                              onPressed:
-                                                                  _candles < 99
-                                                                  ? () => setState(
-                                                                      () =>
-                                                                          _candles++,
-                                                                    )
-                                                                  : null,
-                                                              tooltip:
-                                                                  'catalog_increase_quantity'
-                                                                      .tr,
-                                                              icon: const Icon(
-                                                                Icons
-                                                                    .add_rounded,
-                                                              ),
-                                                            ),
+                                                          const SizedBox(
+                                                            height: 18,
                                                           ),
-                                                        ),
-                                                      ],
+                                                          _ProductStorageConditions(
+                                                            conditions: product
+                                                                .storageConditions,
+                                                          ),
+                                                        ],
+                                                      ),
                                                     ),
                                                   ],
-                                                  if (configuration['allowReferenceUpload'] ==
-                                                      true) ...[
-                                                    const SizedBox(height: 16),
-                                                    OutlinedButton.icon(
-                                                      onPressed:
-                                                          _uploadingReference
-                                                          ? null
-                                                          : _pickReference,
-                                                      icon: Icon(
-                                                        _referenceUrl == null
-                                                            ? Icons
-                                                                  .add_photo_alternate_outlined
-                                                            : Icons
-                                                                  .check_circle_outline_rounded,
+                                                  if (product
+                                                      .dietaryTags
+                                                      .isNotEmpty) ...[
+                                                    if (product.description
+                                                            .trim()
+                                                            .isNotEmpty ||
+                                                        product.hasNutrition ||
+                                                        product.hasAllergens ||
+                                                        product
+                                                            .storageConditions
+                                                            .isNotEmpty)
+                                                      const SizedBox(
+                                                        height: 14,
                                                       ),
-                                                      label: Text(
-                                                        _uploadingReference
-                                                            ? 'catalog_uploading'
-                                                                  .tr
-                                                            : _referenceUrl ==
-                                                                  null
-                                                            ? 'catalog_upload_reference'
-                                                                  .tr
-                                                            : 'catalog_reference_uploaded'
-                                                                  .tr,
-                                                      ),
-                                                      style: OutlinedButton.styleFrom(
-                                                        minimumSize: const Size(
-                                                          double.infinity,
-                                                          52,
-                                                        ),
-                                                        foregroundColor:
-                                                            colors.brandBrown,
-                                                        side: BorderSide(
+                                                    Container(
+                                                      width: double.infinity,
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            20,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white,
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              BulkaRadii.card,
+                                                            ),
+                                                        border: Border.all(
                                                           color:
                                                               colors.cardBorder,
                                                         ),
-                                                        shape: RoundedRectangleBorder(
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                16,
-                                                              ),
-                                                        ),
+                                                      ),
+                                                      child: Column(
+                                                        children: [
+                                                          Text(
+                                                            'catalog_certificates'
+                                                                .tr,
+                                                            style: const TextStyle(
+                                                              fontFamily:
+                                                                  _headingFont,
+                                                              fontSize:
+                                                                  BulkaTypeScale
+                                                                      .title,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                            height: 14,
+                                                          ),
+                                                          _ProductFactGrid(
+                                                            values: product
+                                                                .dietaryTags,
+                                                            isAllergen: false,
+                                                          ),
+                                                        ],
                                                       ),
                                                     ),
                                                   ],
-                                                  const SizedBox(height: 12),
-                                                  OutlinedButton.icon(
-                                                    key: const ValueKey(
-                                                      'save-product-variant',
+                                                  if (!_loadingOptions &&
+                                                      _optionsFailed) ...[
+                                                    const SizedBox(height: 16),
+                                                    Text(
+                                                      'catalog_options_load_error'
+                                                          .tr,
                                                     ),
-                                                    onPressed:
-                                                        _variantBusy ||
-                                                            product.isStopListed
-                                                        ? null
-                                                        : () =>
-                                                              _saveCurrentVariant(
-                                                                product,
+                                                    TextButton(
+                                                      key: const ValueKey(
+                                                        'product-options-retry',
+                                                      ),
+                                                      onPressed: () =>
+                                                          _live.request(
+                                                            immediate: true,
+                                                          ),
+                                                      child: Text(
+                                                        'retry_btn'.tr,
+                                                      ),
+                                                    ),
+                                                  ] else if (!_loadingOptions &&
+                                                      _hasCustomOptions) ...[
+                                                    _buildSavedVariants(
+                                                      product,
+                                                    ),
+                                                    Builder(
+                                                      builder: (context) {
+                                                        final configuration =
+                                                            _asMap(
+                                                              _options['configuration'],
+                                                            );
+                                                        return Column(
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment
+                                                                  .start,
+                                                          children: [
+                                                            _choiceSection(
+                                                              title:
+                                                                  'catalog_weight'
+                                                                      .tr,
+                                                              rawOptions:
+                                                                  configuration['weightOptions'],
+                                                              selected: _weight,
+                                                              onSelected:
+                                                                  (
+                                                                    value,
+                                                                  ) => setState(
+                                                                    () => _weight =
+                                                                        value,
+                                                                  ),
+                                                            ),
+                                                            _choiceSection(
+                                                              title:
+                                                                  'catalog_builder_filling'
+                                                                      .tr,
+                                                              rawOptions:
+                                                                  configuration['fillingOptions'],
+                                                              selected:
+                                                                  _filling,
+                                                              onSelected:
+                                                                  (
+                                                                    value,
+                                                                  ) => setState(
+                                                                    () => _filling =
+                                                                        value,
+                                                                  ),
+                                                            ),
+                                                            _choiceSection(
+                                                              title:
+                                                                  'catalog_builder_design'
+                                                                      .tr,
+                                                              rawOptions:
+                                                                  configuration['designOptions'],
+                                                              selected: _design,
+                                                              onSelected:
+                                                                  (
+                                                                    value,
+                                                                  ) => setState(
+                                                                    () => _design =
+                                                                        value,
+                                                                  ),
+                                                            ),
+                                                            _modifierSections(),
+                                                            if (configuration['allowInscription'] ==
+                                                                true) ...[
+                                                              const SizedBox(
+                                                                height: 22,
                                                               ),
-                                                    icon: const Icon(
-                                                      Icons.favorite_rounded,
+                                                              Text(
+                                                                'catalog_inscription'
+                                                                    .tr,
+                                                                style: TextStyle(
+                                                                  fontFamily:
+                                                                      _headingFont,
+                                                                  fontSize:
+                                                                      BulkaTypeScale
+                                                                          .body,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                  color: scheme
+                                                                      .onSurface,
+                                                                ),
+                                                              ),
+                                                              const SizedBox(
+                                                                height: 10,
+                                                              ),
+                                                              TextField(
+                                                                controller:
+                                                                    _inscriptionController,
+                                                                maxLength:
+                                                                    (configuration['inscriptionMaxLength']
+                                                                            as num?)
+                                                                        ?.toInt() ??
+                                                                    80,
+                                                                decoration: InputDecoration(
+                                                                  hintText:
+                                                                      'catalog_inscription_hint'
+                                                                          .tr,
+                                                                  filled: true,
+                                                                  fillColor:
+                                                                      Colors
+                                                                          .white,
+                                                                  border: OutlineInputBorder(
+                                                                    borderRadius:
+                                                                        BorderRadius.circular(
+                                                                          16,
+                                                                        ),
+                                                                    borderSide:
+                                                                        BorderSide
+                                                                            .none,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            ],
+                                                            if (configuration['allowCandles'] ==
+                                                                true) ...[
+                                                              const SizedBox(
+                                                                height: 16,
+                                                              ),
+                                                              Row(
+                                                                children: [
+                                                                  Expanded(
+                                                                    child: Text(
+                                                                      'catalog_candles'
+                                                                          .tr,
+                                                                      style: const TextStyle(
+                                                                        fontFamily:
+                                                                            _headingFont,
+                                                                        fontSize:
+                                                                            BulkaTypeScale.body,
+                                                                        fontWeight:
+                                                                            FontWeight.w700,
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                  Semantics(
+                                                                    button:
+                                                                        true,
+                                                                    enabled:
+                                                                        _candles >
+                                                                        0,
+                                                                    label:
+                                                                        'catalog_decrease_quantity'
+                                                                            .tr,
+                                                                    child: ExcludeSemantics(
+                                                                      child: IconButton(
+                                                                        onPressed:
+                                                                            _candles >
+                                                                                0
+                                                                            ? () => setState(
+                                                                                () => _candles--,
+                                                                              )
+                                                                            : null,
+                                                                        tooltip:
+                                                                            'catalog_decrease_quantity'.tr,
+                                                                        icon: const Icon(
+                                                                          Icons
+                                                                              .remove_rounded,
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                  SizedBox(
+                                                                    width: 36,
+                                                                    child: Text(
+                                                                      '$_candles',
+                                                                      textAlign:
+                                                                          TextAlign
+                                                                              .center,
+                                                                      style: const TextStyle(
+                                                                        fontFamily:
+                                                                            _headingFont,
+                                                                        fontSize:
+                                                                            BulkaTypeScale.body,
+                                                                        fontWeight:
+                                                                            FontWeight.w700,
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                  Semantics(
+                                                                    button:
+                                                                        true,
+                                                                    enabled:
+                                                                        _candles <
+                                                                        99,
+                                                                    label:
+                                                                        'catalog_increase_quantity'
+                                                                            .tr,
+                                                                    child: ExcludeSemantics(
+                                                                      child: IconButton(
+                                                                        onPressed:
+                                                                            _candles <
+                                                                                99
+                                                                            ? () => setState(
+                                                                                () => _candles++,
+                                                                              )
+                                                                            : null,
+                                                                        tooltip:
+                                                                            'catalog_increase_quantity'.tr,
+                                                                        icon: const Icon(
+                                                                          Icons
+                                                                              .add_rounded,
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ],
+                                                            if (configuration['allowReferenceUpload'] ==
+                                                                true) ...[
+                                                              const SizedBox(
+                                                                height: 16,
+                                                              ),
+                                                              OutlinedButton.icon(
+                                                                onPressed:
+                                                                    _uploadingReference
+                                                                    ? null
+                                                                    : _pickReference,
+                                                                icon: Icon(
+                                                                  _referenceUrl ==
+                                                                          null
+                                                                      ? Icons
+                                                                            .add_photo_alternate_outlined
+                                                                      : Icons
+                                                                            .check_circle_outline_rounded,
+                                                                ),
+                                                                label: Text(
+                                                                  _uploadingReference
+                                                                      ? 'catalog_uploading'
+                                                                            .tr
+                                                                      : _referenceUrl ==
+                                                                            null
+                                                                      ? 'catalog_upload_reference'
+                                                                            .tr
+                                                                      : 'catalog_reference_uploaded'
+                                                                            .tr,
+                                                                ),
+                                                                style: OutlinedButton.styleFrom(
+                                                                  minimumSize:
+                                                                      const Size(
+                                                                        double
+                                                                            .infinity,
+                                                                        52,
+                                                                      ),
+                                                                  foregroundColor:
+                                                                      colors
+                                                                          .brandBrown,
+                                                                  side: BorderSide(
+                                                                    color: colors
+                                                                        .cardBorder,
+                                                                  ),
+                                                                  shape: RoundedRectangleBorder(
+                                                                    borderRadius:
+                                                                        BorderRadius.circular(
+                                                                          16,
+                                                                        ),
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            ],
+                                                            const SizedBox(
+                                                              height: 12,
+                                                            ),
+                                                            OutlinedButton.icon(
+                                                              key: const ValueKey(
+                                                                'save-product-variant',
+                                                              ),
+                                                              onPressed:
+                                                                  _variantBusy ||
+                                                                      product
+                                                                          .isStopListed
+                                                                  ? null
+                                                                  : () => _saveCurrentVariant(
+                                                                      product,
+                                                                    ),
+                                                              icon: const Icon(
+                                                                Icons
+                                                                    .favorite_rounded,
+                                                              ),
+                                                              label: Text(
+                                                                'variant_save'
+                                                                    .tr,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        );
+                                                      },
                                                     ),
-                                                    label: Text(
-                                                      'variant_save'.tr,
-                                                    ),
-                                                  ),
+                                                  ],
                                                 ],
-                                              );
-                                            },
-                                          ),
-                                        ],
-                                      ],
+                                              ),
+                                            ),
+                                            _buildBoughtTogether(product),
+                                          ],
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                  _buildBoughtTogether(product),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          child: SafeArea(
-                            bottom: false,
-                            child: _buildPhotoActions(product),
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            child: SafeArea(
+                              bottom: false,
+                              child: _ProductEntrance(
+                                delay: 145,
+                                offset: -24,
+                                child: _buildPhotoActions(product),
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  _ProductPurchaseBar(
-                    price: _hasCustomOptions ? _configuredPrice : product.price,
-                    quantity: _hasCustomOptions ? 0 : _quantity,
-                    unit: product.quantityStep < 1 ? product.unit : '',
-                    disabled:
-                        product.isStopListed ||
-                        _loadingOptions ||
-                        _optionsFailed,
-                    stopListed: product.isStopListed,
-                    onAdd: () => _hasCustomOptions
-                        ? _addConfiguredProduct(product)
-                        : _updateQuantity(product, product.increment),
-                    onDecrease: () =>
-                        _updateQuantity(product, _quantity - product.increment),
-                    onIncrease:
-                        _quantity >= _catalogProductQuantityLimit(product)
-                        ? null
-                        : () => _updateQuantity(
-                            product,
-                            _quantity + product.increment,
-                          ),
-                  ),
-                ],
+                    _ProductEntrance(
+                      delay: 180,
+                      offset: 84,
+                      child: _ProductPurchaseBar(
+                        price: amount * draft,
+                        draft: canChoose ? draft : null,
+                        onDraft: (v) => setState(() => _draft = v),
+                        limit: _catalogProductQuantityLimit(product),
+                        quantity: _hasCustomOptions ? 0 : _quantity,
+                        unit: product.quantityStep < 1 ? product.unit : '',
+                        disabled:
+                            product.isStopListed ||
+                            _loadingOptions ||
+                            _optionsFailed,
+                        stopListed: product.isStopListed,
+                        onAdd: () => _hasCustomOptions
+                            ? _addConfiguredProduct(product)
+                            : _updateQuantity(
+                                product,
+                                product.increment * draft,
+                              ),
+                        onDecrease: () => _updateQuantity(
+                          product,
+                          _quantity - product.increment,
+                        ),
+                        onIncrease:
+                            _quantity >= _catalogProductQuantityLimit(product)
+                            ? null
+                            : () => _updateQuantity(
+                                product,
+                                _quantity + product.increment,
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ProductEntrance extends StatelessWidget {
+  const _ProductEntrance({
+    required this.child,
+    required this.delay,
+    required this.offset,
+  });
+  final Widget child;
+  final int delay;
+  final double offset;
+  @override
+  Widget build(BuildContext context) {
+    final route = ModalRoute.of(context);
+    if (route is! _ProductOpenRoute ||
+        route.reduceMotion ||
+        BulkaMotion.reduced(context))
+      return child;
+    return AnimatedBuilder(
+      animation: route.animation!,
+      child: child,
+      builder: (_, body) {
+        final a = route.animation!;
+        final p = a.status == AnimationStatus.forward
+            ? const Cubic(.22, .72, .22, 1).transform(
+                ((a.value * 550 - delay) / (550 - delay)).clamp(0.0, 1.0),
+              )
+            : 1.0;
+        return Transform.translate(
+          offset: Offset(0, offset * (1 - p)),
+          child: Opacity(opacity: .2 + .8 * p, child: body),
+        );
+      },
     );
   }
 }

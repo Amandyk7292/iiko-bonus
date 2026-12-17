@@ -92,6 +92,39 @@ abstract final class SessionStore {
     return SessionTokens(accessToken: accessToken, refreshToken: refreshToken);
   }
 
+  static Future<bool> migrateWebCustomerCache(SharedPreferences prefs) async {
+    final hadSession =
+        hasCustomerSessionHint(prefs) ||
+        prefs.getString('customer')?.isNotEmpty == true;
+    if (hadSession) await prefs.setBool(customerWebSessionHintKey, true);
+    final keys = prefs.getKeys().where(
+      (key) =>
+          key == 'phone' ||
+          key == 'customer' ||
+          key == 'transactions' ||
+          key == 'delivery_addresses' ||
+          key == 'selected_delivery_address_id' ||
+          key.startsWith('delivery_addresses_') ||
+          key.startsWith('selected_delivery_address_id_') ||
+          key.startsWith('customer_orders_cache_'),
+    );
+    await Future.wait(keys.map((key) => prefs.remove(key)));
+    return hadSession;
+  }
+
+  static Future<void> saveCustomerIdentity(
+    SharedPreferences prefs,
+    String phone,
+  ) async {
+    if (kIsWeb) {
+      if (prefs.getBool(customerWebSessionHintKey) != true) {
+        await prefs.setBool(customerWebSessionHintKey, true);
+      }
+    } else if (prefs.getString('phone') != phone) {
+      await prefs.setString('phone', phone);
+    }
+  }
+
   static const _legacyCustomerKeys = {
     'delivery_addresses',
     'selected_delivery_address_id',
@@ -103,6 +136,7 @@ abstract final class SessionStore {
   };
 
   static const _accountIdentityKeys = {
+    customerWebSessionHintKey,
     'phone',
     'customer',
     'transactions',
@@ -162,6 +196,7 @@ abstract final class SessionStore {
   }
 
   static Future<void> clearCustomerData(SharedPreferences prefs) async {
+    _CustomerDataCache._anonymous.clear();
     final keys = prefs.getKeys().where(
       (key) =>
           _accountIdentityKeys.contains(key) ||
@@ -169,5 +204,51 @@ abstract final class SessionStore {
           _scopedCustomerPrefixes.any(key.startsWith),
     );
     await Future.wait(keys.map((key) => prefs.remove(key)));
+  }
+}
+
+/// Uses the API client's current account memory on web and device storage on mobile.
+class _CustomerDataCache {
+  _CustomerDataCache._({this.preferences, this.memory});
+
+  static final _anonymous = <String, Object>{};
+
+  final SharedPreferences? preferences;
+  final Map<String, Object>? memory;
+
+  static Future<_CustomerDataCache> open(BulkaApiClient? api) async => kIsWeb
+      ? _CustomerDataCache._(memory: api?._webCustomerDataCache ?? _anonymous)
+      : _CustomerDataCache._(
+          preferences: await SharedPreferences.getInstance(),
+        );
+
+  String? getString(String key) =>
+      memory?[key] as String? ?? preferences?.getString(key);
+
+  List<String>? getStringList(String key) =>
+      memory?[key] as List<String>? ?? preferences?.getStringList(key);
+
+  Future<void> setString(String key, String value) async {
+    if (memory case final cache?) {
+      cache[key] = value;
+    } else {
+      await preferences!.setString(key, value);
+    }
+  }
+
+  Future<void> setStringList(String key, List<String> value) async {
+    if (memory case final cache?) {
+      cache[key] = value;
+    } else {
+      await preferences!.setStringList(key, value);
+    }
+  }
+
+  Future<void> remove(String key) async {
+    if (memory case final cache?) {
+      cache.remove(key);
+    } else {
+      await preferences!.remove(key);
+    }
   }
 }

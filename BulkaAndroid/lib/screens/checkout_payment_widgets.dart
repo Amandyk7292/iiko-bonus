@@ -60,7 +60,6 @@ class _CheckoutDetails {
     this.useBonuses = false,
     this.bonusSpent = 0,
     this.deliveryQuoteToken,
-    this.preorderFulfillmentType,
     this.branch,
     this.branchId,
     this.deliveryAddress,
@@ -79,7 +78,6 @@ class _CheckoutDetails {
   final bool useBonuses;
   final int bonusSpent;
   final String? deliveryQuoteToken;
-  final String? preorderFulfillmentType;
   final String? branch;
   final String? branchId;
   final DeliveryAddress? deliveryAddress;
@@ -99,6 +97,7 @@ class _CheckoutSavedCardsPanel extends StatefulWidget {
     required this.onRetryAvailability,
     this.active = true,
     this.compact = false,
+    this.pickupRow = false,
     this.newCardSelected = false,
     this.onSelectNewCard,
     this.onPersonalAccountChanged,
@@ -117,6 +116,7 @@ class _CheckoutSavedCardsPanel extends StatefulWidget {
   final VoidCallback onRetryAvailability;
   final bool active;
   final bool compact;
+  final bool pickupRow;
   final bool newCardSelected;
   final VoidCallback? onSelectNewCard;
   final ValueChanged<Map<String, dynamic>?>? onPersonalAccountChanged;
@@ -549,6 +549,20 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
         : widget.newCardSelected && widget.api.forteCardSetupAvailable
         ? _accountText('otherCard')
         : 'checkout_card_payment'.tr;
+    if (widget.pickupRow) {
+      return _PickupChoice(
+        key: const ValueKey('checkout-payment-selector'),
+        actionKey: const ValueKey('checkout-choose-card'),
+        icon: widget.active
+            ? Icons.credit_card_outlined
+            : Icons.account_balance_wallet_outlined,
+        title: 'checkout_payment_title'.tr,
+        value: hasCard ? "${'pickup_sheet_card'.tr} $label" : label,
+        loading: _adding || (widget.active && _methods.isEmpty &&
+            (widget.available == null || _loading)),
+        onTap: _adding || widget.busy ? null : _chooseCard,
+      );
+    }
     return Semantics(
       key: const ValueKey('checkout-payment-selector'),
       button: true,
@@ -619,10 +633,10 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
       context: context,
       sheetAnimationStyle: BulkaMotion.sheetStyle(context),
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: widget.pickupRow?Colors.transparent:_storefrontBackground,
       builder: (sheetContext) => ValueListenableBuilder<int>(
         valueListenable: _pickerRevision,
-        builder: (context, _, child) => _CheckoutCardPicker(
+        builder: (context, _, child) => _CheckoutCardPicker(lines:widget.pickupRow,
           methods: _methods,
           selectedId: widget.active && !widget.newCardSelected
               ? _preferredMethodId(_methods)

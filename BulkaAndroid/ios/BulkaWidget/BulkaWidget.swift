@@ -38,7 +38,7 @@ private struct BulkaWidgetProvider: TimelineProvider {
             date: Date(),
             isSignedIn: true,
             balance: 1_400,
-            tier: localized("Платина", "Платина", "Platinum"),
+            tier: localized("Платина", "Платина"),
             orderNumber: 124,
             orderStatus: "preparing",
             orderEta: Calendar.current.date(byAdding: .minute, value: 18, to: Date())
@@ -119,7 +119,7 @@ private struct BulkaWidgetView: View {
     private var signedInContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            Text(localized("Баланс", "Баланс", "Balance").uppercased())
+            Text(localized("Баланс", "Баланс").uppercased())
                 .font(.system(size: 10, weight: .bold))
                 .foregroundColor(BulkaWidgetPalette.muted)
                 .padding(.top, 8)
@@ -140,7 +140,7 @@ private struct BulkaWidgetView: View {
                         .padding(.top, 7)
                 }
             } else {
-                Text(localized("Нет активных заказов", "Белсенді тапсырыс жоқ", "No active orders"))
+                Text(localized("Нет активных заказов", "Белсенді тапсырыс жоқ"))
                     .font(.system(size: 12))
                     .foregroundColor(BulkaWidgetPalette.muted)
                     .lineLimit(1)
@@ -153,13 +153,12 @@ private struct BulkaWidgetView: View {
         VStack(alignment: .leading, spacing: 8) {
             header
             Spacer(minLength: 4)
-            Text(localized("Ваша карта Bulka", "Сіздің Bulka картаңыз", "Your Bulka card"))
+            Text(localized("Ваша карта Bulka", "Сіздің Bulka картаңыз"))
                 .font(.system(size: 19, weight: .bold, design: .rounded))
                 .foregroundColor(BulkaWidgetPalette.text)
             Text(localized(
                 "Нажмите, чтобы войти и увидеть баланс",
-                "Баланс көру үшін жүйеге кіріңіз",
-                "Tap to sign in and see your balance"
+                "Баланс көру үшін жүйеге кіріңіз"
             ))
             .font(.system(size: 13))
             .foregroundColor(BulkaWidgetPalette.muted)
@@ -174,7 +173,7 @@ private struct BulkaWidgetView: View {
                 .font(.system(size: 22, weight: .bold, design: .serif))
                 .foregroundColor(BulkaWidgetPalette.text)
             Spacer(minLength: 8)
-            Text(entry.tier.isEmpty ? localized("Лояльность", "Адалдық", "Loyalty") : entry.tier)
+            Text(entry.tier.isEmpty ? localized("Лояльность", "Адалдық") : entry.tier)
                 .font(.system(size: 10, weight: .bold))
                 .foregroundColor(BulkaWidgetPalette.gold)
                 .lineLimit(1)
@@ -185,7 +184,7 @@ private struct BulkaWidgetView: View {
     private func orderCard(_ number: Int) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(localized("Заказ №\(number)", "№\(number) тапсырыс", "Order #\(number)"))
+                Text(localized("Заказ №\(number)", "№\(number) тапсырыс"))
                     .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BulkaWidgetPalette.text)
                 Text(orderStatusLine)
@@ -218,8 +217,7 @@ private struct BulkaWidgetView: View {
         formatter.dateFormat = "HH:mm"
         return localized(
             "\(status) · к \(formatter.string(from: eta))",
-            "\(status) · \(formatter.string(from: eta))-ге",
-            "\(status) · by \(formatter.string(from: eta))"
+            "\(status) · \(formatter.string(from: eta))-ге"
         )
     }
 
@@ -227,22 +225,19 @@ private struct BulkaWidgetView: View {
         guard entry.isSignedIn else {
             return localized(
                 "Bulka. Войдите, чтобы увидеть баланс.",
-                "Bulka. Балансты көру үшін жүйеге кіріңіз.",
-                "Bulka. Sign in to see your balance."
+                "Bulka. Балансты көру үшін жүйеге кіріңіз."
             )
         }
         let balance = formattedBalance(entry.balance)
         guard let number = entry.orderNumber else {
             return localized(
                 "Баланс Bulka: \(balance). Нажмите, чтобы открыть.",
-                "Bulka балансы: \(balance). Ашу үшін басыңыз.",
-                "Bulka balance: \(balance). Tap to open."
+                "Bulka балансы: \(balance). Ашу үшін басыңыз."
             )
         }
         return localized(
             "Баланс Bulka: \(balance). Заказ №\(number): \(statusText(entry.orderStatus)). Нажмите, чтобы открыть.",
-            "Bulka балансы: \(balance). №\(number) тапсырыс: \(statusText(entry.orderStatus)). Ашу үшін басыңыз.",
-            "Bulka balance: \(balance). Order #\(number): \(statusText(entry.orderStatus)). Tap to open."
+            "Bulka балансы: \(balance). №\(number) тапсырыс: \(statusText(entry.orderStatus)). Ашу үшін басыңыз."
         )
     }
 }
@@ -273,17 +268,13 @@ private enum BulkaWidgetPalette {
 }
 
 private var widgetLocale: Locale {
-    guard let language = UserDefaults(suiteName: appGroupId)?.string(forKey: "widget_language"),
-          ["ru", "kk", "en"].contains(language) else { return Locale.current }
-    return Locale(identifier: language)
+    let language = UserDefaults(suiteName: appGroupId)?.string(forKey: "widget_language")
+        ?? Locale.current.languageCode
+    return Locale(identifier: language == "kk" ? "kk" : "ru")
 }
 
-private func localized(_ russian: String, _ kazakh: String, _ english: String) -> String {
-    switch widgetLocale.languageCode {
-    case "ru": return russian
-    case "kk": return kazakh
-    default: return english
-    }
+private func localized(_ russian: String, _ kazakh: String) -> String {
+    return widgetLocale.languageCode == "kk" ? kazakh : russian
 }
 
 private func formattedBalance(_ value: Double) -> String {
@@ -298,29 +289,25 @@ private func formattedBalance(_ value: Double) -> String {
 private func statusText(_ raw: String?) -> String {
     switch raw?.lowercased() {
     case "created", "new", "payment_pending":
-        return localized("Заказ получен", "Тапсырыс қабылданды", "Order received")
+        return localized("Заказ получен", "Тапсырыс қабылданды")
     case "paid", "accepted", "confirmed", "queued":
-        return localized("Заказ подтверждён", "Тапсырыс расталды", "Order confirmed")
+        return localized("Заказ подтверждён", "Тапсырыс расталды")
     case "preparing", "cooking":
-        return localized("Готовим", "Дайындалып жатыр", "Preparing")
+        return localized("Готовим", "Дайындалып жатыр")
     case "ready", "ready_for_pickup":
-        return localized("Можно забирать", "Алып кетуге дайын", "Ready for pickup")
-    case "delivery_ready":
-        return localized("Заказ готов, ждём курьера", "Тапсырыс дайын, курьерді күтеміз", "Order ready, waiting for a courier")
-    case "courier_collecting":
-        return localized("Курьер едет за вашим заказом", "Курьер тапсырысыңызды алуға бара жатыр", "Courier on the way to collect your order")
-    case "handed_over":
-        return localized("Заказ передан", "Тапсырыс берілді", "Handed over")
-    case "on_the_way", "in_transit", "picked_up", "en_route":
-        return localized("Курьер везёт ваш заказ", "Курьер тапсырысыңызды жеткізіп жатыр", "Courier is delivering your order")
+        return localized("Можно забирать", "Алып кетуге дайын")
+    case "handed_over", "picked_up":
+        return localized("Заказ передан", "Тапсырыс берілді")
+    case "on_the_way", "in_transit", "en_route":
+        return localized("Курьер в пути", "Курьер жолда")
     case "completed":
-        return localized("Заказ завершён", "Тапсырыс аяқталды", "Order complete")
+        return localized("Заказ завершён", "Тапсырыс аяқталды")
     case "delivered":
-        return localized("Доставлен", "Жеткізілді", "Delivered")
+        return localized("Доставлен", "Жеткізілді")
     case "cancelled", "canceled":
-        return localized("Отменён", "Бас тартылды", "Cancelled")
+        return localized("Отменён", "Бас тартылды")
     default:
-        return localized("Заказ активен", "Тапсырыс белсенді", "Order is active")
+        return localized("Заказ активен", "Тапсырыс белсенді")
     }
 }
 
@@ -331,8 +318,8 @@ struct BulkaHomeWidget: Widget {
         StaticConfiguration(kind: kind, provider: BulkaWidgetProvider()) { entry in
             BulkaWidgetView(entry: entry)
         }
-        .configurationDisplayName(localized("Bulka: баланс и заказ", "Bulka: баланс және тапсырыс", "Bulka: balance and order"))
-        .description(localized("Баланс бонусов и статус заказа всегда рядом.", "Бонус балансы мен тапсырыс күйі әрдайым көрінеді.", "Your loyalty balance and order status at a glance."))
+        .configurationDisplayName(localized("Bulka: баланс и заказ", "Bulka: баланс және тапсырыс"))
+        .description(localized("Баланс бонусов и статус заказа всегда рядом.", "Бонус балансы мен тапсырыс күйі әрдайым көрінеді."))
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -355,8 +342,7 @@ struct BulkaOrderLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.center) {
                     Text(localized(
                         "Заказ №\(context.attributes.orderNumber)",
-                        "№\(context.attributes.orderNumber) тапсырыс",
-                        "Order #\(context.attributes.orderNumber)"
+                        "№\(context.attributes.orderNumber) тапсырыс"
                     ))
                     .font(.system(size: 14, weight: .bold))
                 }
@@ -427,8 +413,8 @@ private func liveStatusIcon(_ status: String) -> String {
     switch status {
     case "accepted", "confirmed": return "checkmark.seal.fill"
     case "preparing", "cooking": return "flame.fill"
-    case "ready", "ready_for_pickup", "delivery_ready": return "shippingbox.fill"
-    case "courier_collecting", "picked_up", "en_route": return "scooter"
+    case "ready", "ready_for_pickup": return "shippingbox.fill"
+    case "picked_up", "en_route": return "scooter"
     case "delivered", "completed": return "checkmark.circle.fill"
     case "cancelled", "canceled": return "xmark.circle.fill"
     default: return "bag.fill"
@@ -445,8 +431,7 @@ private struct BulkaLiveOrderView: View {
                 Spacer(minLength: 12)
                 Text(localized(
                     "Заказ №\(context.attributes.orderNumber)",
-                    "№\(context.attributes.orderNumber) тапсырыс",
-                    "Order #\(context.attributes.orderNumber)"
+                    "№\(context.attributes.orderNumber) тапсырыс"
                 ))
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(BulkaWidgetPalette.gold)
@@ -474,7 +459,7 @@ private struct BulkaLiveOrderView: View {
                 }
                 Spacer(minLength: 0)
             }
-            if ["new", "accepted", "preparing", "courier_collecting", "picked_up", "en_route"].contains(liveOrderStatus(context.state)) {
+            if ["new", "accepted", "preparing", "picked_up", "en_route"].contains(liveOrderStatus(context.state)) {
                 HStack(spacing: 6) {
                     Image(systemName: "clock")
                     liveEta(context.state.etaTimestamp.map(Date.init(timeIntervalSince1970:)), compact: false, status: liveOrderStatus(context.state))
@@ -491,16 +476,15 @@ private struct BulkaLiveOrderView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(localized(
             "Заказ №\(context.attributes.orderNumber). \(statusText(liveOrderStatus(context.state)))",
-            "№\(context.attributes.orderNumber) тапсырыс. \(statusText(liveOrderStatus(context.state)))",
-            "Order #\(context.attributes.orderNumber). \(statusText(liveOrderStatus(context.state)))"
+            "№\(context.attributes.orderNumber) тапсырыс. \(statusText(liveOrderStatus(context.state)))"
         ))
     }
 }
 
 @ViewBuilder
 private func liveEta(_ eta: Date?, compact: Bool, status: String) -> some View {
-    if ["ready", "delivery_ready", "completed", "delivered", "cancelled"].contains(status) {
-        Text(["ready", "delivery_ready"].contains(status) ? localized("Готов", "Дайын", "Ready") : localized("Завершён", "Аяқталды", "Ended"))
+    if ["ready", "completed", "delivered", "cancelled"].contains(status) {
+        Text(status == "ready" ? localized("Готов", "Дайын") : localized("Завершён", "Аяқталды"))
             .font(.system(size: 12, weight: .bold))
             .foregroundStyle(BulkaWidgetPalette.gold)
     } else if let eta, eta > Date() {
@@ -509,11 +493,7 @@ private func liveEta(_ eta: Date?, compact: Bool, status: String) -> some View {
             .font(.system(size: compact ? 12 : 14, weight: .semibold, design: .rounded))
             .foregroundStyle(BulkaWidgetPalette.gold)
     } else {
-        let delivering = ["courier_collecting", "picked_up", "en_route"].contains(status)
-        let fullText = delivering
-            ? localized("Уточняем время доставки", "Жеткізу уақытын нақтылауда", "Confirming delivery time")
-            : localized("Уточняем время готовности", "Дайын болу уақытын нақтылауда", "Confirming the time")
-        Text(compact ? localized("Уточняем", "Нақтылауда", "Updating") : fullText)
+        Text(compact ? localized("Уточняем", "Нақтылауда") : localized("Уточняем время готовности", "Дайын болу уақытын нақтылауда"))
             .font(.system(size: compact ? 12 : 13, weight: .medium, design: .rounded))
             .foregroundStyle(BulkaWidgetPalette.gold)
     }

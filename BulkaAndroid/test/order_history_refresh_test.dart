@@ -35,6 +35,7 @@ CustomerOrder orderFixture({
 class OrderHistoryApi extends BulkaApiClient {
   final changes = StreamController<Map<String, dynamic>>.broadcast();
   int listReads = 0;
+  int failures = 0;
   int singleReads = 0;
 
   late CustomerOrder oldOrder = orderFixture(
@@ -51,6 +52,10 @@ class OrderHistoryApi extends BulkaApiClient {
     bool completed = false,
   }) async {
     listReads++;
+    if (completed && failures > 0) {
+      failures--;
+      throw Exception("offline");
+    }
     return List.generate(50, (index) {
       final scope = completed ? 100 : 0;
       return orderFixture(
@@ -80,6 +85,32 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  for (final failures in [1, 2]) {
+    testWidgets('history retry with $failures failed reads', (tester) async {
+      final api = OrderHistoryApi()..failures = failures;
+      addTearDown(api.dispose);
+      addTearDown(api.changes.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildBulkaTheme(),
+          home: ChangeNotifierProvider(
+            create: (_) => CartProvider(),
+            child: CustomerOrdersScreen(api: api),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(api.listReads, 3);
+      expect(find.byIcon(Icons.cloud_off_rounded), findsNothing);
+      expect(
+        find.textContaining('Часть заказов'),
+        failures == 2 ? findsOneWidget : findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
   testWidgets(
     'an order older than 100 purchases opens through its owner-scoped endpoint',
     (tester) async {

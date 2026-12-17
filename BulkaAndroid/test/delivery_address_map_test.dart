@@ -157,6 +157,16 @@ void main() {
       await _openMap(tester, api);
       expect(_cities(tester), ['Актау', 'Астана']);
 
+      expect(
+        tester
+            .getRect(find.byType(YandexMapView))
+            .contains(
+              tester.getCenter(
+                find.byKey(const ValueKey('delivery-address-search')),
+              ),
+            ),
+        isTrue,
+      );
       await tester.tap(find.byKey(const ValueKey('delivery-address-city')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Астана').last);
@@ -269,6 +279,8 @@ void main() {
       ),
     );
 
+    await tester.tap(find.byIcon(Icons.close_rounded).last);
+    await tester.pumpAndSettle();
     expect(_cities(tester), ['Астана']);
     expect(_cityPicker(tester).value, isNull);
     expect(_cityPicker(tester).onChanged, isNotNull);
@@ -284,6 +296,8 @@ void main() {
     expect(_map(tester).center.latitude, _astanaDelivery.latitude);
     expect(_map(tester).center.longitude, _astanaDelivery.longitude);
     expect(_map(tester).selectedPoint, isNull);
+    await tester.tap(find.text('Уточнить адрес'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Сохранить изменения'));
     await tester.pump();
     expect(find.byType(SnackBar), findsOneWidget);

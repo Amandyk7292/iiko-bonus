@@ -16,6 +16,18 @@ Widget snackBarHost() => MaterialApp(
 );
 
 void main() {
+  testWidgets('standard notices show the info icon and expire automatically', (
+    tester,
+  ) async {
+    await tester.pumpWidget(snackBarHost());
+    await tester.tap(find.text('Показать'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
+    expect(find.text('Сообщение'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.text('Сообщение'), findsNothing);
+  });
   testWidgets('application snack bars close when their content is tapped', (
     tester,
   ) async {

@@ -35,7 +35,7 @@ void main() {
             api: api,
             customer: null,
             orderType: 'pickup',
-            returnOrderType: 'preorder',
+            returnOrderType: 'delivery',
             onReturnToOrderType: (type) async => returnedTo = type,
           ),
         ),
@@ -45,10 +45,10 @@ void main() {
 
     expect(find.text('Самовывоз · ЖК Дукат'), findsOneWidget);
     expect(find.text('Войдите, чтобы увидеть бонусы за заказ.'), findsNothing);
-    expect(find.text('Вернуться: Предзаказ'), findsOneWidget);
+    expect(find.text('Вернуться: Доставка'), findsOneWidget);
     expect(find.textContaining('+ 0 бонусов'), findsNothing);
-    await tester.tap(find.text('Вернуться: Предзаказ'));
-    expect(returnedTo, 'preorder');
+    await tester.tap(find.text('Вернуться: Доставка'));
+    expect(returnedTo, 'delivery');
 
     await tester.pumpWidget(const SizedBox.shrink());
     await cart.persisted;

@@ -5,12 +5,14 @@ class _AdminPasswordLoginForm extends StatefulWidget {
     required this.onLogin,
     required this.onAuthenticated,
     required this.onLoadingChanged,
+    this.inline = false,
     super.key,
   });
 
   final Future<void> Function(String, String, String) onLogin;
   final Future<void> Function() onAuthenticated;
   final ValueChanged<bool> onLoadingChanged;
+  final bool inline;
 
   @override
   State<_AdminPasswordLoginForm> createState() =>
@@ -73,7 +75,11 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
   @override
   Widget build(BuildContext context) {
     final staffDesktop = StaffDesktopScope.enabledOf(context);
-    final decoration = staffDesktop ? _inputDecoration : _authInputDecoration;
+    final decoration = widget.inline
+        ? _webCredentialDecoration
+        : staffDesktop
+        ? _inputDecoration
+        : _authInputDecoration;
     final canSubmit =
         !_loading &&
         _username.text.trim().isNotEmpty &&
@@ -93,6 +99,7 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
             ),
             const SizedBox(height: 22),
           ],
+          if (widget.inline) _webFieldLabel('auth_admin_username'.tr),
           StaffTouchField(
             fieldKey: const ValueKey('auth-admin-username'),
             controller: _username,
@@ -109,6 +116,7 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
             ),
           ),
           SizedBox(height: staffDesktop ? 16 : 10),
+          if (widget.inline) _webFieldLabel('auth_password_label'.tr),
           StaffTouchField(
             fieldKey: const ValueKey('auth-admin-password'),
             controller: _password,
@@ -148,6 +156,7 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
           ),
           if (_needsCode) ...[
             SizedBox(height: staffDesktop ? 16 : 10),
+            if (widget.inline) _webFieldLabel('auth_admin_code_label'.tr),
             StaffTouchField(
               fieldKey: const ValueKey('auth-admin-code'),
               controller: _code,
@@ -169,7 +178,7 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
           ],
           if (_errorKey != null) ...[
             const SizedBox(height: 14),
-            _InlineAlert(
+            _LoginAlert(
               message: _errorKey!.tr,
               icon: Icons.info_outline_rounded,
             ),
@@ -185,6 +194,8 @@ class _AdminPasswordLoginFormState extends State<_AdminPasswordLoginForm> {
                     onPressed: canSubmit ? _submit : null,
                   )
                 : _AuthSubmitButton(
+                    prominent: true,
+                    patterned: widget.inline,
                     text: 'auth_login_button'.tr,
                     loading: _loading,
                     onPressed: canSubmit ? _submit : null,

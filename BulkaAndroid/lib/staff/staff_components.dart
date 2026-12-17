@@ -49,7 +49,7 @@ String staffStatus(dynamic value) => switch ('$value') {
   'unknown' => staffText('Проверяется', 'Тексерілуде', 'Reconciling'),
   'pickup' => staffText('Самовывоз', 'Өзімен алып кету', 'Pickup'),
   'delivery' => staffText('Доставка', 'Жеткізу', 'Delivery'),
-  'preorder' => staffText('Предзаказ', 'Алдын ала тапсырыс', 'Preorder'),
+  'preorder' => staffText('Самовывоз', 'Өзімен алып кету', 'Pickup'),
   'unassigned' => staffText(
     'Курьер не назначен',
     'Курьер тағайындалмады',

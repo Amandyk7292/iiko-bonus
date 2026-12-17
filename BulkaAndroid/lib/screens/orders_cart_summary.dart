@@ -4,16 +4,20 @@ class _CartCheckoutBar extends StatelessWidget {
   const _CartCheckoutBar({
     required this.total,
     required this.hasUnavailableItems,
+    this.availabilityMessage,
     required this.orderType,
     required this.fulfillmentLabel,
     this.returnOrderType,
     this.onReturnToOrderType,
     this.onChooseOrderType,
     required this.onCheckout,
+    this.compact = false,
   });
 
   final int total;
+  final bool compact;
   final bool hasUnavailableItems;
+  final String? availabilityMessage;
   final String orderType;
   final String fulfillmentLabel;
   final String? returnOrderType;
@@ -40,20 +44,22 @@ class _CartCheckoutBar extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              '${_orderTypeFromWire(orderType).label}${fulfillmentLabel.isEmpty ? '' : ' · $fulfillmentLabel'}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: BulkaTypeScale.caption,
-                color: colors.mutedText,
+          if (!compact) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '${_orderTypeFromWire(orderType).label}${fulfillmentLabel.isEmpty ? '' : ' · $fulfillmentLabel'}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: BulkaTypeScale.caption,
+                  color: colors.mutedText,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          if (hasUnavailableItems) ...[
+            const SizedBox(height: 12),
+          ],
+          if (hasUnavailableItems || availabilityMessage != null) ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -64,24 +70,29 @@ class _CartCheckoutBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    (returnOrderType != null &&
-                                returnOrderType != orderType &&
-                                onReturnToOrderType != null
-                            ? 'cart_unavailable_return_hint'
-                            : 'cart_unavailable_hint')
-                        .tr,
-                    style: TextStyle(
-                      color: context.bulkaColors.danger,
-                      fontSize: BulkaTypeScale.bodySmall,
-                      height: 1.25,
-                      fontWeight: FontWeight.w600,
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      availabilityMessage ??
+                          (returnOrderType != null &&
+                                      returnOrderType != orderType &&
+                                      onReturnToOrderType != null
+                                  ? 'cart_unavailable_return_hint'
+                                  : 'cart_unavailable_hint')
+                              .tr,
+                      style: TextStyle(
+                        color: context.bulkaColors.danger,
+                        fontSize: BulkaTypeScale.bodySmall,
+                        height: 1.25,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
-            if (returnOrderType != null &&
+            if (hasUnavailableItems &&
+                returnOrderType != null &&
                 returnOrderType != orderType &&
                 onReturnToOrderType != null)
               Align(
@@ -95,7 +106,8 @@ class _CartCheckoutBar extends StatelessWidget {
                   ),
                 ),
               ),
-            if ((returnOrderType == null ||
+            if (hasUnavailableItems &&
+                (returnOrderType == null ||
                     returnOrderType == orderType ||
                     onReturnToOrderType == null) &&
                 onChooseOrderType != null)
@@ -108,7 +120,7 @@ class _CartCheckoutBar extends StatelessWidget {
               ),
             const SizedBox(height: 12),
           ],
-          if (orderType == 'delivery') ...[
+          if (!compact && orderType == 'delivery') ...[
             Align(
               alignment: Alignment.centerLeft,
               child: Text('cart_delivery_fee_hint'.tr),

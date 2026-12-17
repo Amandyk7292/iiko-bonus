@@ -5,12 +5,28 @@ bool isRegistrationClientUri(Uri uri) =>
     uri.queryParametersAll['register']?.length == 1 &&
     uri.queryParameters['register'] == '1';
 
+// A bank return is a destination, not an ordinary visit to the profile tab.
+@visibleForTesting
+bool isProfileBankReturn(Uri uri) {
+  if (uri.path.replaceFirst(RegExp(r'/+$'), '') != '/profile' ||
+      forteCheckoutReturnFromUri(uri) == null) {
+    return false;
+  }
+  final operations = uri.queryParametersAll.entries.where(
+    (entry) => const {'topup', 'setup'}.contains(entry.key.toLowerCase()),
+  );
+  return operations.length == 1 &&
+      operations.single.value.length == 1 &&
+      const {'topup', 'setup'}.contains(operations.single.key);
+}
+
 class MainShell extends StatefulWidget {
   const MainShell({
     required this.api,
     required this.customer,
     required this.transactions,
     required this.onLogout,
+    this.onPasswordChanged,
     required this.onRefreshProfile,
     this.restoringProfile = false,
     this.profileNeedsRecovery = false,
@@ -31,6 +47,7 @@ class MainShell extends StatefulWidget {
   final Customer? customer;
   final List<BonusTransaction> transactions;
   final Future<void> Function() onLogout;
+  final Future<void> Function()? onPasswordChanged;
   final Future<void> Function() onRefreshProfile;
   final bool restoringProfile;
   final bool profileNeedsRecovery;
@@ -62,6 +79,53 @@ class _MainShellState extends State<MainShell> {
   bool _fortuneFlowInProgress = false;
   final _navigationGate = _AsyncActionGate();
   Route<void>? _faqRoute;
+  Uri? _bankReturn;
+  bool _openingBankReturn = false;
+
+  void _resumeBankReturn() {
+    final uri = _bankReturn;
+    final customer = widget.customer;
+    if (uri == null ||
+        customer == null ||
+        _openingBankReturn ||
+        widget.staff?.isAuthenticated == true) {
+      return;
+    }
+    _openingBankReturn = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      if (widget.customer?.id != customer.id ||
+          widget.staff?.isAuthenticated == true ||
+          currentClientUri() != uri) {
+        setState(() => _bankReturn = null);
+        return;
+      }
+      final topup = uri.queryParameters['topup'];
+      if (topup != null) {
+        final query = Map.of(uri.queryParametersAll)
+          ..remove('payment')
+          ..remove('topup')
+          ..remove('status');
+        publishClientRoute(uri.replace(queryParameters: query), replace: true);
+      }
+      // Saved cards consume their own return URL after persisting the setup.
+      final api = widget.api;
+      await Navigator.of(context).push<void>(
+        PageRouteBuilder<void>(
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+          pageBuilder: (_, _, _) => topup == null
+              ? PaymentMethodsScreen(api: api)
+              : PersonalAccountScreen(
+                  api: api,
+                  initialTopupId: topup,
+                  returnStatus: uri.queryParameters['status'],
+                ),
+        ),
+      );
+      if (mounted) setState(() => _bankReturn = null);
+    });
+  }
 
   static int? _tabForClientUri(Uri uri) {
     final segments = uri.pathSegments
@@ -72,7 +136,7 @@ class _MainShellState extends State<MainShell> {
       'catalog' || 'p' => 1,
       'cart' => 2,
       'locations' => 3,
-      'profile' || 'cashier-register' => 4,
+      'orders' || 'profile' || 'cashier-register' => 4,
       _ => null,
     };
   }
@@ -96,6 +160,14 @@ class _MainShellState extends State<MainShell> {
             : widget.initialTab) ??
         widget.initialTab;
     _tab = _tab.clamp(0, 4).toInt();
+    final uri = currentClientUri();
+    if (kIsWeb &&
+        widget.staff?.isAuthenticated != true &&
+        isProfileBankReturn(uri)) {
+      _bankReturn = uri;
+      _tab = 4;
+      _resumeBankReturn();
+    }
     clientRouteNotifier.addListener(_onClientRouteChanged);
     unawaited(_restoreCatalogOrderType());
     unawaited(_restoreCartReturnMode());
@@ -119,7 +191,12 @@ class _MainShellState extends State<MainShell> {
   @override
   void didUpdateWidget(covariant MainShell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialTab != widget.initialTab &&
+    if (_bankReturn != null && !_openingBankReturn) {
+      _tab = 4;
+      _resumeBankReturn();
+    } else if (_bankReturn == null &&
+        (!kIsWeb || _tabForClientUri(clientRouteNotifier.value) == null) &&
+        oldWidget.initialTab != widget.initialTab &&
         _tab != widget.initialTab) {
       _tab = widget.initialTab.clamp(0, 4).toInt();
     }
@@ -137,6 +214,11 @@ class _MainShellState extends State<MainShell> {
   void _onClientRouteChanged() {
     if (!mounted) return;
     final uri = clientRouteNotifier.value;
+    if (_bankReturn != null &&
+        !_openingBankReturn &&
+        normalizedClientUri(_bankReturn!) != normalizedClientUri(uri)) {
+      setState(() => _bankReturn = null);
+    }
     if (uri.path == '/profile' &&
         PendingFortuneClaim.tokenFromFragment(uri) != null) {
       unawaited(_resumeFortuneClaim(promptForAuth: true));
@@ -163,8 +245,18 @@ class _MainShellState extends State<MainShell> {
       );
       return;
     }
+    if (uri.path == '/orders' &&
+        widget.customer != null &&
+        !widget.restoringProfile) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && clientRouteNotifier.value.path == '/orders')
+          widget.onOpenOrders?.call();
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
     final routedTab = _tabForClientUri(uri);
     if (routedTab != null && routedTab != _tab) {
+      if (routedTab == 2) _tabBeforeCart = _tab;
       setState(() => _tab = routedTab);
       widget.onTabChanged?.call(routedTab);
     }
@@ -236,7 +328,7 @@ class _MainShellState extends State<MainShell> {
     final currentUri = normalizedClientUri(clientRouteNotifier.value);
     final returnUri = currentUri.path == '/faq' ? _uriForTab(_tab) : currentUri;
     final route = BulkaPageRoute<void>(
-      builder: (_) => FaqScreen(api: widget.api),
+      builder: (_) => FaqScreen(api: widget.api, tier: widget.customer?.tier),
       reduceMotion: BulkaMotion.reduced(context),
     );
     _faqRoute = route;
@@ -272,7 +364,7 @@ class _MainShellState extends State<MainShell> {
     if (mounted && _catalogSelectionRevision == 0 && !_hasCatalogOrderType) {
       setState(() {
         _catalogOrderType = restored;
-        _hasCatalogOrderType = savedOrderType.isNotEmpty;
+        _hasCatalogOrderType = savedOrderType == restored;
       });
     }
   }
@@ -286,7 +378,7 @@ class _MainShellState extends State<MainShell> {
     final savedType = prefs.getString('last_orderable_cart_type');
     final savedRevision = prefs.getString('last_orderable_cart_revision');
     if (cart.items.isNotEmpty &&
-        savedType != null &&
+        (savedType == 'pickup' || savedType == 'delivery') &&
         savedRevision == cart.checkoutRevision) {
       setState(() => _lastOrderableCartType = savedType);
     }
@@ -369,6 +461,12 @@ class _MainShellState extends State<MainShell> {
     });
   }
 
+  void _selectTab(int index) => _changeTab(index);
+
+  int _tabBeforeCart = 0;
+
+  void _closeCart() => _changeTab(_tabBeforeCart);
+
   void _changeTab(int index) {
     _pendingCatalogProduct = null;
     _catalogKey.currentState?.cancelPendingProductNavigation();
@@ -380,6 +478,7 @@ class _MainShellState extends State<MainShell> {
       }
       return;
     }
+    if (index == 2) _tabBeforeCart = _tab;
     final destination = _uriForTab(index);
     if (index == 1) {
       _catalogKey.currentState?.applyClientUri(destination);
@@ -393,16 +492,45 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final customer = widget.customer;
+    final bankReturn = _bankReturn;
+    if (bankReturn != null &&
+        widget.staff?.isAuthenticated != true &&
+        (widget.restoringProfile || customer != null)) {
+      // Keep the profile and tab bar out of the first frame while restoring
+      // the signed-in session. No payment API calls until a customer is ready.
+      final account = bankReturn.queryParameters.containsKey('topup');
+      final surface = account
+          ? const Color(0xFF48200F)
+          : const Color(0xFFFFFAF3);
+      return Scaffold(
+        backgroundColor: const Color(0xFFFFFAF3),
+        appBar: AppBar(
+          centerTitle: true,
+          backgroundColor: surface,
+          foregroundColor: account
+              ? Colors.white
+              : context.bulkaColors.brandBrown,
+          title: _BulkaPageTitle(
+            account ? _accountText('title') : 'payment_methods_title'.tr,
+            color: account ? Colors.white : context.bulkaColors.brandBrown,
+          ),
+        ),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
     final pages = [
       HomeScreen(
         key: const PageStorageKey('home-tab'),
+        onRefreshProfile: widget.onRefreshProfile,
         api: widget.api,
         customer: customer,
+        hasStaffSession: widget.staff?.isAuthenticated == true,
+        restoringProfile: widget.restoringProfile,
         transactions: widget.transactions,
         onHistoryTap: customer == null
             ? () => unawaited(_requireAuth())
             : _openBalanceHistory,
-        onProfileTap: () => _changeTab(4),
+        onProfileTap: () => _selectTab(4),
         onRequireAuth: _requireAuth,
         onOpenCatalog: _openCatalogFor,
         onOpenNotificationTab: _changeTab,
@@ -410,8 +538,14 @@ class _MainShellState extends State<MainShell> {
         activeOrder: widget.activeOrder,
       ),
       CatalogScreen(
+        cashbackPercent:
+            widget.customer?.tier?.percent ??
+            widget.customer?.cashbackPercent ??
+            0,
         key: _catalogKey,
+        onOpenCart: () => _selectTab(2),
         api: widget.api,
+        staff: widget.staff,
         orderType: _catalogOrderType,
         hasSelectedOrderType: _hasCatalogOrderType,
         selectionRevision: _catalogSelectionRevision,
@@ -439,18 +573,16 @@ class _MainShellState extends State<MainShell> {
         onRequireAuth: _requireAuth,
         onOpenOrders: widget.onOpenOrders,
         restoreCheckout: !PendingChatGptCartLink.isPending,
+        onClose: _closeCart,
       ),
       LocationDirectoryScreen(
         key: const PageStorageKey('locations-tab'),
         api: widget.api,
       ),
-      if (customer == null &&
-          widget.staff?.isAuthenticated != true &&
-          (widget.restoringProfile || widget.profileNeedsRecovery))
-        _RestoringProfileScreen(
-          onRetry: widget.profileNeedsRecovery ? widget.onRefreshProfile : null,
-        )
-      else if (customer == null || widget.staff?.isAuthenticated == true)
+      if (widget.staff?.isAuthenticated == true ||
+          (customer == null &&
+              !widget.restoringProfile &&
+              !widget.profileNeedsRecovery))
         AccountProfileScreen(
           key: const PageStorageKey('guest-profile-tab'),
           onSignIn: _requireAuth,
@@ -461,11 +593,13 @@ class _MainShellState extends State<MainShell> {
       else
         ProfileScreen(
           key: const PageStorageKey('profile-tab'),
+          profileNeedsRecovery: widget.profileNeedsRecovery,
           api: widget.api,
           customer: customer,
           transactions: widget.transactions,
           onBack: () => _changeTab(0),
           onLogout: widget.onLogout,
+          onPasswordChanged: widget.onPasswordChanged,
           onRefreshProfile: widget.onRefreshProfile,
           onAvatarSaved: widget.onAvatarSaved,
           onOpenOrders: widget.onOpenOrders ?? () async {},
@@ -482,10 +616,7 @@ class _MainShellState extends State<MainShell> {
       _lastOrderableCartType,
       _pendingCatalogProduct,
     ];
-    final tabSwitcher = _PersistentTabSwitcher(
-      index: _tab,
-      children: memoizedInput<List<Widget>>(this, pageInputs, () => pages),
-    );
+    final tabPages = memoizedInput<List<Widget>>(this, pageInputs, () => pages);
     return ChatGptCartHandoff(
       api: widget.api,
       onImported: _adoptChatGptCart,
@@ -498,42 +629,58 @@ class _MainShellState extends State<MainShell> {
                 (_catalogKey.currentState?.closeCategoryPage() ?? false)) {
               return;
             }
-            _changeTab(0);
+            if (_tab == 2) {
+              _closeCart();
+            } else {
+              _changeTab(0);
+            }
           }
         },
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final useDesktopNavigation = constraints.maxWidth >= 900;
-            if (useDesktopNavigation) {
-              return Scaffold(
-                backgroundColor: _storefrontBackground,
-                body: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1360),
-                    child: Row(
-                      children: [
-                        _DesktopNavigation(
-                          selectedIndex: _tab,
-                          onChanged: _changeTab,
-                        ),
-                        Expanded(child: tabSwitcher),
-                      ],
+        child: CartFlightScope(
+          active: _tab == 1,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final useDesktopNavigation = constraints.maxWidth >= 900;
+              final tabSwitcher = _PersistentTabSwitcher(
+                index: _tab,
+                overlayTab: 2,
+                overlayBackgroundTab: _tabBeforeCart,
+                onDismissOverlay: _closeCart,
+                children: tabPages,
+              );
+              if (useDesktopNavigation) {
+                return Scaffold(
+                  backgroundColor: _storefrontBackground,
+                  body: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1360),
+                      child: Row(
+                        children: [
+                          _DesktopNavigation(
+                            selectedIndex: _tab,
+                            onChanged: _selectTab,
+                          ),
+                          Expanded(child: tabSwitcher),
+                        ],
+                      ),
                     ),
                   ),
-                ),
+                );
+              }
+              return Scaffold(
+                backgroundColor: _storefrontBackground,
+                extendBody: true,
+                body: BulkaAdaptiveFrame(child: tabSwitcher),
+                bottomNavigationBar: _tab == 2
+                    ? null
+                    : FloatingNavBar(
+                        selectedIndex: _tab,
+                        onChanged: _selectTab,
+                      ),
               );
-            }
-            return Scaffold(
-              backgroundColor: _storefrontBackground,
-              extendBody: true,
-              body: BulkaAdaptiveFrame(child: tabSwitcher),
-              bottomNavigationBar: FloatingNavBar(
-                selectedIndex: _tab,
-                onChanged: _changeTab,
-              ),
-            );
-          },
+            },
+          ),
         ),
       ),
     );
@@ -544,12 +691,20 @@ class _PersistentTabSwitcher extends StatefulWidget {
   const _PersistentTabSwitcher({
     required this.index,
     required this.children,
+
+    this.overlayTab,
+    this.overlayBackgroundTab,
+    this.onDismissOverlay,
     this.initiallyMountedSlots = const {},
     this.alwaysTickingSlots = const {},
   });
 
   final int index;
   final List<Widget> children;
+
+  final int? overlayTab;
+  final int? overlayBackgroundTab;
+  final VoidCallback? onDismissOverlay;
   final Set<int> initiallyMountedSlots;
   final Set<int> alwaysTickingSlots;
 
@@ -560,11 +715,19 @@ class _PersistentTabSwitcher extends StatefulWidget {
 class _PersistentTabSwitcherState extends State<_PersistentTabSwitcher>
     with SingleTickerProviderStateMixin {
   late final Set<int> _visited = {
-    widget.index,
+    ..._restingPositions.keys,
     ...widget.initiallyMountedSlots,
   };
   late final AnimationController _transition;
-  late Map<int, Animation<Offset>> _positions = {
+  final _fades = <int, Animation<double>>{};
+  Animation<double> _opacity(int slot) =>
+      _fades[slot] ?? const AlwaysStoppedAnimation(1.0);
+  late Map<int, Animation<Offset>> _positions = _restingPositions;
+
+  Map<int, Animation<Offset>> get _restingPositions => {
+    if (widget.index == widget.overlayTab)
+      if (widget.overlayBackgroundTab case final background?)
+        background: const AlwaysStoppedAnimation(Offset.zero),
     widget.index: const AlwaysStoppedAnimation(Offset.zero),
   };
 
@@ -573,7 +736,7 @@ class _PersistentTabSwitcherState extends State<_PersistentTabSwitcher>
     super.initState();
     _transition = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 420),
+      duration: Duration(milliseconds: widget.overlayTab == null ? 420 : 260),
       value: 1,
     )..addStatusListener(_finishTransition);
   }
@@ -587,14 +750,18 @@ class _PersistentTabSwitcherState extends State<_PersistentTabSwitcher>
   }
 
   void _settle() {
-    _positions = {widget.index: const AlwaysStoppedAnimation(Offset.zero)};
+    _fades.clear();
+    _positions = _restingPositions;
     _transition.value = 1;
   }
 
   @override
   void didUpdateWidget(covariant _PersistentTabSwitcher oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _visited.addAll({widget.index, ...widget.initiallyMountedSlots});
+    _visited.addAll({
+      ..._restingPositions.keys,
+      ...widget.initiallyMountedSlots,
+    });
     if (oldWidget.index == widget.index) return;
     if (BulkaMotion.reduced(context)) {
       _settle();
@@ -606,6 +773,40 @@ class _PersistentTabSwitcherState extends State<_PersistentTabSwitcher>
     final starts = {
       for (final entry in _positions.entries) entry.key: entry.value.value,
     };
+    final overlay = widget.overlayTab;
+    if (overlay != null) {
+      final target = widget.index == overlay
+          ? widget.overlayBackgroundTab ?? oldWidget.index
+          : widget.index;
+      final slots = {...starts.keys, ..._restingPositions.keys, target};
+      final initial = {
+        for (final i in slots)
+          i: starts.containsKey(i) ? _opacity(i).value : 0.0,
+      };
+      final curve = _transition.drive(CurveTween(curve: Curves.easeInOutCubic));
+      // Keep the lowest painted page opaque. Fade layers above it in place,
+      // starting from their current opacity if another tap interrupts us.
+      final base = slots
+          .where((i) => i != overlay)
+          .reduce((a, b) => a < b ? a : b);
+      _positions = {
+        for (final i in slots) i: const AlwaysStoppedAnimation(Offset.zero),
+      };
+      for (final i in slots) {
+        final end = i == overlay
+            ? (widget.index == overlay ? 1.0 : 0.0)
+            : i == target
+            ? 1.0
+            : i > target
+            ? 0.0
+            : initial[i]!;
+        _fades[i] = i == base
+            ? const AlwaysStoppedAnimation(1.0)
+            : Tween<double>(begin: initial[i]!, end: end).animate(curve);
+      }
+      _transition.forward(from: 0);
+      return;
+    }
     // An interrupted destination may already be on the opposite side from
     // its logical index. Keep the outgoing content on its other side so the
     // viewport stays covered until that destination reaches the center.
@@ -647,7 +848,30 @@ class _PersistentTabSwitcherState extends State<_PersistentTabSwitcher>
       fit: StackFit.expand,
       children: [
         for (var i = 0; i < widget.children.length; i++)
-          if (_visited.contains(i)) _buildTabSlot(i),
+          if (_visited.contains(i) && i != widget.overlayTab) _buildTabSlot(i),
+        if (widget.overlayTab case final overlay?) ...[
+          if (_positions.containsKey(overlay))
+            AnimatedBuilder(
+              animation: _opacity(overlay),
+              child: GestureDetector(
+                key: const ValueKey('cart-sheet-backdrop'),
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: widget.index == overlay ? widget.onDismissOverlay : null,
+                child: const SizedBox.expand(),
+              ),
+              builder: (context, child) => IgnorePointer(
+                ignoring: widget.index != overlay,
+                child: ColoredBox(
+                  color: Colors.black.withValues(
+                    alpha: 0.26 * _opacity(overlay).value,
+                  ),
+                  child: child,
+                ),
+              ),
+            ),
+          if (_visited.contains(overlay)) _buildTabSlot(overlay),
+        ],
       ],
     ),
   );
@@ -661,26 +885,67 @@ class _PersistentTabSwitcherState extends State<_PersistentTabSwitcher>
         key: ValueKey('tab-slide-$slotIndex'),
         position:
             _positions[slotIndex] ?? const AlwaysStoppedAnimation(Offset.zero),
-        child: TickerMode(
-          enabled: active || widget.alwaysTickingSlots.contains(slotIndex),
-          child: ExcludeSemantics(
-            excluding: !active,
-            child: ExcludeFocus(
-              excluding: !active,
-              child: IgnorePointer(
-                ignoring: !active,
-                child: HeroMode(
-                  enabled: active,
-                  child: RepaintBoundary(child: widget.children[slotIndex]),
-                ),
-              ),
+        child: FadeTransition(
+          key: ValueKey('tab-fade-$slotIndex'),
+          opacity: _opacity(slotIndex),
+          child: _buildTabContent(slotIndex, active),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTabContent(int slotIndex, bool active) {
+    final content = TickerMode(
+      enabled: active || widget.alwaysTickingSlots.contains(slotIndex),
+      child: ExcludeSemantics(
+        excluding: !active,
+        child: ExcludeFocus(
+          excluding: !active,
+          child: IgnorePointer(
+            ignoring: !active,
+            child: HeroMode(
+              enabled: active,
+              child: RepaintBoundary(child: widget.children[slotIndex]),
             ),
           ),
         ),
       ),
     );
+    if (slotIndex != widget.overlayTab) return content;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final gap = max(
+          MediaQuery.viewPaddingOf(context).top + 12,
+          (constraints.maxHeight * 0.08).clamp(38.0, 72.0),
+        );
+        return Stack(
+          children: [
+            Positioned(
+              top: gap,
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: ClipRRect(
+                key: const ValueKey('cart-sheet-panel'),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: content,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 }
+
+const _floatingTabOrder = [0, 1, 2, 3, 4];
 
 class FloatingNavBar extends StatelessWidget {
   const FloatingNavBar({
@@ -697,108 +962,118 @@ class FloatingNavBar extends StatelessWidget {
     final cartCount = context.select<CartProvider, int>(
       (cart) => cart.itemCount,
     );
+    final safeBottom = BulkaLayout.safeBottomInset(context);
+    final duration = BulkaMotion.duration(
+      context,
+      const Duration(milliseconds: 260),
+    );
+
     final items = [
       _NavItem('nav_home'.tr, BulkaNavIconKind.home),
       _NavItem('nav_catalog'.tr, BulkaNavIconKind.catalog),
-      _NavItem('nav_cart'.tr, BulkaNavIconKind.cart, prominent: true),
+      _NavItem('nav_cart'.tr, BulkaNavIconKind.cart),
       _NavItem('nav_locations'.tr, BulkaNavIconKind.locations),
       _NavItem('nav_profile'.tr, BulkaNavIconKind.profile),
     ];
-
-    final safeBottom = BulkaLayout.safeBottomInset(context);
-    final compact = BulkaLayout.compactNavigation(context);
-    final narrow = MediaQuery.sizeOf(context).width < 360;
-    final highContrast = MediaQuery.highContrastOf(context);
-    final bar = Container(
-      height: BulkaLayout.navigationBarHeight(context) + safeBottom,
-      padding: EdgeInsets.only(bottom: safeBottom),
-      decoration: BoxDecoration(
-        color: _storefrontBackground,
-        border: Border(
-          top: BorderSide(
-            color: highContrast
-                ? context.bulkaColors.cardBorder
-                : _customerNavigationDivider,
-            width: BulkaStrokes.hairline,
-          ),
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: BulkaAdaptiveFrame(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              BulkaLayout.floatingNavBarHorizontalPadding,
-              compact ? 3 : BulkaLayout.floatingNavBarTopPadding,
-              BulkaLayout.floatingNavBarHorizontalPadding,
-              compact ? 3 : BulkaLayout.floatingNavBarBottomPadding,
+    return SizedBox(
+      height: BulkaLayout.floatingNavBarHeight + safeBottom,
+      child: BulkaAdaptiveFrame(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(12, 2, 12, 6 + safeBottom),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xfffffefa),
+              borderRadius: BorderRadius.circular(32),
+              border: Border.all(
+                color: context.bulkaColors.cardBorder,
+                width: BulkaStrokes.hairline,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x18542816),
+                  blurRadius: 16,
+                  offset: Offset(0, 5),
+                ),
+              ],
             ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final center = selectedIndex == 2;
-                final diameter =
-                    (center
-                        ? (compact || narrow
-                              ? 40.0
-                              : BulkaLayout.centerNavIconSize)
-                        : (compact || narrow ? 38.0 : 44.0)) *
-                    1.02;
-                final slot = Directionality.of(context) == TextDirection.rtl
-                    ? items.length - 1 - selectedIndex
-                    : selectedIndex;
-                return Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    AnimatedPositioned(
-                      key: const ValueKey('nav-selection-indicator'),
-                      duration: BulkaMotion.duration(
-                        context,
-                        const Duration(milliseconds: 420),
-                      ),
-                      curve: Curves.easeInOutCubic,
-                      left:
-                          constraints.maxWidth / items.length * (slot + 0.5) -
-                          diameter / 2,
-                      top: center ? 0 : (compact ? 3 : 4),
-                      width: diameter,
-                      height: diameter,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _lightCardHighlight,
+            child: Padding(
+              padding: const EdgeInsets.all(5),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  // Each side shares its available width, keeping the cart exactly centered.
+                  final width = box.maxWidth;
+                  final active = min(
+                    102.0,
+                    max(width / 5, (width - 44) / 2 - 44),
+                  );
+                  final middle = selectedIndex == 2
+                      ? active
+                      : min(66.0, max(44.0, width - 2 * (active + 44)));
+                  final side = (width - middle) / 2;
+                  final widths = [
+                    side / 2,
+                    side / 2,
+                    middle,
+                    side / 2,
+                    side / 2,
+                  ];
+                  if (selectedIndex != 2) {
+                    widths[selectedIndex] = active;
+                    widths[selectedIndex < 2
+                            ? 1 - selectedIndex
+                            : 7 - selectedIndex] =
+                        side - active;
+                  }
+                  final offsets = <double>[0];
+                  for (final w in widths) {
+                    offsets.add(offsets.last + w);
+                  }
+                  return Stack(
+                    children: [
+                      AnimatedPositionedDirectional(
+                        key: const ValueKey('nav-selection-indicator'),
+                        duration: duration,
+                        curve: Curves.easeInOutCubic,
+                        start: offsets[selectedIndex],
+                        width: widths[selectedIndex],
+                        top: 0,
+                        bottom: 0,
+                        child: const IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Color(0xffffcc43),
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(28),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (var i = 0; i < items.length; i++)
-                          Expanded(
-                            child: _NavButton(
-                              key: ValueKey('nav-$i'),
-                              item: items[i],
-                              selected: i == selectedIndex,
-                              badgeCount: i == 2 ? cartCount : 0,
-                              compact: compact,
-                              narrow: narrow,
-                              onTap: () => onChanged(i),
-                            ),
+                      for (final index in _floatingTabOrder)
+                        AnimatedPositionedDirectional(
+                          duration: duration,
+                          curve: Curves.easeInOutCubic,
+                          start: offsets[index],
+                          width: widths[index],
+                          top: 0,
+                          bottom: 0,
+                          child: _NavButton(
+                            key: ValueKey('nav-$index'),
+                            item: items[index],
+                            selected: selectedIndex == index,
+                            badgeCount: index == 2 ? cartCount : 0,
+                            onTap: () => onChanged(index),
                           ),
-                      ],
-                    ),
-                  ],
-                );
-              },
+                        ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
       ),
     );
-    // A live backdrop samples scrolling content on every raster frame.
-    // Keep navigation independently paintable across all customer tabs.
-    return RepaintBoundary(child: bar);
   }
 }
 
@@ -806,18 +1081,14 @@ class _NavButton extends StatelessWidget {
   const _NavButton({
     required this.item,
     required this.selected,
-    required this.badgeCount,
-    required this.compact,
-    required this.narrow,
     required this.onTap,
+    this.badgeCount = 0,
     super.key,
   });
 
   final _NavItem item;
   final bool selected;
   final int badgeCount;
-  final bool compact;
-  final bool narrow;
   final VoidCallback onTap;
 
   @override
@@ -825,157 +1096,62 @@ class _NavButton extends StatelessWidget {
     final duration = BulkaMotion.duration(context, BulkaMotion.fast);
     final colors = context.bulkaColors;
     final color = selected ? colors.brandBrown : colors.mutedText;
-    final isCenter = item.prominent;
-    final labelFontSize = BulkaTypeScale.caption;
+    final badge = Badge(
+      isLabelVisible: badgeCount > 0,
+      backgroundColor: colors.danger,
+      label: Text(badgeCount > 99 ? '99+' : '$badgeCount'),
+      child: AnimatedScale(
+        scale: selected ? 1.04 : 1,
+        duration: duration,
+        curve: BulkaMotion.enterCurve,
+        child: BulkaNavIcon(
+          kind: item.kind,
+          active: selected,
+          color: color,
+          size: 22,
+        ),
+      ),
+    );
     return Semantics(
       button: true,
       selected: selected,
       label: item.title,
-      child: BulkaPressScale(
-        pressedScale: 0.97,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(BulkaRadii.sheet),
-          child: SizedBox(
-            height:
-                BulkaLayout.navigationBarHeight(context) - (compact ? 6 : 14),
-            child: Padding(
-              padding: EdgeInsets.only(
-                top: isCenter ? 0 : (compact ? 3 : 4),
-                bottom: 2,
-              ),
-              child: Column(
+      child: Tooltip(
+        message: item.title,
+        excludeFromSemantics: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(28),
+            child: Center(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  AnimatedScale(
-                    scale: selected ? 1.02 : 1,
-                    duration: duration,
-                    curve: BulkaMotion.enterCurve,
-                    child: AnimatedContainer(
-                      duration: duration,
-                      curve: BulkaMotion.standardCurve,
-                      width: isCenter
-                          ? (compact
-                                ? 40
-                                : narrow
-                                ? 40
-                                : BulkaLayout.centerNavIconSize)
-                          : (compact
-                                ? 38
-                                : narrow
-                                ? 38
-                                : 44),
-                      height: isCenter
-                          ? (compact
-                                ? 40
-                                : narrow
-                                ? 40
-                                : BulkaLayout.centerNavIconSize)
-                          : (compact
-                                ? 38
-                                : narrow
-                                ? 38
-                                : 44),
-                      decoration: const BoxDecoration(shape: BoxShape.circle),
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        alignment: Alignment.center,
-                        children: [
-                          AnimatedSwitcher(
-                            duration: duration,
-                            switchInCurve: BulkaMotion.enterCurve,
-                            switchOutCurve: BulkaMotion.exitCurve,
-                            transitionBuilder: (child, animation) =>
-                                FadeTransition(
-                                  opacity: animation,
-                                  child: ScaleTransition(
-                                    scale: Tween<double>(
-                                      begin: 0.88,
-                                      end: 1,
-                                    ).animate(animation),
-                                    child: child,
-                                  ),
-                                ),
-                            child: BulkaNavIcon(
-                              key: ValueKey('${item.kind.name}-$selected'),
-                              kind: item.kind,
-                              active: selected,
-                              color: color,
-                              size: isCenter
-                                  ? (compact
-                                        ? 23
-                                        : narrow
-                                        ? 23
-                                        : 27)
-                                  : (compact
-                                        ? 21
-                                        : narrow
-                                        ? 21
-                                        : 25),
-                            ),
-                          ),
-                          if (badgeCount > 0)
-                            Positioned(
-                              top: -5,
-                              right: -5,
-                              child: Container(
-                                constraints: const BoxConstraints(
-                                  minWidth: 19,
-                                  minHeight: 19,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                ),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: _errorRed,
-                                  borderRadius: BorderRadius.circular(
-                                    BulkaRadii.small,
-                                  ),
-                                  border: Border.all(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.surface,
-                                    width: 2,
-                                  ),
-                                ),
-                                child: Text(
-                                  badgeCount > 99 ? '99+' : '$badgeCount',
-                                  style: const TextStyle(
-                                    fontFamily: _headingFont,
-                                    color: Colors.white,
-                                    fontSize: BulkaTypeScale.badge,
-                                    height: 1,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
+                  item.kind == BulkaNavIconKind.cart
+                      ? _cartLanding(context, badge)
+                      : badge,
+                  if (selected)
+                    Flexible(
+                      child: ExcludeSemantics(
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 5, right: 3),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              item.title,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontFamily: _descriptionFont,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: color,
                               ),
                             ),
-                        ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  SizedBox(height: narrow ? 2 : 1),
-                  Expanded(
-                    child: AnimatedDefaultTextStyle(
-                      duration: duration,
-                      curve: BulkaMotion.standardCurve,
-                      style: TextStyle(
-                        fontFamily: _descriptionFont,
-                        color: color,
-                        fontSize: labelFontSize,
-                        height: narrow ? 1.05 : 1.15,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                      ),
-                      child: Text(
-                        item.title,
-                        softWrap: true,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -1016,12 +1192,14 @@ class _DesktopNavigation extends StatelessWidget {
         color: active ? colors.brandBrown : colors.mutedText,
         size: 25,
       );
-      if (index != 2 || cartCount <= 0) return icon;
-      return Badge(
+      if (index != 2) return icon;
+      final badge = Badge(
+        isLabelVisible: cartCount > 0,
         label: Text(cartCount > 99 ? '99+' : '$cartCount'),
         backgroundColor: colors.danger,
         child: icon,
       );
+      return active ? badge : _cartLanding(context, badge);
     }
 
     return SafeArea(
@@ -1075,37 +1253,10 @@ class _DesktopNavigation extends StatelessWidget {
 }
 
 class _NavItem {
-  const _NavItem(this.title, this.kind, {this.prominent = false});
+  const _NavItem(this.title, this.kind);
 
   final String title;
   final BulkaNavIconKind kind;
-  final bool prominent;
-}
-
-class _RestoringProfileScreen extends StatelessWidget {
-  const _RestoringProfileScreen({this.onRetry});
-
-  final Future<void> Function()? onRetry;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _storefrontBackground,
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox.square(
-            dimension: 24,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          const SizedBox(height: 12),
-          Text('splash_loading_profile'.tr),
-          if (onRetry != null)
-            TextButton(onPressed: onRetry, child: Text('retry'.tr)),
-        ],
-      ),
-    ),
-  );
 }
 
 class AccountProfileScreen extends StatelessWidget {
@@ -1131,148 +1282,200 @@ class AccountProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final signedIn = staff?.isAuthenticated == true;
+    final portal = staff?.canOpenPortal == true;
     final colors = context.bulkaColors;
+    final theme = Theme.of(context);
+    Widget section(String key) => Padding(
+      padding: const EdgeInsets.only(top: 22, bottom: 4),
+      child: Text(
+        key.tr,
+        style: TextStyle(
+          color: colors.mutedText,
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
+    Widget item(
+      IconData icon,
+      String key,
+      VoidCallback open, {
+      String? value,
+    }) => InkWell(
+      onTap: open,
+      borderRadius: BorderRadius.circular(14),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 58),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            children: [
+              Icon(icon, size: 23, color: colors.brandBrown),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  key.tr,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              if (value != null) ...[
+                const SizedBox(width: 6),
+                Text(
+                  value,
+                  style: TextStyle(fontSize: 14, color: colors.mutedText),
+                ),
+              ],
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: colors.brandBrown.withValues(alpha: .72),
+                size: 22,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final divider = Divider(height: 1, indent: 37, color: colors.cardBorder);
     return Scaffold(
       backgroundColor: _storefrontBackground,
       body: SafeArea(
         bottom: false,
         child: ListView(
           padding: EdgeInsets.fromLTRB(
-            20,
-            18,
-            20,
+            24,
+            22,
+            24,
             BulkaLayout.bottomNavContentInset(context),
           ),
           children: [
-            Semantics(
-              container: true,
-              explicitChildNodes: true,
-              child: Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  color: colors.surfaceCream,
-                  borderRadius: BorderRadius.circular(BulkaRadii.card),
-                  border: Border.all(
-                    color: colors.cardBorder,
-                    width: BulkaStrokes.hairline,
-                  ),
-                ),
-                child: Column(
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ExcludeSemantics(
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        color: _authControlBackground,
-                        shape: BoxShape.circle,
+                    CircleAvatar(
+                      radius: 29,
+                      backgroundColor: colors.brandGold.withValues(alpha: .18),
+                      child: Icon(
+                        Icons.person_outline_rounded,
+                        size: 32,
+                        color: colors.brandBrown,
                       ),
-                      child: ExcludeSemantics(
-                        child: Icon(
-                          Icons.person_outline_rounded,
-                          size: 38,
-                          color: colors.brandBrown,
+                    ),
+                    Positioned(
+                      right: -4,
+                      bottom: -1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: colors.brandGold,
+                          border: Border.all(
+                            color: theme.colorScheme.surface,
+                            width: 2,
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            signedIn ? Icons.check_rounded : Icons.add_rounded,
+                            size: 17,
+                            color: theme.colorScheme.onSurface,
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    Text(
-                      staff?.isAuthenticated == true
-                          ? staff!.displayName
-                          : 'guest_profile_heading'.tr,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontFamily: _headingFont,
-                        fontSize: BulkaTypeScale.title,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      staff?.isAuthenticated == true
-                          ? staffText(
-                              'Вход выполнен',
-                              'Жүйеге кірдіңіз',
-                              'Signed in',
-                            )
-                          : 'guest_profile_body'.tr,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: colors.mutedText,
-                        fontSize: BulkaTypeScale.body,
-                        height: 1.4,
-                      ),
-                    ),
-                    if (staff?.isAuthenticated != true) ...[
-                      const SizedBox(height: 20),
-                      SizedBox(
-                        width: double.infinity,
-                        child: _AuthSubmitButton(
-                          onPressed: () => unawaited(onSignIn()),
-                          loading: false,
-                          text: 'guest_sign_in'.tr,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 20),
-            Container(
-              decoration: BoxDecoration(
-                color: colors.surfaceCream,
-                borderRadius: BorderRadius.circular(BulkaRadii.card),
-                border: Border.all(
-                  color: colors.cardBorder,
-                  width: BulkaStrokes.hairline,
+            const SizedBox(height: 16),
+            Text(
+              signedIn ? staff!.displayName : 'guest_profile_heading'.tr,
+              style: TextStyle(
+                fontFamily: _headingFont,
+                fontSize: 28,
+                height: 1.12,
+                letterSpacing: -.9,
+                color: theme.colorScheme.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              signedIn
+                  ? staffText('Вход выполнен', 'Жүйеге кірдіңіз', 'Signed in')
+                  : 'guest_bonus_hint'.tr,
+              style: TextStyle(fontSize: 15, color: colors.mutedText),
+            ),
+            const SizedBox(height: 18),
+            if (!signedIn || portal)
+              FilledButton(
+                onPressed: portal
+                    ? onOpenStaffPortal
+                    : () => unawaited(onSignIn()),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 52),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 14,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        portal
+                            ? staffText(
+                                'Админ панель',
+                                'Әкімші панелі',
+                                'Admin panel',
+                              )
+                            : 'guest_sign_in'.tr,
+                        textAlign: TextAlign.start,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.arrow_forward_rounded, size: 21),
+                  ],
                 ),
               ),
-              child: Column(
-                children: [
-                  _ProfileMenuItem(
-                    icon: Icons.language_rounded,
-                    title: 'select_lang_title'.tr,
-                    onTap: () => _selectLanguage(context),
-                  ),
-                  if (staff?.canOpenPortal == true) ...[
-                    Divider(height: 1, indent: 60, color: colors.cardBorder),
-                    _ProfileMenuItem(
-                      icon: Icons.admin_panel_settings_outlined,
-                      title: staffText(
-                        'Админ панель',
-                        'Әкімші панелі',
-                        'Admin panel',
-                      ),
-                      onTap: onOpenStaffPortal ?? () {},
-                    ),
-                  ],
-                  Divider(height: 1, indent: 60, color: colors.cardBorder),
-                  _ProfileMenuItem(
-                    icon: Icons.location_on_outlined,
-                    title: 'locations_title'.tr,
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => const LocationsScreen(),
-                      ),
-                    ),
-                  ),
-                  Divider(height: 1, indent: 60, color: colors.cardBorder),
-                  _ProfileMenuItem(
-                    icon: Icons.support_agent_outlined,
-                    title: 'menu_contact'.tr,
-                    onTap: () => unawaited(openBulkaSupportWhatsApp(context)),
-                  ),
-                  Divider(height: 1, indent: 60, color: colors.cardBorder),
-                  _ProfileMenuItem(
-                    icon: Icons.account_balance_outlined,
-                    title: 'legal_documents_title'.tr,
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => const LegalDocumentsScreen(),
-                      ),
-                    ),
-                  ),
-                ],
+            section('guest_settings_section'),
+            item(
+              Icons.language_rounded,
+              'select_lang_title',
+              () => _selectLanguage(context),
+              value: AppLang.nameFromCode(AppLang.current),
+            ),
+            divider,
+            item(
+              Icons.location_on_outlined,
+              'locations_title',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const LocationsScreen()),
+              ),
+            ),
+            section('guest_help_section'),
+            item(
+              Icons.support_agent_outlined,
+              'menu_contact',
+              () => unawaited(openBulkaSupportWhatsApp(context)),
+            ),
+            divider,
+            item(
+              Icons.description_outlined,
+              'legal_documents_title',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const LegalDocumentsScreen()),
               ),
             ),
             if (staff?.isAuthenticated == true) ...[
@@ -1300,4 +1503,226 @@ class AccountProfileScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+const _flightEase = Cubic(.2, .75, .25, 1);
+
+/// Coordinates are local to the current app frame, including the desktop rail.
+class CartFlightScope extends StatefulWidget {
+  const CartFlightScope({required this.child, required this.active, super.key});
+  final Widget child;
+  final bool active;
+  @override
+  State<CartFlightScope> createState() => _CartFlightScopeState();
+}
+
+class _CartFlightScopeState extends State<CartFlightScope>
+    with SingleTickerProviderStateMixin {
+  final target = GlobalKey();
+  final _tokens = <Key, Widget>{};
+  late final _bounce = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 360),
+  );
+  final _landings = <Timer>{};
+  @override
+  void initState() {
+    super.initState();
+    _bounce.value = 0;
+  }
+
+  void _clear() {
+    for (final timer in _landings) {
+      timer.cancel();
+    }
+    _landings.clear();
+    _tokens.clear();
+  }
+
+  @override
+  void didUpdateWidget(CartFlightScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active && !widget.active) {
+      _clear();
+      _bounce.reset();
+    }
+  }
+
+  @override
+  void dispose() {
+    _clear();
+    _bounce.dispose();
+    super.dispose();
+  }
+
+  void launch(
+    BuildContext tile,
+    String url,
+    bool reverse, {
+    bool fullPhoto = false,
+  }) {
+    if (!widget.active || BulkaMotion.reduced(context)) return;
+    final frame = context.findRenderObject();
+    final card = tile.findRenderObject();
+    final basket = target.currentContext?.findRenderObject();
+    if (frame is! RenderBox ||
+        card is! RenderBox ||
+        basket is! RenderBox ||
+        !frame.hasSize ||
+        !card.hasSize ||
+        !basket.hasSize ||
+        !basket.attached ||
+        !card.attached) {
+      return;
+    }
+    final width = card.size.width;
+    final photoSize = fullPhoto
+        ? card.size
+        : Size(width, width / _catalogPhotoRatio);
+    final a = card.localToGlobal(
+      photoSize.center(Offset.zero),
+      ancestor: frame,
+    );
+    final b = basket.localToGlobal(
+      basket.size.center(Offset.zero),
+      ancestor: frame,
+    );
+    if (!a.isFinite || !b.isFinite) return;
+    final start = reverse ? b : a, end = reverse ? a : b;
+    final side = a.dx < frame.size.width / 2 ? 1.0 : -1.0;
+    final id = UniqueKey();
+    final token = Positioned(
+      key: id,
+      left: start.dx - 31,
+      top: start.dy - 31,
+      width: 62,
+      height: 62,
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 690),
+            curve: const Cubic(.3, 0, .55, 1),
+            onEnd: () {
+              if (mounted) setState(() => _tokens.remove(id));
+            },
+            child: _FlyingProduct(url: url, photoSize: photoSize),
+            builder: (_, p, child) {
+              final lift = sin(pi * p), k = p * p;
+              return Transform.translate(
+                offset: Offset(
+                  (end.dx - start.dx) * p + side * lift * 83,
+                  (end.dy - start.dy) * k - lift * 75,
+                ),
+                child: Transform.rotate(
+                  angle: side * p * 32 * pi / 180,
+                  child: Transform.scale(
+                    scale: (.75 + .49 * lift) * (1 - .54 * k),
+                    child: Opacity(
+                      opacity: min(1.0, min(9 * p, 10 * (1 - p))),
+                      child: child,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    setState(() => _tokens[id] = token);
+    late final Timer landing;
+    landing = Timer(const Duration(milliseconds: 566), () {
+      _landings.remove(landing);
+      if (mounted && widget.active && !BulkaMotion.reduced(context)) {
+        _bounce.forward(from: 0);
+      }
+    });
+    _landings.add(landing);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Stack(fit: StackFit.expand, children: [widget.child, ..._tokens.values]);
+}
+
+class _FlyingProduct extends StatelessWidget {
+  const _FlyingProduct({required this.url, required this.photoSize});
+  final String url;
+  final Size photoSize;
+  @override
+  Widget build(BuildContext context) {
+    const fallback = ColoredBox(
+      color: _catalogSun,
+      child: Center(
+        child: Icon(Icons.shopping_bag_outlined, color: _catalogInk, size: 28),
+      ),
+    );
+    return RepaintBoundary(
+      child: DecoratedBox(
+        key: const ValueKey('catalog-cart-flight'),
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Color(0x3857330c),
+              offset: Offset(0, 8),
+              blurRadius: 19,
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(2),
+          child: ClipOval(
+            child: url.trim().isEmpty
+                ? fallback
+                : FittedBox(
+                    fit: BoxFit.cover,
+                    child: SizedBox(
+                      // Match the source's image cache bucket, even as the token shrinks.
+                      width: max(1.0, photoSize.width - 10),
+                      height: max(1.0, photoSize.height - 5),
+                      child: _NetworkImage(
+                        url: url,
+                        photo: true,
+                        fit: BoxFit.cover,
+                        animate: false,
+                        loadingPlaceholder: fallback,
+                        errorPlaceholder: fallback,
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Widget _cartLanding(BuildContext context, Widget icon) {
+  final scope = context.findAncestorStateOfType<_CartFlightScopeState>();
+  if (scope == null) return icon;
+  return AnimatedBuilder(
+    key: scope.target,
+    animation: scope._bounce,
+    child: icon,
+    builder: (_, child) {
+      final p = _flightEase.transform(scope._bounce.value) * 3;
+      final i = min(2, p.floor());
+      double frame(double a, double b, double c, double d) {
+        final values = [a, b, c, d];
+        return values[i] + (values[i + 1] - values[i]) * (p - i);
+      }
+
+      return Transform.translate(
+        offset: Offset(0, frame(0, 4, -4, 0)),
+        transformHitTests: false,
+        child: Transform.rotate(
+          angle: frame(0, -7, 5, 0) * pi / 180,
+          child: Transform.scale(scale: frame(1, .85, 1.17, 1), child: child),
+        ),
+      );
+    },
+  );
 }

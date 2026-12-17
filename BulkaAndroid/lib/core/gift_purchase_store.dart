@@ -11,6 +11,9 @@ class PendingGiftPurchase {
     this.recipientName,
     this.message,
     this.purchaseId,
+    this.operationId,
+    this.design = 'honey',
+    this.deliveryAt,
   });
 
   final String requestId;
@@ -21,6 +24,9 @@ class PendingGiftPurchase {
   final String paymentMethod;
   final DateTime createdAt;
   final String? purchaseId;
+  final String? operationId;
+  final String design;
+  final DateTime? deliveryAt;
 
   bool matches({
     required int amount,
@@ -28,23 +34,31 @@ class PendingGiftPurchase {
     required String recipientName,
     required String message,
     required String paymentMethod,
+    String design = 'honey',
+    DateTime? deliveryAt,
   }) =>
       this.amount == amount &&
       this.recipientPhone == recipientPhone &&
       (this.recipientName ?? '') == recipientName.trim() &&
       (this.message ?? '') == message.trim() &&
-      this.paymentMethod == paymentMethod;
+      this.paymentMethod == paymentMethod &&
+      this.design == design &&
+      this.deliveryAt == deliveryAt;
 
-  PendingGiftPurchase withPurchaseId(String value) => PendingGiftPurchase(
-    requestId: requestId,
-    amount: amount,
-    recipientPhone: recipientPhone,
-    recipientName: recipientName,
-    message: message,
-    paymentMethod: paymentMethod,
-    createdAt: createdAt,
-    purchaseId: value,
-  );
+  PendingGiftPurchase withPayment(String purchase, String operation) =>
+      PendingGiftPurchase(
+        requestId: requestId,
+        amount: amount,
+        recipientPhone: recipientPhone,
+        recipientName: recipientName,
+        message: message,
+        paymentMethod: paymentMethod,
+        createdAt: createdAt,
+        purchaseId: purchase.nullIfEmpty ?? purchaseId,
+        operationId: operation.nullIfEmpty ?? operationId,
+        design: design,
+        deliveryAt: deliveryAt,
+      );
 
   Map<String, dynamic> toJson() => {
     'requestId': requestId,
@@ -53,8 +67,11 @@ class PendingGiftPurchase {
     if (recipientName?.isNotEmpty == true) 'recipientName': recipientName,
     if (message?.isNotEmpty == true) 'message': message,
     'paymentMethod': paymentMethod,
+    'design': design,
+    if (deliveryAt != null) 'deliveryAt': deliveryAt!.toUtc().toIso8601String(),
     'createdAt': createdAt.toUtc().toIso8601String(),
     if (purchaseId?.isNotEmpty == true) 'purchaseId': purchaseId,
+    if (operationId?.isNotEmpty == true) 'operationId': operationId,
   };
 
   static PendingGiftPurchase? fromJson(Map<String, dynamic> json) {
@@ -67,7 +84,8 @@ class PendingGiftPurchase {
         amount == null ||
         amount < 500 ||
         recipientPhone.isEmpty ||
-        paymentMethod != 'forte' ||
+        (!{'forte', 'personal_account'}.contains(paymentMethod) &&
+            !paymentMethod.startsWith('forte:')) ||
         createdAt == null) {
       return null;
     }
@@ -80,6 +98,9 @@ class PendingGiftPurchase {
       paymentMethod: paymentMethod,
       createdAt: createdAt,
       purchaseId: _asString(json['purchaseId']).trim().nullIfEmpty,
+      operationId: _asString(json['operationId']).trim().nullIfEmpty,
+      design: _asString(json['design']).nullIfEmpty ?? 'honey',
+      deliveryAt: DateTime.tryParse(_asString(json['deliveryAt'])),
     );
   }
 }
@@ -98,6 +119,7 @@ abstract final class PendingGiftPurchaseStore {
 
   static Future<PendingGiftPurchase?> load(BulkaApiClient api) async {
     final prefs = await SharedPreferences.getInstance();
+    if (kIsWeb) await prefs.reload();
     final raw = prefs.getString(key(api));
     if (raw == null || raw.isEmpty) return null;
     try {
@@ -121,6 +143,14 @@ abstract final class PendingGiftPurchaseStore {
   ) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(key(api), jsonEncode(purchase.toJson()));
+  }
+
+  static Future<void> clearMatching(BulkaApiClient api, String requestId) async {
+    final scope = api.sessionCacheScope;
+    final pending = await load(api);
+    if (scope == api.sessionCacheScope && pending?.requestId == requestId) {
+      await clear(api);
+    }
   }
 
   static Future<void> clear(BulkaApiClient api) async {

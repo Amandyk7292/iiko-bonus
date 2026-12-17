@@ -19,7 +19,7 @@ void main() {
     expect(Tier.fromJson({'name': 'Бронза'}).backgroundImageUrl, isNull);
   });
 
-  for (final code in ['bronze', 'silver', 'platinum']) {
+  for (final code in ['bronze', 'silver', 'gold', 'platinum']) {
     testWidgets(
       '$code remains readable at narrow width with large text and unavailable image',
       (tester) async {
@@ -60,7 +60,24 @@ void main() {
         final title = tester.widget<Text>(
           find.textContaining('Очень длинное название уровня').first,
         );
-        expect(title.style?.color, const Color(0xFF703111));
+        expect(title.style?.color, const Color(0xFFFFF5DC));
+        final gradients = tester
+            .widgetList<DecoratedBox>(
+              find.descendant(
+                of: find.byType(LoyaltyTierCard),
+                matching: find.byType(DecoratedBox),
+              ),
+            )
+            .map((box) => box.decoration)
+            .whereType<BoxDecoration>()
+            .map((box) => box.gradient)
+            .whereType<LinearGradient>();
+        final expected = switch (code) {
+          'bronze' => const Color(0xFFE69B60),
+          'silver' => const Color(0xFFC3CEDB),
+          _ => const Color(0xFFFFCC46),
+        };
+        expect(gradients.any((g) => g.colors.first == expected), isTrue);
         expect(
           find.byKey(const ValueKey('loyalty-personal-account')),
           findsOneWidget,
@@ -69,4 +86,38 @@ void main() {
       },
     );
   }
+  testWidgets('wallet follows profile changes and respects reduced motion', (
+    tester,
+  ) async {
+    appLanguageNotifier.value = 'ru';
+    Widget profile(Tier? tier) => MaterialApp(
+      home: Scaffold(
+        body: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: LoyaltyTierCard(
+            tier: tier,
+            cashbackPercent: 2,
+            bonusBalance: 997859,
+            personalAccountBalance: 15410,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(profile(null));
+    expect(find.text('Кешбэк 2%'), findsOneWidget);
+    await tester.pumpWidget(
+      profile(Tier.fromJson({'name': 'Родной', 'percent': 7})),
+    );
+    expect(find.text('Кешбэк 7%'), findsOneWidget);
+    expect(find.text('Кешбэк 2%'), findsNothing);
+    expect(find.text('997 859 Б'), findsOneWidget);
+    expect(find.text('15 410 ₸'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(LoyaltyTierCard),
+        matching: find.byType(TweenAnimationBuilder<double>),
+      ),
+      findsNothing,
+    );
+  });
 }

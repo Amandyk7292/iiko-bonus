@@ -46,6 +46,32 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     appLanguageNotifier.value = 'ru';
   });
+  testWidgets('invitation background extends behind the top safe inset', (
+    tester,
+  ) async {
+    final api = ReferralApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildBulkaTheme(),
+        home: MediaQuery(
+          data: const MediaQueryData(padding: EdgeInsets.only(top: 10)),
+          child: ReferralScreen(api: api),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final banner = find.byWidgetPredicate(
+      (w) =>
+          w is DecoratedBox &&
+          w.decoration is BoxDecoration &&
+          (w.decoration as BoxDecoration).image?.image ==
+              const AssetImage('assets/brand/loyalty_background.jpg'),
+    );
+    expect(tester.getTopLeft(banner).dy, 0);
+    expect(tester.getTopLeft(find.byType(BackButton)).dy, 21);
+  });
+
   testWidgets('profile opens invitations and copies the real referral link', (
     tester,
   ) async {
@@ -98,7 +124,11 @@ void main() {
     await tester.tap(invitation);
     await tester.pumpAndSettle();
     expect(find.byType(ReferralScreen), findsOneWidget);
-    expect(find.textContaining('1000 ₸'), findsWidgets);
+    expect(find.text('1 000 ₸'), findsOneWidget);
+    expect(find.text('WhatsApp'), findsOneWidget);
+    await tester.tap(find.byTooltip('Скопировать код'));
+    await tester.pump();
+    expect(clipboard, '1234ABCD');
     await tester.tap(find.byTooltip('Скопировать ссылку'));
     await tester.pumpAndSettle();
     expect(clipboard, 'https://bulka.com.kz/catalog?ref=BULKA-1234ABCD');
@@ -124,7 +154,7 @@ void main() {
       await tester.tap(find.text('Повторить'));
       await tester.pumpAndSettle();
       expect(find.text('1234ABCD'), findsOneWidget);
-      expect(find.text('Пригласить по ссылке'), findsOneWidget);
+      expect(find.text('Поделиться'), findsOneWidget);
     },
   );
   testWidgets(
@@ -142,7 +172,7 @@ void main() {
       expect(find.textContaining('только первому аккаунту'), findsOneWidget);
       expect(find.byTooltip('Скопировать ссылку'), findsNothing);
       expect(find.byTooltip('Скопировать код'), findsNothing);
-      expect(find.text('Пригласить по ссылке'), findsNothing);
+      expect(find.text('Поделиться'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

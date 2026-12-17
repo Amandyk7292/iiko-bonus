@@ -18,6 +18,7 @@ class _NavigationApi extends BulkaApiClient {
 
 Future<void> openCart(
   WidgetTester tester, {
+  String photo = '',
   bool reduced = false,
   Completer<void>? catalogGate,
 }) async {
@@ -60,13 +61,13 @@ Future<void> openCart(
                       70,
                       'Описание продукта.',
                     ).join(' '),
-                    'imageUrl': '',
+                    'imageUrl': photo,
                     'ingredients': List.filled(
                       60,
                       'Мука, масло, сахар.',
                     ).join(' '),
-                    'onlineOrderable': false,
-                    'inStopList': true,
+                    'onlineOrderable': clientRouteNotifier.value.path == '/cart',
+                    'inStopList': clientRouteNotifier.value.path != '/cart',
                   },
                 ],
               }
@@ -109,6 +110,8 @@ Future<void> openCart(
 }
 
 Future<void> tapPopular(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('empty-cart-handle')));
+  await tester.pumpAndSettle();
   final card = find.byKey(const ValueKey('cart-popular-product-bun-1'));
   await tester.ensureVisible(card);
   await tester.tap(card);
@@ -123,6 +126,8 @@ void main() {
         (tester) async {
           await openCart(tester, reduced: reduced);
           if (warm) {
+            await tester.tap(find.byIcon(Icons.close_rounded).first);
+            await tester.pumpAndSettle();
             await tester.tap(find.byKey(const ValueKey('nav-1')));
             await tester.pumpAndSettle();
             await tester.tap(find.byKey(const ValueKey('nav-2')));
@@ -156,6 +161,8 @@ void main() {
   ) async {
     final gate = Completer<void>();
     await openCart(tester, catalogGate: gate);
+    await tester.tap(find.byKey(const ValueKey('empty-cart-handle')));
+    await tester.pumpAndSettle();
     final card = find.byKey(const ValueKey('cart-popular-product-bun-1'));
     await tester.ensureVisible(card);
     await tester.tap(card);
@@ -174,6 +181,32 @@ void main() {
       isFalse,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('photo has a dark close button on cream', (tester) async {
+    await openCart(tester, photo: 'https://example.test/bun.jpg');
+    Future<void> advance() async {
+      for(var frame=0;frame<12;frame++){
+        await tester.pump(const Duration(milliseconds:100));
+      }
+    }
+    await tester.tap(find.byKey(const ValueKey('empty-cart-handle')));
+    await advance();
+    final card = find.byKey(const ValueKey('cart-popular-product-bun-1'));
+    await tester.ensureVisible(card);
+    await tester.tap(card);
+    await advance();
+    final zoom = find.descendant(of:find.byType(ProductDetailsScreen),matching:find.byIcon(Icons.search_rounded));
+    await tester.tap(zoom.first);
+    await advance();
+    final close = find.byKey(const ValueKey('product-photo-close'));
+    final button = tester.widget<CloseButton>(close);
+    expect(button.color, const Color(0xff51270f));
+    expect(button.style!.backgroundColor!.resolve({}),const Color(0xfffffcf6));
+    await tester.tap(close);
+    await advance();
+    expect(find.byType(InteractiveViewer),findsNothing);
+    expect(find.byType(ProductDetailsScreen),findsOneWidget);
   });
 
   testWidgets(

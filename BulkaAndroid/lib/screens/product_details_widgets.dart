@@ -21,20 +21,12 @@ class _ProductPhotoHeaderState extends State<_ProductPhotoHeader> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.bulkaColors;
     return LayoutBuilder(
       builder: (context, constraints) {
         final reservesPhotoSpace = product.imageUrl.trim().isNotEmpty;
         final hasPhoto = reservesPhotoSpace && !_failed;
         final hasSticker = product.badges.any(ProductPhotoSticker.isSticker);
-        final extent = (constraints.maxWidth * 1.16).clamp(360.0, 520.0);
         const stickerExtent = 72.0;
-        const stickerTitleGap = 12.0;
-        final titleTop = reservesPhotoSpace
-            ? extent - 78
-            : hasSticker
-            ? 88 + stickerExtent + stickerTitleGap
-            : 88.0;
         return ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           child: Stack(
@@ -42,9 +34,9 @@ class _ProductPhotoHeaderState extends State<_ProductPhotoHeader> {
             children: [
               if (hasPhoto)
                 Positioned.fill(
-                  child: BulkaHero(
+                  child: _OpeningPhoto(
                     tag: 'catalog-product-${product.id}',
-                    freezeImageDuringFlight: true,
+
                     child: _NetworkImage(
                       url: product.imageUrl,
                       photo: true,
@@ -57,30 +49,24 @@ class _ProductPhotoHeaderState extends State<_ProductPhotoHeader> {
                     ),
                   ),
                 ),
-              if (hasPhoto)
-                const Positioned.fill(
+              if (!hasSticker && product.badges.any(ProductBadgeChips.isHit))
+                Positioned(
+                  left: 16,
+                  top: MediaQuery.paddingOf(context).top + 68,
+                  right: 60,
                   child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color(0x00FFFFFF),
-                            Color(0x00FFFFFF),
-                            Color(0xE6FFFFFF),
-                            Colors.white,
-                          ],
-                          stops: [0, 0.55, 0.84, 1],
-                        ),
-                      ),
+                    child: ProductBadgeChips(
+                      badges: product.badges
+                          .where(ProductBadgeChips.isHit)
+                          .take(1)
+                          .toList(),
                     ),
                   ),
                 ),
               if (hasSticker)
                 Positioned(
-                  left: 16,
-                  top: titleTop - stickerExtent - stickerTitleGap,
+                  right: 16,
+                  bottom: 52,
                   width: stickerExtent,
                   height: stickerExtent,
                   child: ProductPhotoSticker(
@@ -88,24 +74,6 @@ class _ProductPhotoHeaderState extends State<_ProductPhotoHeader> {
                     size: stickerExtent,
                   ),
                 ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(24, titleTop, 24, 20),
-                child: Align(
-                  alignment: Alignment.center,
-                  child: Text(
-                    key: const ValueKey('product-photo-title'),
-                    product.title,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: _headingFont,
-                      fontSize: BulkaTypeScale.titleLarge,
-                      fontWeight: FontWeight.w800,
-                      height: 1.14,
-                      color: colors.brandBrown,
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
         );
@@ -117,6 +85,9 @@ class _ProductPhotoHeaderState extends State<_ProductPhotoHeader> {
 class _ProductPurchaseBar extends StatelessWidget {
   const _ProductPurchaseBar({
     required this.price,
+    required this.draft,
+    required this.onDraft,
+    required this.limit,
     required this.quantity,
     required this.disabled,
     required this.stopListed,
@@ -127,6 +98,9 @@ class _ProductPurchaseBar extends StatelessWidget {
   });
 
   final int price;
+  final int? draft;
+  final ValueChanged<int> onDraft;
+  final num limit;
   final num quantity;
   final String unit;
   final bool disabled;
@@ -138,6 +112,71 @@ class _ProductPurchaseBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
+    if (draft != null) {
+      return Container(
+        color: const Color(0xfffffcf7),
+        padding: const EdgeInsets.fromLTRB(16, 13, 16, 19),
+        child: Row(
+          children: [
+            Container(
+              height: 50,
+              decoration: BoxDecoration(
+                color: const Color(0xfff4eee6),
+                borderRadius: BorderRadius.circular(30),
+              ),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: draft! > 1 ? () => onDraft(draft! - 1) : null,
+                    icon: const Icon(Icons.remove_rounded, size: 19),
+                  ),
+                  Text(
+                    draft.toString(),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  IconButton(
+                    onPressed: draft! < limit
+                        ? () => onDraft(draft! + 1)
+                        : null,
+                    icon: const Icon(Icons.add_rounded, size: 19),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                key: const ValueKey('catalog-image-add'),
+                onPressed: disabled ? null : onAdd,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _catalogSun,
+                  disabledBackgroundColor: const Color(0xFFE4E1DD),
+                  disabledForegroundColor: colors.mutedText,
+                  foregroundColor: _catalogInk,
+                  minimumSize: const Size(0, 51),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: const StadiumBorder(),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'catalog_add_to_cart'.tr +
+                        '  ·  ' +
+                        formatUiInteger(context, price) +
+                        ' ₸',
+                    style: const TextStyle(
+                      fontFamily: _headingFont,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final priceText = Text(
       '${formatUiInteger(context, price)} ₸${unit.isEmpty ? '' : ' / $unit'}',
       style: const TextStyle(
@@ -437,6 +476,49 @@ class _ProductStorageConditions extends StatelessWidget {
               .toList(),
         );
       },
+    );
+  }
+}
+
+class _OpeningPhoto extends StatelessWidget {
+  const _OpeningPhoto({required this.tag, required this.child});
+  final String tag;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    if (BulkaMotion.reduced(context)) return child;
+    return Hero(
+      tag: tag,
+      transitionOnUserGestures: true,
+      createRectTween: (begin, end) => RectTween(begin: begin, end: end),
+      placeholderBuilder: (_, size, hero) => FadeTransition(
+        opacity: ModalRoute.of(
+          context,
+        )!.animation!.drive(CurveTween(curve: const Interval(.62, .89))),
+        child: child,
+      ),
+      flightShuttleBuilder: (_, animation, direction, from, to) {
+        final source = from.widget as Hero;
+        final size = (from.findRenderObject() as RenderBox).size;
+        return AnimatedBuilder(
+          animation: animation,
+          child: FittedBox(
+            fit: BoxFit.fill,
+            child: SizedBox.fromSize(size: size, child: source.child),
+          ),
+          builder: (_, image) {
+            final t = animation.value;
+            return Opacity(
+              opacity: 1 - const Interval(.72, 1).transform(t),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20 * (1 - t)),
+                child: image,
+              ),
+            );
+          },
+        );
+      },
+      child: child,
     );
   }
 }

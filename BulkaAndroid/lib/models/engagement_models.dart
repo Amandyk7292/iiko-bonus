@@ -430,7 +430,7 @@ class AppContactAction {
       labels: {
         'ru': _asString(rawLabels['ru']),
         'kk': _asString(rawLabels['kk']),
-        'en': _asString(rawLabels['en']),
+        if (rawLabels.containsKey('en')) 'en': _asString(rawLabels['en']),
       },
       target: _asString(json['target']),
       iconKey: _asString(json['iconKey'], fallback: 'link'),
@@ -477,7 +477,7 @@ class AppContactCard {
       titles: {
         'ru': _asString(rawTitles['ru']),
         'kk': _asString(rawTitles['kk']),
-        'en': _asString(rawTitles['en']),
+        if (rawTitles.containsKey('en')) 'en': _asString(rawTitles['en']),
       },
       iconKey: _asString(json['iconKey'], fallback: 'bulka'),
       actions: (json['actions'] as List? ?? const [])

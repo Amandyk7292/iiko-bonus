@@ -43,6 +43,12 @@ SnackBar bulkaSnackBar({
   DismissDirection? dismissDirection,
   Clip clipBehavior = Clip.hardEdge,
 }) {
+  final standard =
+      backgroundColor == null &&
+      action == null &&
+      showCloseIcon != true &&
+      padding == null &&
+      behavior != SnackBarBehavior.fixed;
   return SnackBar(
     key: key,
     content: Builder(
@@ -56,18 +62,53 @@ SnackBar bulkaSnackBar({
           onVerticalDragEnd: (details) {
             if ((details.primaryVelocity ?? 0).abs() >= 80) dismiss();
           },
-          child: content,
+          child: standard
+              ? Container(
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      left: BorderSide(color: Color(0xFFEA8443), width: 5),
+                    ),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(13, 14, 14, 14),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.info_outline_rounded,
+                        size: 22,
+                        color: Color(0xFFB34E20),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: DefaultTextStyle(
+                          style: const TextStyle(
+                            color: Color(0xFF52260F),
+                            fontFamily: _descriptionFont,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            height: 1.36,
+                          ),
+                          child: content,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : content,
         );
       },
     ),
-    backgroundColor: backgroundColor,
-    elevation: elevation,
+    backgroundColor: standard ? const Color(0xFFFFFEFA) : backgroundColor,
+    elevation: elevation ?? (standard ? 2.0 : null),
     margin: margin,
-    padding: padding,
+    padding: standard ? EdgeInsets.zero : padding,
     width: width,
-    shape: shape,
+    shape:
+        shape ??
+        (standard
+            ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+            : null),
     hitTestBehavior: hitTestBehavior,
-    behavior: behavior,
+    behavior: standard ? SnackBarBehavior.floating : behavior,
     action: action,
     actionOverflowThreshold: actionOverflowThreshold,
     showCloseIcon: showCloseIcon,
@@ -173,7 +214,7 @@ void applyExternalClientRoute(Uri uri) {
 }
 
 String formatUiInteger(BuildContext context, int value) {
-  return MaterialLocalizations.of(context).formatDecimal(value);
+  return _formatCartMoney(value);
 }
 
 String formatUiDate(BuildContext context, DateTime value) {
@@ -210,6 +251,7 @@ double distanceBetweenCoordinatesKm({
 }
 
 InputDecoration _inputDecoration({
+  Widget? animatedLabel,
   required BuildContext context,
   required String label,
   String? prefix,
@@ -219,7 +261,8 @@ InputDecoration _inputDecoration({
 }) {
   final colors = context.bulkaColors;
   return InputDecoration(
-    labelText: label,
+    labelText: animatedLabel == null ? label : null,
+    label: animatedLabel,
     prefixText: prefix,
     helperText: error == null ? helper : null,
     counterText: '',
@@ -317,17 +360,21 @@ List<BonusTransaction> _readTransactions(String? raw) {
 }
 
 String formatMoney(double value) {
-  if (value % 1 == 0) return value.toInt().toString();
-  return value.toStringAsFixed(2);
+  if (!value.isFinite) return '—';
+  final parts = value.toStringAsFixed(value % 1 == 0 ? 0 : 2).split('.');
+  final whole = parts.first.replaceAllMapped(
+    RegExp(r'(\d)(?=(\d{3})+$)'),
+    (m) => '${m[1]} ',
+  );
+  return parts.length == 1 ? whole : '$whole.${parts.last}';
 }
 
 String formatGroupedNumber(double value) {
   final rounded = value.round().abs().toString();
-  final separator = AppLang.current == 'en' ? ',' : ' ';
   final buffer = StringBuffer(value < 0 ? '-' : '');
   for (var index = 0; index < rounded.length; index++) {
     if (index > 0 && (rounded.length - index) % 3 == 0) {
-      buffer.write(separator);
+      buffer.write(' ');
     }
     buffer.write(rounded[index]);
   }
@@ -350,22 +397,6 @@ List<String> _getLocalizedMonths() {
       'қаз',
       'қар',
       'жел',
-    ];
-  }
-  if (lang == 'en') {
-    return [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
     ];
   }
   return [
@@ -461,4 +492,97 @@ extension on String {
       if (RegExp(r'\d').hasMatch(char)) yield char;
     }
   }
+}
+
+const _kazakhstanMobileCodes = {
+  '700',
+  '701',
+  '702',
+  '705',
+  '706',
+  '707',
+  '708',
+  '747',
+  '771',
+  '775',
+  '776',
+  '777',
+  '778',
+};
+
+// Keep Flutter's stack in step with browser navigation. A direct link has
+// no in-app parent entry, so its toolbar arrow replaces the current URL.
+Future<void> _pushClientPage(
+  NavigatorState nav,
+  Route<void> route,
+  Uri target, {
+  required Uri parent,
+  bool Function(Uri)? matches,
+}) async {
+  if (!kIsWeb) return nav.push<void>(route);
+  final previous = normalizedClientUri(clientRouteNotifier.value);
+  bool owns(Uri uri) =>
+      matches?.call(uri) ?? normalizedClientUri(uri) == target;
+  final direct = owns(previous);
+  if (!direct) publishClientRoute(target);
+  void changed() {
+    if (!owns(clientRouteNotifier.value) && route.isActive)
+      nav.removeRoute(route);
+  }
+
+  clientRouteNotifier.addListener(changed);
+  try {
+    await nav.push<void>(route);
+  } finally {
+    clientRouteNotifier.removeListener(changed);
+    if (owns(clientRouteNotifier.value)) {
+      if (direct) {
+        publishClientRoute(parent, replace: true);
+      } else {
+        popClientHistory();
+      }
+    }
+  }
+}
+
+String? _linkedOrderId(Uri uri) {
+  final id = uri.queryParameters['id'];
+  return uri.path == '/orders' &&
+          id != null &&
+          RegExp(r'^[a-zA-Z0-9_-]{1,100}$').hasMatch(id)
+      ? id
+      : null;
+}
+
+String _historyDay(DateTime date) {
+  const ru = [
+    'января',
+    'февраля',
+    'марта',
+    'апреля',
+    'мая',
+    'июня',
+    'июля',
+    'августа',
+    'сентября',
+    'октября',
+    'ноября',
+    'декабря',
+  ];
+  const kk = [
+    'қаңтар',
+    'ақпан',
+    'наурыз',
+    'сәуір',
+    'мамыр',
+    'маусым',
+    'шілде',
+    'тамыз',
+    'қыркүйек',
+    'қазан',
+    'қараша',
+    'желтоқсан',
+  ];
+  final months = AppLang.current == 'kk' ? kk : ru;
+  return '${date.day} ${months[date.month - 1]} ${date.year}';
 }

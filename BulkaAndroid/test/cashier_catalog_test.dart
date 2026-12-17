@@ -144,7 +144,7 @@ class StockApi extends StaffApiClient {
       'orders': [],
       'total': 0,
       if (showCounters)
-        'counters': {'newOrders': 7, 'preparing': 3, 'preorders': 2},
+        'counters': {'newOrders': 7, 'preparing': 3},
     };
   }
 }

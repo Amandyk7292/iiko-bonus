@@ -4,6 +4,34 @@ import 'package:bulka_bonus/main.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 void main() {
+  testWidgets('hit sheen plays once and respects reduced motion', (
+    tester,
+  ) async {
+    const badges = ProductBadgeChips(
+      badges: [
+        {'label': 'Хит'},
+      ],
+    );
+    final sheen = find.byKey(const ValueKey('product-hit-sheen'));
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: badges)));
+    await tester.pump();
+    expect(sheen, findsOneWidget);
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(tester.hasRunningAnimations, isFalse);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: Scaffold(body: badges),
+        ),
+      ),
+    );
+    expect(find.text('Хит'), findsOneWidget);
+    expect(sheen, findsNothing);
+  });
+
   testWidgets('a stored PNG sticker uses lossless delivery', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

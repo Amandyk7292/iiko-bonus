@@ -4,6 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('Aktau delivery labels preserve the street and house',(){
+    expect(localDeliveryLine('Актау, Актау, городская администрация Актау, Мангистауская область'),'');
+    expect(localDeliveryLine('Казахстан, город Актау, 19-й микрорайон, 4, Мангистауская область'),'19-й микрорайон, 4');
+    expect(localDeliveryLine('Ақтау, Маңғыстау облысы, 4 шағын аудан'),'4 шағын аудан');
+  });
   testWidgets('selected compact address reveals all delivery details', (
     tester,
   ) async {
@@ -37,7 +42,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text(address.location.fullAddress), findsOneWidget);
+    expect(find.text(address.location.address), findsOneWidget);
     expect(find.textContaining('Подъезд 3'), findsOneWidget);
     expect(find.textContaining('Квартира 127'), findsOneWidget);
     expect(find.textContaining('синяя вывеска'), findsOneWidget);

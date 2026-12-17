@@ -11,7 +11,7 @@ class TransactionCard extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       sheetAnimationStyle: BulkaMotion.sheetStyle(context),
-      backgroundColor: Colors.white,
+      backgroundColor: _storefrontBackground,
       isScrollControlled: true,
       builder: (context) {
         return Container(
@@ -126,7 +126,9 @@ class TransactionCard extends StatelessWidget {
     final orderNumber = RegExp(r'^#?\d+$').hasMatch(orderId)
         ? orderId.replaceFirst('#', '')
         : '';
-    final description = transaction.isWalkingReward
+    final description = transaction.isLentaLike || transaction.isLentaPost
+        ? transaction.label
+        : transaction.isWalkingReward
         ? 'balance_walking_credit'.trArgs({'date': transaction.walkingDate!})
         : purchase
         ? (orderNumber.isEmpty

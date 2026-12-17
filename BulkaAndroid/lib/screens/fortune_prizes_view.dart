@@ -330,7 +330,7 @@ class _FortunePrizeCard extends StatelessWidget {
                   }).toString(),
                   size: 184,
                   padding: const EdgeInsets.all(16),
-                  backgroundColor: Colors.white,
+                  backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                 ),
               ),
             ),

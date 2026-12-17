@@ -239,7 +239,6 @@ class _CashierWorkspaceState extends State<CashierWorkspace> {
                   CashierCatalog(
                     key: ValueKey('cashier-catalog:${widget.api.scopeKey}'),
                     api: widget.api,
-                    pendingPreorders: _counts['preorders'] ?? 0,
                   ),
                   if (_reportsOpened)
                     CashierReports(

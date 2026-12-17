@@ -16,12 +16,13 @@ const product = CatalogProduct(
 );
 
 class VariantApi extends BulkaApiClient {
+  bool authenticated = true;
   bool failQuote = false;
   String? quotedBranch;
   Map<String, dynamic>? savedConfiguration;
   List<Map<String, dynamic>>? savedModifiers;
   @override
-  bool get isAuthenticated => true;
+  bool get isAuthenticated => authenticated;
   @override
   Future<void> recordProductView(String productId) async {}
   @override
@@ -107,6 +108,55 @@ class VariantApi extends BulkaApiClient {
 }
 
 void main() {
+  testWidgets('admin can add a configured item without customer sign-in', (
+    tester,
+  ) async {
+    appLanguageNotifier.value = 'ru';
+    SharedPreferences.setMockInitialValues({});
+    final api = VariantApi()..authenticated = false;
+    final staff = StaffAccountSession()..user = {'role': 'admin'};
+    final cart = CartProvider();
+    await cart.restored;
+    final live = ValueNotifier<Map<String, CatalogProduct>>({'bun': product});
+    var authRequests = 0;
+    addTearDown(staff.dispose);
+    addTearDown(cart.dispose);
+    addTearDown(live.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: cart,
+        child: MaterialApp(
+          theme: buildBulkaTheme(),
+          home: ProductDetailsScreen(
+            api: api,
+            staff: staff,
+            product: product,
+            liveProducts: live,
+            initialQuantity: 0,
+            onQuantityChanged: (product, quantity) {},
+            hasSelectedOrderType: true,
+            onRequireAuth: () async {
+              authRequests++;
+              return false;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final choice = find.text('Коробка');
+    await tester.ensureVisible(choice);
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('catalog-image-add')));
+    await tester.pumpAndSettle();
+    expect(cart.getQuantity('bun'), 1);
+    expect(cart.items.values.single.price, 350);
+    expect(authRequests, 0);
+    expect(find.text('Товар добавлен в корзину'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final available in [true, false]) {
     testWidgets(
       'saved version ${available ? 'rechecks current price' : 'keeps cart if unavailable'}',

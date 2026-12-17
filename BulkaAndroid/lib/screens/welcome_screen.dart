@@ -55,11 +55,7 @@ class _BulkaWelcomeGateState extends State<BulkaWelcomeGate> {
     }
   }
 
-  String _copy(String ru, String kk, String en) => switch (_language) {
-    'kk' => kk,
-    'en' => en,
-    _ => ru,
-  };
+  String _copy(String ru, String kk) => _language == 'kk' ? kk : ru;
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +74,7 @@ class _BulkaWelcomeGateState extends State<BulkaWelcomeGate> {
       home: _completed == null
           ? SplashScreen(text: 'splash_loading'.tr)
           : Scaffold(
-              backgroundColor: Colors.white,
+              backgroundColor: _storefrontBackground,
               body: SafeArea(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
@@ -112,7 +108,6 @@ class _BulkaWelcomeGateState extends State<BulkaWelcomeGate> {
                                   _copy(
                                     'Добро пожаловать в Bulka',
                                     'Bulka-ға қош келдіңіз',
-                                    'Welcome to Bulka',
                                   ),
                                   key: const ValueKey('welcome-title'),
                                   textAlign: TextAlign.center,
@@ -126,7 +121,6 @@ class _BulkaWelcomeGateState extends State<BulkaWelcomeGate> {
                                   _copy(
                                     'Выберите язык приложения',
                                     'Қолданба тілін таңдаңыз',
-                                    'Choose your app language',
                                   ),
                                   textAlign: TextAlign.center,
                                   style: Theme.of(context).textTheme.bodyLarge,
@@ -189,7 +183,6 @@ class _BulkaWelcomeGateState extends State<BulkaWelcomeGate> {
                                       _copy(
                                         'Не удалось сохранить выбор. Повторите попытку.',
                                         'Таңдау сақталмады. Қайталап көріңіз.',
-                                        'Could not save your choice. Please try again.',
                                       ),
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
@@ -204,11 +197,7 @@ class _BulkaWelcomeGateState extends State<BulkaWelcomeGate> {
                                   onPressed: _continue,
                                   loading: _saving,
                                   child: Text(
-                                    _copy(
-                                      'Продолжить',
-                                      'Жалғастыру',
-                                      'Continue',
-                                    ),
+                                    _copy('Продолжить', 'Жалғастыру'),
                                   ),
                                 ),
                               ],

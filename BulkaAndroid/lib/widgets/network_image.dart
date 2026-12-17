@@ -112,6 +112,61 @@ class _PhotoLoadingIndicator extends StatelessWidget {
   );
 }
 
+class _PhotoGlint extends StatefulWidget {
+  const _PhotoGlint();
+
+  @override
+  State<_PhotoGlint> createState() => _PhotoGlintState();
+}
+
+class _PhotoGlintState extends State<_PhotoGlint>
+    with SingleTickerProviderStateMixin {
+  late final _clock = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1150),
+  );
+  static const _base = Color(0xFFF4ECDF);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (BulkaMotion.reduced(context) || !TickerMode.of(context)) {
+      _clock.stop();
+    } else if (!_clock.isAnimating) {
+      _clock.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (BulkaMotion.reduced(context)) return const ColoredBox(color: _base);
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _clock,
+        builder: (_, _) {
+          final x = 3.2 * _clock.value - 1.6;
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment(x - 0.6, -0.22),
+                end: Alignment(x + 0.6, 0.22),
+                colors: const [_base, Colors.white, _base],
+              ),
+            ),
+            child: const SizedBox.expand(),
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _NetworkImage extends StatelessWidget {
   const _NetworkImage({
     super.key,
@@ -123,6 +178,7 @@ class _NetworkImage extends StatelessWidget {
     this.onError,
     this.animate = true,
     this.photo = false,
+    this.loadedBuilder,
   });
 
   final String url;
@@ -133,6 +189,12 @@ class _NetworkImage extends StatelessWidget {
   final VoidCallback? onError;
   final bool animate;
   final bool photo;
+  final Widget Function(Widget)? loadedBuilder;
+  Widget _ready(Widget image) => loadedBuilder?.call(image) ?? image;
+
+  Widget get _placeholder =>
+      loadingPlaceholder ??
+      (photo ? const _PhotoGlint() : const _PhotoLoadingIndicator());
 
   Widget _failedImage() {
     if (onError != null) {
@@ -198,13 +260,12 @@ class _NetworkImage extends StatelessWidget {
                         semanticLabel: semanticLabel,
                         frameBuilder: (_, child, frame, synchronous) =>
                             synchronous || frame != null
-                            ? child
-                            : (loadingPlaceholder ??
-                                  const _PhotoLoadingIndicator()),
+                            ? _ready(child)
+                            : (_placeholder),
                         errorBuilder: (_, _, _) => _failedImage(),
                       ),
                 frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-                  if (wasSynchronouslyLoaded) return child;
+                  if (wasSynchronouslyLoaded) return _ready(child);
                   final loaded = frame != null;
                   return Stack(
                     fit: StackFit.expand,
@@ -216,9 +277,7 @@ class _NetworkImage extends StatelessWidget {
                             opacity: loaded ? 0 : 1,
                             duration: transitionDuration,
                             curve: BulkaMotion.exitCurve,
-                            child:
-                                loadingPlaceholder ??
-                                const _PhotoLoadingIndicator(),
+                            child: _placeholder,
                           ),
                         ),
                       ),
@@ -227,7 +286,7 @@ class _NetworkImage extends StatelessWidget {
                           opacity: loaded ? 1 : 0,
                           duration: transitionDuration,
                           curve: BulkaMotion.enterCurve,
-                          child: child,
+                          child: loaded ? _ready(child) : child,
                         ),
                       ),
                     ],
@@ -246,36 +305,39 @@ class _NetworkImage extends StatelessWidget {
                 fadeInCurve: BulkaMotion.enterCurve,
                 fadeOutCurve: BulkaMotion.exitCurve,
                 useOldImageOnUrlChange: true,
-                placeholder: (_, _) =>
-                    loadingPlaceholder ?? const _PhotoLoadingIndicator(),
+                placeholder: (_, _) => _placeholder,
                 errorWidget: (_, _, _) =>
                     effectiveUrl == url ||
                         originalProductImageUri(Uri.parse(effectiveUrl)) != null
                     ? _failedImage()
                     : CachedNetworkImage(
                         imageUrl: url,
+                        imageBuilder: loadedBuilder == null
+                            ? null
+                            : (_, provider) =>
+                                  _ready(Image(image: provider, fit: fit)),
                         cacheManager: productImageCache,
                         memCacheWidth: pixelWidth,
                         memCacheHeight: pixelHeight,
                         fadeInDuration: transitionDuration,
                         fadeOutDuration: transitionDuration,
                         fit: fit,
-                        placeholder: (_, _) =>
-                            loadingPlaceholder ??
-                            const _PhotoLoadingIndicator(),
+                        placeholder: (_, _) => _placeholder,
                         errorWidget: (_, _, _) => _failedImage(),
                       ),
-                imageBuilder: (context, provider) => Image(
-                  image: provider,
-                  width: constraints.hasBoundedWidth
-                      ? constraints.maxWidth
-                      : null,
-                  height: constraints.hasBoundedHeight
-                      ? constraints.maxHeight
-                      : null,
-                  fit: fit,
-                  filterQuality: FilterQuality.medium,
-                  semanticLabel: semanticLabel,
+                imageBuilder: (context, provider) => _ready(
+                  Image(
+                    image: provider,
+                    width: constraints.hasBoundedWidth
+                        ? constraints.maxWidth
+                        : null,
+                    height: constraints.hasBoundedHeight
+                        ? constraints.maxHeight
+                        : null,
+                    fit: fit,
+                    filterQuality: FilterQuality.medium,
+                    semanticLabel: semanticLabel,
+                  ),
                 ),
               );
         return SizedBox(

@@ -58,14 +58,18 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    // The nearby radar keeps animating until a branch is selected.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pump(const Duration(seconds: 1));
 
     expect(
       find.byKey(const ValueKey('catalog-select-bakery-state')),
       findsOneWidget,
     );
-    expect(find.text('Сначала выберите пекарню'), findsOneWidget);
-    expect(find.text('Выбрать пекарню'), findsWidgets);
+    expect(find.text('Пекарни рядом'), findsOneWidget);
+    expect(find.text('Найти ближайшую'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('catalog-skeleton-categories')),
       findsNothing,
@@ -73,10 +77,12 @@ void main() {
     expect(menuRequests, 0);
     expect(find.byIcon(Icons.storefront_rounded), findsNothing);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
-    await tester.pumpAndSettle();
+    // The nearby radar keeps animating until a branch is selected.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     final button = find.descendant(
       of: find.byKey(const ValueKey('catalog-select-bakery-state')),
-      matching: find.text('Выбрать пекарню'),
+      matching: find.text('Выбрать вручную'),
     );
     expect(button.hitTestable(), findsOneWidget);
     expect(tester.getBottomRight(button).dy, lessThanOrEqualTo(520 - 88));
@@ -239,6 +245,7 @@ void main() {
             create: (_) => CartProvider(),
             child: CatalogScreen(
               api: BulkaApiClient(client: client),
+              cashbackPercent: 5,
               hasSelectedOrderType: true,
             ),
           ),
@@ -260,10 +267,46 @@ void main() {
         findsOneWidget,
       );
       final search = find.byKey(const ValueKey('catalog-sticky-search'));
+      final source = find.byKey(
+        const ValueKey('catalog-fulfillment-banner-pickup'),
+      );
+      expect(
+        tester.getBottomLeft(source).dy,
+        lessThan(tester.getTopLeft(search).dy),
+      );
+      final photo = find.byKey(const ValueKey('catalog-product-image-bun-1'));
+      final add = find.byKey(const ValueKey('catalog-image-add')).first;
+      expect(
+        tester.getBottomLeft(photo).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.text('Плюшка')).dy),
+      );
+      expect(
+        tester.getBottomLeft(find.text('Плюшка')).dy,
+        lessThan(tester.getTopLeft(find.text('500 ₸')).dy),
+      );
+      expect(
+        tester.getBottomLeft(find.text('500 ₸')).dy,
+        lessThan(tester.getTopLeft(add).dy),
+      );
+      expect(
+        tester.getSize(add).width,
+        closeTo(tester.getSize(photo).width - 22, 0.1),
+      );
+      expect(
+        find.descendant(of: add, matching: find.text('В корзину')),
+        findsOneWidget,
+      );
       final field = tester.widget<TextField>(search);
       expect(field.autofillHints, isEmpty);
       expect(field.autocorrect, isFalse);
       expect(field.enableSuggestions, isFalse);
+      await tester.enterText(search, 'zzzzzzz');
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+      expect(find.text('Ничего не нашли'), findsOneWidget);
+      await tester.tap(find.text('Открыть меню'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
       await tester.enterText(search, 'плю');
       await tester.pumpAndSettle();
       expect(find.text('Результаты поиска'), findsOneWidget);
@@ -293,6 +336,19 @@ void main() {
         find.ancestor(of: image, matching: find.byType(RepaintBoundary)),
         findsWidgets,
       );
+      final cashback = find.text('475 ₸ с кешбэком');
+      expect(cashback, findsOneWidget);
+      final mask = find
+          .ancestor(of: cashback, matching: find.byType(ShaderMask))
+          .first;
+      final before = tester.widget<ShaderMask>(mask);
+      final bounds = tester.getRect(cashback);
+      final label = tester.widget<Text>(cashback);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 420));
+      expect(tester.widget<ShaderMask>(mask), isNot(same(before)));
+      expect(tester.widget<Text>(cashback), same(label));
+      expect(tester.getRect(cashback), bounds);
       final price = tester.widget<Text>(find.text('500 ₸'));
       expect(price.style?.fontFamily, 'Montserrat');
       expect(price.style?.fontWeight, FontWeight.w700);
@@ -303,7 +359,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Сортировка'), findsOneWidget);
       expect(find.text('Наличие'), findsNothing);
-      await tester.tap(find.text('Применить'));
+      expect(find.textContaining('Показать · '), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('catalog-filter-apply')));
       await tester.pumpAndSettle();
       expect(find.text('Плюшка'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -373,14 +430,21 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        // The pickup prompt has a continuously animated radar.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(milliseconds: 600));
 
         if (!saved) {
           await tester.tap(
             find.byKey(const ValueKey('catalog-fulfillment-banner-pickup')),
           );
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Актау').first);
+          // City selection also animates the radar continuously.
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+          final city = find.text('Актау').first;
+          expect(city.hitTestable(), findsOneWidget);
+          await tester.tap(city);
           await tester.pumpAndSettle();
           await tester.tap(find.text('Филиал').first);
           await tester.pumpAndSettle();
@@ -464,6 +528,9 @@ void main() {
       const ValueKey('catalog-fulfillment-banner-pickup'),
     );
     final loadingBannerTop = tester.getTopLeft(banner).dy;
+    final pill = tester.getRect(
+      find.byKey(const ValueKey('catalog-loading-all')),
+    );
 
     menuResponse.complete(_menuResponse('pickup'));
     await tester.pumpAndSettle();
@@ -476,6 +543,10 @@ void main() {
     );
     expect(loadingCardSize.width, closeTo(loadedCardSize.width, 0.01));
     expect(tester.getTopLeft(banner).dy, closeTo(loadingBannerTop, 0.01));
+    expect(
+      tester.getRect(find.text('Все')).center.dy,
+      closeTo(pill.center.dy, 1),
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -580,15 +651,29 @@ void main() {
     });
     addTearDown(client.close);
 
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
     await tester.pumpWidget(
       MaterialApp(
         theme: buildBulkaTheme(),
         home: ChangeNotifierProvider(
           create: (_) => CartProvider(),
-          child: CatalogScreen(
-            api: BulkaApiClient(client: client)
-              ..setSession(accessToken: 'fixture-token'),
-            hasSelectedOrderType: true,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: active,
+            builder: (_, value, child) =>
+                CartFlightScope(active: value, child: child!),
+            child: Scaffold(
+              extendBody: true,
+              bottomNavigationBar: FloatingNavBar(
+                selectedIndex: 1,
+                onChanged: (_) {},
+              ),
+              body: CatalogScreen(
+                api: BulkaApiClient(client: client)
+                  ..setSession(accessToken: 'fixture-token'),
+                hasSelectedOrderType: true,
+              ),
+            ),
           ),
         ),
       ),
@@ -605,8 +690,10 @@ void main() {
     final addButton = find.byKey(const ValueKey('catalog-image-add')).first;
     await tester.ensureVisible(addButton);
     await tester.tap(addButton);
-    await tester.pumpAndSettle();
-
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 550));
+    final confirmation = find.byKey(const ValueKey('catalog-cart-flight'));
+    expect(confirmation, findsOneWidget);
     final quantityControl = find.byKey(const ValueKey('catalog-quantity'));
     expect(quantityControl, findsOneWidget);
     expect(find.byKey(const ValueKey('catalog-mini-cart')), findsNothing);
@@ -620,12 +707,32 @@ void main() {
       matching: find.byIcon(Icons.add_rounded),
     );
     await tester.tap(increase);
+    await tester.pump();
+    expect(confirmation, findsNWidgets(2));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(confirmation, findsOneWidget);
     await tester.pumpAndSettle();
+    expect(confirmation, findsNothing);
     expect(
       find.descendant(of: quantityControl, matching: find.text('2')),
       findsOneWidget,
     );
     expect(find.text('Перейти в корзину'), findsNothing);
+    final decrease = find.descendant(
+      of: quantityControl,
+      matching: find.byIcon(Icons.remove_rounded),
+    );
+    await tester.tap(decrease);
+    await tester.pump();
+    final fromCart = tester.getCenter(confirmation);
+    expect(fromCart.dy, greaterThan(700));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(tester.getCenter(confirmation).dy, lessThan(fromCart.dy));
+    active.value = false;
+    await tester.pump();
+    expect(confirmation, findsNothing);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('late pickup response cannot replace the delivery catalog', (

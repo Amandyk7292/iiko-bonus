@@ -1,15 +1,28 @@
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'dart:async';
+import 'package:local_auth/local_auth.dart' as biometric;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart' as vault;
+import 'package:cryptography/cryptography.dart' as crypt;
+import 'package:crypto/crypto.dart' as digests;
 import 'dart:convert';
 import 'dart:io' as io;
 import 'dart:math';
 import 'dart:ui' as ui;
+import 'widgets/order_motion.dart';
+import 'widgets/sushi_banner.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
+import 'package:flutter/cupertino.dart'
+    show CupertinoActivityIndicator, CupertinoPicker;
+import 'core/gift_contacts_stub.dart'
+    if (dart.library.js_interop) 'core/gift_contacts_web.dart'
+    as gift_contacts;
 import 'package:flutter/physics.dart';
-import 'package:flutter/rendering.dart' show RenderSliver;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary, RenderSliver, RenderViewport;
 import 'package:flutter/services.dart';
+import 'core/foreground_notice_stub.dart'
+    if (dart.library.js_interop) 'core/foreground_notice_web.dart' as system_notice;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -45,6 +58,7 @@ import 'core/api_origin.dart';
 import 'core/browser_form_factor.dart';
 import 'core/http_client_backend.dart';
 import 'core/push_dedupe_lock.dart';
+import 'core/customer_session_hint.dart';
 import 'core/session_storage_backend.dart';
 import 'core/staff_push_enrollment_store.dart';
 import 'core/staff_push_bridge_contract.dart';
@@ -59,6 +73,7 @@ import 'screens/fortune_prizes_view.dart' as fortune_prizes;
 import 'core/orientation_policy.dart';
 import 'core/referral_device_identity.dart';
 import 'core/walking_rewards_native.dart';
+import 'api/sms_challenge.dart';
 import 'firebase_options.dart';
 import 'widgets/admin_portal_webview.dart';
 import 'widgets/forte_checkout_webview.dart';
@@ -71,6 +86,7 @@ part 'api/family_api.dart';
 part 'api/faq_api.dart';
 part 'core/family_copy.dart';
 part 'screens/family_screen.dart';
+part 'widgets/family_letter.dart';
 part 'screens/family_forms.dart';
 part 'screens/family_child_screen.dart';
 part 'screens/family_child_login.dart';
@@ -179,6 +195,7 @@ part 'screens/admin_portal_screen.dart';
 part 'screens/welcome_screen.dart';
 part 'screens/permission_welcome.dart';
 part 'screens/home_screen.dart';
+part 'screens/lenta_screen.dart';
 part 'screens/home_feed_controller.dart';
 part 'screens/login_screen.dart';
 part 'screens/login_actions.dart';
@@ -192,14 +209,18 @@ part 'screens/orders_screen.dart';
 part 'screens/delivery_resolution_dialog.dart';
 part 'screens/orders_empty_state.dart';
 part 'screens/orders_cart_suggestions.dart';
+part 'screens/payment_dot.dart';
 part 'screens/orders_payment.dart';
 part 'screens/orders_cart_widgets.dart';
 part 'screens/orders_cart_summary.dart';
+part 'screens/orders_cart_quote.dart';
 part 'screens/orders_checkout_screen.dart';
 part 'screens/orders_checkout_state.dart';
 part 'screens/orders_checkout_schedule.dart';
 part 'screens/orders_checkout_quote.dart';
 part 'screens/orders_checkout_layout.dart';
+part 'screens/orders_pickup_sheet.dart';
+part 'screens/pickup_lines.dart';
 part 'screens/orders_checkout_bottom_bar.dart';
 part 'screens/orders_checkout_ordering_notice.dart';
 part 'screens/orders_checkout_widgets.dart';
@@ -217,10 +238,16 @@ part 'screens/notifications_screen.dart';
 part 'screens/legal_documents_screen.dart';
 part 'screens/faq_screen.dart';
 part 'screens/profile_screen.dart';
+part 'screens/settings07.dart';
+part 'widgets/bulka_action_menu.dart';
 part 'screens/payment_methods_screen.dart';
+part 'screens/saved_card_deck.dart';
 part 'screens/personal_account_screen.dart';
 part 'screens/promos_screen.dart';
 part 'screens/rewards_screen.dart';
+part 'screens/gift_checkout_ui.dart';
+part 'screens/gift_book.dart';
+part 'screens/gift_schedule.dart';
 part 'screens/fortune_prizes_screen.dart';
 part 'screens/personal_data_screen.dart';
 part 'screens/avatar_crop_screen.dart';
@@ -347,12 +374,39 @@ void _reportUnhandledError(
   debugPrintStack(stackTrace: stackTrace);
 }
 
-void main() {
+// Flutter web may consume the URL fragment before the session is restored.
+NotificationTarget? _initialFamilyInvitation;
+bool _initialOrdersLink = false;
+
+NotificationTarget? familyInvitationFromUri(Uri uri) {
+  if (uri.path != '/profile') return null;
+  final match = RegExp(
+    r'^family-invite=([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$',
+    caseSensitive: false,
+  ).firstMatch(uri.fragment);
+  if (match == null) return null;
+  return NotificationTarget(
+    NotificationTargetKind.familyInvitation,
+    resourceId: match.group(1)!.toLowerCase(),
+  );
+}
+
+void main([List<String> args = const []]) {
   runZonedGuarded(
     () {
+      if (kIsWeb) useClientHistory();
       WidgetsFlutterBinding.ensureInitialized();
       BulkaOrientationPolicy().start();
       if (kIsWeb) {
+        final uri = currentClientUri();
+        _initialFamilyInvitation = familyInvitationFromUri(uri);
+        _initialOrdersLink =
+            uri.path == '/profile' && uri.fragment == 'customer-orders';
+        if (_initialFamilyInvitation != null || _initialOrdersLink) {
+          replaceClientUri(
+            _initialOrdersLink ? Uri(path: '/orders') : uri.removeFragment(),
+          );
+        }
         PendingChatGptCartLink.capture(currentClientUri());
       }
       FlutterError.onError = (details) {
@@ -381,7 +435,7 @@ void main() {
       runApp(
         ChangeNotifierProvider(
           create: (_) => CartProvider(),
-          child: const _BulkaBootstrap(),
+          child: _BulkaBootstrap(args.contains('wrapper_open')),
         ),
       );
     },
@@ -392,7 +446,8 @@ void main() {
 }
 
 class _BulkaBootstrap extends StatefulWidget {
-  const _BulkaBootstrap();
+  const _BulkaBootstrap(this.opened);
+  final bool opened;
 
   @override
   State<_BulkaBootstrap> createState() => _BulkaBootstrapState();
@@ -431,7 +486,9 @@ class _BulkaBootstrapState extends State<_BulkaBootstrap> {
         () => unawaited(_initializeOptionalServices()),
       );
     } else {
-      unawaited(_initializeOptionalServices());
+      unawaited(WidgetsBinding.instance.waitUntilFirstFrameRasterized.then<void>((_) async {
+        if (mounted) await _initializeOptionalServices();
+      }));
     }
   }
 
@@ -448,11 +505,17 @@ class _BulkaBootstrapState extends State<_BulkaBootstrap> {
 
   @override
   Widget build(BuildContext context) {
-    return BulkaInitializationView(
+    final view = BulkaInitializationView(
       initialization: _initialization,
       child: kIsWeb
           ? const BulkaBonusApp()
           : const BulkaWelcomeGate(child: BulkaBonusApp()),
     );
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.iOS &&
+            defaultTargetPlatform != TargetPlatform.android)) {
+      return view;
+    }
+    return BulkaLaunchWrapper(opened: widget.opened, child: view);
   }
 }

@@ -20,8 +20,13 @@ void main() {
     });
   });
 
-  for (final details in [false, true]) {
-    testWidgets('guest add asks for sign-in (details: $details)', (
+  for (final (details, isAdmin) in [
+    (false, false),
+    (true, false),
+    (false, true),
+    (true, true),
+  ]) {
+    testWidgets('cart access (details: $details, admin: $isAdmin)', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -68,6 +73,10 @@ void main() {
       });
       addTearDown(client.close);
       final api = BulkaApiClient(client: client);
+      final staff = isAdmin
+          ? (StaffAccountSession()..user = {'role': 'admin'})
+          : null;
+      if (staff != null) addTearDown(staff.dispose);
       final cart = CartProvider();
       await cart.restored;
       var prompts = 0;
@@ -79,6 +88,8 @@ void main() {
             theme: buildBulkaTheme(),
             home: CatalogScreen(
               api: api,
+              staff: staff,
+              onOpenCart: () {},
               hasSelectedOrderType: true,
               initialClientUri: details
                   ? Uri.parse('/catalog/product/bun')
@@ -101,13 +112,28 @@ void main() {
           .last;
       expect(add, findsOneWidget);
       await tester.tap(add);
+      if (details && isAdmin) {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 220));
+        expect(
+          find.byKey(const ValueKey('catalog-cart-flight')),
+          findsOneWidget,
+        );
+        expect(find.text('Товар добавлен в корзину'), findsNothing);
+      }
       await tester.pumpAndSettle();
-      expect(prompts, 1);
-      expect(cart.getQuantity('bun'), 0);
-      allowLogin = true;
-      await tester.tap(add);
-      await tester.pumpAndSettle();
-      expect(prompts, 2);
+      if (isAdmin) {
+        expect(prompts, 0);
+        expect(api.isAuthenticated, isFalse);
+      } else {
+        expect(prompts, 1);
+        expect(cart.getQuantity('bun'), 0);
+        expect(find.text('Товар добавлен в корзину'), findsNothing);
+        allowLogin = true;
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        expect(prompts, 2);
+      }
       expect(cart.getQuantity('bun'), 1);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

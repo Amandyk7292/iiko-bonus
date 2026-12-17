@@ -7,6 +7,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _AddressApi extends BulkaApiClient {
+  @override
+  Future<DeliveryAddress> createCustomerAddress(
+    DeliveryAddress address,
+  ) async => address;
+  @override
+  Future<DeliveryAddress> updateCustomerAddress(
+    DeliveryAddress address,
+  ) async => address;
+  @override
+  Future<void> deleteCustomerAddress(String id) async {}
   bool offline = false;
   bool delaySelection = false;
   String defaultId = 'home';
@@ -133,6 +143,105 @@ void main() {
     );
   });
 
+  testWidgets('delivery address list keeps its actions on a narrow screen', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(350, 660);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = _AddressApi();
+    addTearDown(api.dispose);
+    await _openAddressPicker(tester, api, _PopObserver());
+    expect(find.text('Доставка'), findsOneWidget);
+    expect(find.text('Куда доставить?'), findsOneWidget);
+    expect(find.text('Добавить адрес'), findsOneWidget);
+    expect(find.text('Продолжить').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'saved address sheet targets the tapped row and asks before deleting',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 620);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = _AddressApi();
+      addTearDown(api.dispose);
+      await _openAddressPicker(tester, api, _PopObserver());
+      Future<void> tap(Finder f) async {
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      final menu = find.byKey(const ValueKey('address-menu-work'));
+      await tap(menu);
+      expect(find.text('work'), findsNWidgets(2));
+      await tap(find.text('Отмена'));
+      await tap(menu);
+      await tap(find.text('Удалить'));
+      expect(find.text('Сдвиньте для удаления'), findsOneWidget);
+      await tap(find.text('Отмена'));
+      expect(menu, findsOneWidget);
+      await tap(menu);
+      await tap(find.text('Изменить'));
+      expect(find.text('Мои места'), findsOneWidget);
+      expect(find.text('work'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('gold sweep on create, update and delete', (tester) async {
+    final api = _AddressApi();
+    addTearDown(api.dispose);
+    final nav = await _openAddressPicker(tester, api, _PopObserver());
+    final stroke = find.byKey(const ValueKey('address-gold-stroke'));
+    Future<void> tap(Finder f) async {
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> sweep() async {
+      for (int i = 0; i < 15 && stroke.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(stroke, findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(stroke, findsNothing);
+    }
+
+    DeliveryAddress value(String name) => DeliveryAddress(
+      id: 'new',
+      title: name,
+      house: '2',
+      location: const DeliveryLocation(
+        city: 'Актау',
+        address: '19 микрорайон',
+        latitude: 43.65,
+        longitude: 51.16,
+      ),
+    );
+    await tap(find.text('Добавить адрес'));
+    nav.currentState!.pop(value('First'));
+    await sweep();
+    expect(find.text('First'), findsOneWidget);
+    final more = find.byKey(const ValueKey('address-menu-new'));
+    await tap(more);
+    await tap(find.text('Изменить'));
+    nav.currentState!.pop(value('Second'));
+    await sweep();
+    expect(find.text('Second'), findsOneWidget);
+    await tap(more);
+    await tap(find.text('Удалить'));
+    final knob = find.byKey(const ValueKey('delete-slide'));
+    await tester.drag(knob, const Offset(45, 0));
+    await tester.pumpAndSettle();
+    expect(knob, findsOneWidget);
+    await tester.drag(knob, const Offset(900, 0));
+    await sweep();
+    expect(more, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('rapid Continue taps save once and keep checkout open', (
     tester,
   ) async {

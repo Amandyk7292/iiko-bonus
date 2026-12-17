@@ -11,14 +11,16 @@ String _formatCartMoney(int value) {
 }
 
 @immutable
-class _CartProductCard extends StatelessWidget {
-  const _CartProductCard({
+class _CartProductRow extends StatelessWidget {
+  const _CartProductRow({
     required this.item,
+    required this.unavailable,
     required this.onDecrease,
     required this.onIncrease,
   });
 
   final CartItem item;
+  final bool unavailable;
   final VoidCallback onDecrease;
   final VoidCallback? onIncrease;
 
@@ -26,88 +28,94 @@ class _CartProductCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(BulkaRadii.card),
-        border: Border.all(
-          color: colors.cardBorder,
-          width: BulkaStrokes.hairline,
-        ),
-        boxShadow: BulkaShadows.card,
-      ),
+    final weight = item.weightGrams;
+    return Semantics(
+      container: true,
       child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (item.imageUrl.trim().isNotEmpty) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: SizedBox(
-                      width: 64,
-                      height: 64,
-                      child: _NetworkImage(
-                        url: item.imageUrl,
-                        photo: true,
-                        fit: BoxFit.cover,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox.square(
+                dimension: 72,
+                child: ColoredBox(
+                  color: colors.disabledSurface,
+                  child: ExcludeSemantics(
+                    child: _NetworkImage(
+                      url: item.imageUrl.trim(),
+                      photo: true,
+                      fit: BoxFit.cover,
+                      errorPlaceholder: Icon(
+                        Icons.bakery_dining_outlined,
+                        color: colors.mutedText,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        localizeCatalogName(item.name),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    localizeCatalogName(item.name),
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: BulkaTypeScale.body,
+                      height: 1.25,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  if (weight != null && weight > 0 && item.quantityStep >= 1)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        'catalog_weight_short'.trArgs({'weight': weight}),
                         style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: BulkaTypeScale.body,
-                          height: 1.3,
-                          fontWeight: FontWeight.w600,
+                          color: colors.mutedText,
+                          fontSize: BulkaTypeScale.bodySmall,
                         ),
                       ),
-                      if (item.isStopListed)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            'cart_unavailable'.tr,
-                            style: TextStyle(color: colors.danger),
-                          ),
+                    ),
+                  if (unavailable)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        'cart_unavailable'.tr,
+                        style: TextStyle(
+                          color: colors.danger,
+                          fontSize: BulkaTypeScale.bodySmall,
                         ),
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    spacing: 8,
+                    overflowSpacing: 4,
+                    children: [
+                      Text(
+                        _cartMoney(item.total),
+                        style: TextStyle(
+                          color: colors.brandBrown,
+                          fontSize: BulkaTypeScale.titleSmall,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      _CartQuantityStepper(
+                        quantity: item.quantity,
+                        unit: item.quantityStep < 1 ? item.unit : '',
+                        onDecrease: onDecrease,
+                        onIncrease: onIncrease,
+                      ),
                     ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 10,
-              children: [
-                Text(
-                  '${_formatCartMoney(item.price)} ₸',
-                  style: TextStyle(
-                    color: scheme.onSurface,
-                    fontSize: BulkaTypeScale.body,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                _CartQuantityStepper(
-                  quantity: item.quantity,
-                  unit: item.quantityStep < 1 ? item.unit : '',
-                  onDecrease: onDecrease,
-                  onIncrease: onIncrease,
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -131,16 +139,10 @@ class _CartQuantityStepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 48),
+    return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: BulkaButtonSurface.goldGradient,
-        borderRadius: BorderRadius.circular(BulkaRadii.control),
-        border: Border.all(
-          color: const Color(0xFFE2C995),
-          width: BulkaStrokes.hairline,
-        ),
-        boxShadow: BulkaButtonSurface.softShadow,
+        color: context.bulkaColors.skeletonBase,
+        borderRadius: BorderRadius.circular(BulkaRadii.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -148,15 +150,18 @@ class _CartQuantityStepper extends StatelessWidget {
           IconButton(
             onPressed: onDecrease,
             tooltip: 'cart_decrease'.tr,
-            constraints: const BoxConstraints.tightFor(width: 44, height: 48),
+            constraints: const BoxConstraints.tightFor(
+              width: BulkaTouch.minimum,
+              height: BulkaTouch.minimum,
+            ),
             padding: EdgeInsets.zero,
             icon: const Icon(Icons.remove_rounded, size: 20),
           ),
           Semantics(
             label: 'cart_quantity'.tr,
             value: '${productQuantityText(quantity)} $unit',
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 26),
               child: BulkaValueTransition(
                 value: quantity,
                 child: Text(
@@ -166,7 +171,7 @@ class _CartQuantityStepper extends StatelessWidget {
                     fontFamily: _headingFont,
                     color: _textDark,
                     fontSize: BulkaTypeScale.body,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -175,7 +180,10 @@ class _CartQuantityStepper extends StatelessWidget {
           IconButton(
             onPressed: onIncrease,
             tooltip: 'cart_increase'.tr,
-            constraints: const BoxConstraints.tightFor(width: 44, height: 48),
+            constraints: const BoxConstraints.tightFor(
+              width: BulkaTouch.minimum,
+              height: BulkaTouch.minimum,
+            ),
             padding: EdgeInsets.zero,
             icon: const Icon(Icons.add_rounded, size: 20),
           ),
@@ -204,8 +212,39 @@ class _PickupSlot {
   final int? remaining;
 }
 
+class _CartSummaryRow extends StatelessWidget {
+  const _CartSummaryRow({required this.label, required this.amount});
+
+  final String label;
+  final String amount;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: Text(label)),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            amount,
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _AnimatedCartList extends StatefulWidget {
-  const _AnimatedCartList({required this.items, required this.itemBuilder});
+  const _AnimatedCartList({
+    required this.items,
+    required this.itemBuilder,
+    this.footer,
+  });
+  final Widget? footer;
   final List<CartItem> items;
   final Widget Function(BuildContext, CartItem) itemBuilder;
   @override
@@ -226,11 +265,15 @@ class _AnimatedCartListState extends State<_AnimatedCartList> {
     );
     for (var i = _items.length - 1; i >= 0; i--) {
       if (!wanted.contains(_items[i].cartKey)) {
+        final wasFirst = i == 0;
+        final wasLast = i == _items.length - 1;
         final removed = _items.removeAt(i);
         _listKey.currentState?.removeItem(
           i,
           (context, animation) => ExcludeSemantics(
-            child: IgnorePointer(child: _row(removed, animation)),
+            child: IgnorePointer(
+              child: _row(removed, animation, first: wasFirst, last: wasLast),
+            ),
           ),
           duration: duration,
         );
@@ -259,14 +302,41 @@ class _AnimatedCartListState extends State<_AnimatedCartList> {
     }
   }
 
-  Widget _row(CartItem item, Animation<double> animation) => SizeTransition(
+  Widget _row(
+    CartItem item,
+    Animation<double> animation, {
+    required bool first,
+    required bool last,
+  }) => SizeTransition(
     sizeFactor: animation.drive(CurveTween(curve: Curves.easeOutCubic)),
     axisAlignment: -1,
     child: FadeTransition(
       opacity: animation,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: widget.itemBuilder(context, item),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.vertical(
+            top: first
+                ? const Radius.circular(BulkaRadii.control)
+                : Radius.zero,
+            bottom: last
+                ? const Radius.circular(BulkaRadii.control)
+                : Radius.zero,
+          ),
+        ),
+        child: Column(
+          children: [
+            widget.itemBuilder(context, item),
+            if (!last)
+              Divider(
+                height: 1,
+                thickness: BulkaStrokes.hairline,
+                indent: 12,
+                endIndent: 12,
+                color: context.bulkaColors.cardBorder,
+              ),
+          ],
+        ),
       ),
     ),
   );
@@ -275,7 +345,20 @@ class _AnimatedCartListState extends State<_AnimatedCartList> {
   Widget build(BuildContext context) => AnimatedList(
     key: _listKey,
     padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
-    initialItemCount: _items.length,
-    itemBuilder: (_, index, animation) => _row(_items[index], animation),
+    initialItemCount: _items.length + 1,
+    itemBuilder: (_, index, animation) {
+      if (index == _items.length) {
+        final footer = widget.footer;
+        return footer == null
+            ? const SizedBox.shrink()
+            : Padding(padding: const EdgeInsets.only(top: 18), child: footer);
+      }
+      return _row(
+        _items[index],
+        animation,
+        first: index == 0,
+        last: index == _items.length - 1,
+      );
+    },
   );
 }

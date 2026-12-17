@@ -180,6 +180,7 @@ extension _ProductSavedVariants on _ProductDetailsScreenState {
         basePrice: _asInt(priced['basePrice']),
         unitPrice: _asInt(priced['price']),
         imageUrl: product.imageUrl,
+        weightGrams: product.weightGrams,
         configuration: _asMap(priced['configuration']),
         modifiers: (priced['modifiers'] as List? ?? const [])
             .whereType<Map>()

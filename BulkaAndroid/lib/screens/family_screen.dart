@@ -4,20 +4,26 @@ class FamilyScreen extends StatefulWidget {
   const FamilyScreen({
     required this.api,
     required this.onRefreshProfile,
+    this.invitationTarget,
     super.key,
   });
   final BulkaApiClient api;
+  final NotificationTarget? invitationTarget;
   final Future<void> Function() onRefreshProfile;
   @override
   State<FamilyScreen> createState() => _FamilyScreenState();
 }
 
 class _FamilyScreenState extends State<FamilyScreen> {
+  static const _overviewBackground = Color(0xFFFCF7ED);
+
   Map<String, dynamic>? _family;
   String? _error;
   bool _loading = true;
   bool _refreshing = false;
   bool _working = false;
+  bool _letterHandled = false;
+  bool _letterOpen = false;
   int _requestRevision = 0;
   String? _identity;
   bool get _owner => _family?['isOwner'] == true;
@@ -35,12 +41,21 @@ class _FamilyScreenState extends State<FamilyScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.invitationTarget != null) {
+      unawaited(precacheImage(_envelopeImage, context));
+    }
+  }
+
+  @override
   void didUpdateWidget(FamilyScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.api != widget.api ||
         _identity != widget.api.sessionCacheScope) {
       _identity = widget.api.sessionCacheScope;
       _family = null;
+      _letterHandled = true;
       _error = null;
       _loading = true;
       _working = false;
@@ -66,6 +81,20 @@ class _FamilyScreenState extends State<FamilyScreen> {
         identity == widget.api.sessionCacheScope;
     setState(() => _refreshing = true);
     try {
+      final target = widget.invitationTarget;
+      var id = target?.resourceId;
+      final notice = target?.notificationId;
+      // Earlier app notifications carried only the ID of the inbox entry.
+      if (!_letterHandled && id == null && notice != null) {
+        final items = await api.getNotifications();
+        if (!current()) return;
+        final entry = items
+            .where(
+              (item) => item.id == notice && item.type == 'family_invitation',
+            )
+            .firstOrNull;
+        if (entry != null) id = resolveNotificationTarget(entry).resourceId;
+      }
       final family = await api.getFamily();
       if (current()) {
         setState(() {
@@ -73,6 +102,23 @@ class _FamilyScreenState extends State<FamilyScreen> {
           _error = null;
           _loading = false;
         });
+        if (target != null && !_letterHandled) {
+          _letterHandled = true;
+          final item = _items('invitations')
+              .where((e) => id != null && id.isNotEmpty && e['id'] == id)
+              .firstOrNull;
+          if (item == null) {
+            setState(() => _error = _familyText('letterGone'));
+          } else {
+            if (notice != null &&
+                RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(notice)) {
+              unawaited(api.markNotificationRead(notice).catchError((_) {}));
+            }
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (current()) unawaited(_showLetter(item));
+            });
+          }
+        }
       }
     } catch (error) {
       if (current()) {
@@ -133,7 +179,35 @@ class _FamilyScreenState extends State<FamilyScreen> {
     }
   }
 
+  Future<void> _showLetter(Map<String, dynamic> invitation) async {
+    if (_working || _letterOpen) return;
+    final identity = _identity;
+    _letterOpen = true;
+    try {
+      final answer = await _openFamilyLetter(context, invitation);
+      if (answer == null ||
+          !mounted ||
+          identity != widget.api.sessionCacheScope) {
+        return;
+      }
+      if (!answer &&
+          !await _confirm(
+            _familyText('declineTitle'),
+            _familyText('declineBody'),
+            _familyText('decline'),
+          )) {
+        return;
+      }
+      if (mounted && identity == widget.api.sessionCacheScope) {
+        await _answer(invitation, answer);
+      }
+    } finally {
+      _letterOpen = false;
+    }
+  }
+
   Future<void> _answer(Map<String, dynamic> invitation, bool accept) async {
+    final identity = _identity;
     if (accept &&
         !await _confirm(
           _familyText('joinTitle'),
@@ -142,6 +216,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
         )) {
       return;
     }
+    if (!mounted || identity != widget.api.sessionCacheScope) return;
     await _act(
       () => widget.api.answerFamilyInvitation(
         _asString(invitation['id']),
@@ -153,12 +228,25 @@ class _FamilyScreenState extends State<FamilyScreen> {
   Future<void> _form({bool child = false, Map<String, dynamic>? member}) async {
     _requestRevision++;
     _refreshing = false;
-    final changed = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            FamilyFormScreen(api: widget.api, child: child, member: member),
+    final form = FamilyFormScreen(
+      api: widget.api,
+      child: child,
+      member: member,
+    );
+    final changed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      sheetAnimationStyle: BulkaMotion.sheetStyle(context),
+      showDragHandle: false,
+      barrierColor: const Color(0x6124140A),
+      constraints: const BoxConstraints(maxWidth: 480),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
       ),
+      clipBehavior: Clip.antiAlias,
+      backgroundColor: _overviewBackground,
+      builder: (_) => form,
     );
     if (!mounted) return;
     await _load();
@@ -182,13 +270,17 @@ class _FamilyScreenState extends State<FamilyScreen> {
   @override
   Widget build(BuildContext context) {
     final members = _items('members');
+    final childLimitReached =
+        members.where((m) => m['isChild'] == true).length >= 5;
     final mine = members
         .where((m) => m['id'] == _family?['memberId'])
         .firstOrNull;
     return Scaffold(
-      backgroundColor: _familyCanvas(context),
+      backgroundColor: _overviewBackground,
       appBar: AppBar(
-        backgroundColor: _familyCanvas(context),
+        backgroundColor: _overviewBackground,
+        centerTitle: true,
+        scrolledUnderElevation: 0,
         title: _BulkaPageTitle(_familyText('title')),
         actions: [
           IconButton(
@@ -226,40 +318,17 @@ class _FamilyScreenState extends State<FamilyScreen> {
                             ],
                             if (_working) const LinearProgressIndicator(),
                             if (_family != null) ...[
-                              _FamilyBonusHero(
+                              _FamilyOverviewBonus(
                                 balance: _asDouble(_family!['sharedBalance']),
                                 owner: _owner || _family!['groupId'] == null
                                     ? null
                                     : _asString(_family!['ownerName']),
-                                members: _owner ? members.length : 0,
                               ),
-                              const SizedBox(height: 16),
+                              const SizedBox(height: 24),
                               if (_items('invitations').isNotEmpty) ...[
                                 _heading(_familyText('invitations')),
                                 for (final invitation in _items('invitations'))
                                   _invitationCard(invitation),
-                              ],
-                              if (_canManage) ...[
-                                if (MediaQuery.textScalerOf(context).scale(1) >
-                                    1.2)
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      _addAction(child: false),
-                                      const SizedBox(height: 12),
-                                      _addAction(child: true),
-                                    ],
-                                  )
-                                else
-                                  Row(
-                                    children: [
-                                      Expanded(child: _addAction(child: false)),
-                                      const SizedBox(width: 12),
-                                      Expanded(child: _addAction(child: true)),
-                                    ],
-                                  ),
-                                const SizedBox(height: 24),
                               ],
                               if (_family!['groupId'] != null) ...[
                                 _heading(
@@ -267,8 +336,27 @@ class _FamilyScreenState extends State<FamilyScreen> {
                                   count: members.length,
                                 ),
                                 if (members.isEmpty) Text(_familyText('empty')),
-                                for (final member in members)
-                                  _memberCard(member),
+                                if (members.isNotEmpty) _memberRow(members),
+                              ],
+                              if (_canManage) ...[
+                                const SizedBox(height: 4),
+                                _addAction(child: false),
+                                const SizedBox(height: 8),
+                                if (childLimitReached)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 12,
+                                    ),
+                                    child: Text(
+                                      _familyText('childLimit'),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: context.bulkaColors.mutedText,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  _addAction(child: true),
                               ],
                               if (!_owner &&
                                   mine != null &&
@@ -317,100 +405,155 @@ class _FamilyScreenState extends State<FamilyScreen> {
     );
   }
 
-  Widget _addAction({required bool child}) => FilledButton(
+  Widget _addAction({required bool child}) => TextButton.icon(
     key: ValueKey(child ? 'family-add-child' : 'family-invite'),
     onPressed: _working ? null : () => _form(child: child),
-    style:
-        FilledButton.styleFrom(
-          backgroundColor: child
-              ? Colors.white
-              : context.bulkaColors.brandBrown,
-          foregroundColor: child
-              ? context.bulkaColors.brandBrown
-              : Colors.white,
-          minimumSize: const Size(0, BulkaTouch.primaryButton),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-        ).copyWith(
-          backgroundBuilder: child
-              ? _bulkaSecondaryButtonBackground
-              : _bulkaChoiceButtonBackground,
-        ),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(
-          child ? Icons.face_rounded : Icons.person_add_alt_1_rounded,
-          size: 22,
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            _familyText(child ? 'childShort' : 'inviteShort'),
-            softWrap: true,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontFamily: _headingFont, fontSize: 14),
-          ),
-        ),
-      ],
+    style: TextButton.styleFrom(
+      alignment: Alignment.center,
+      foregroundColor: const Color(0xFF582914),
+      disabledBackgroundColor: context.bulkaColors.disabledSurface,
+      backgroundColor: child ? _overviewBackground : const Color(0xFFFFB300),
+      minimumSize: const Size(0, 46),
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+      side: child ? BorderSide(color: context.bulkaColors.cardBorder) : null,
     ),
+    icon: Icon(
+      child ? Icons.face_rounded : Icons.person_add_alt_1_rounded,
+      size: 19,
+    ),
+    label: Text(_familyText(child ? 'addChild' : 'invite')),
   );
 
-  Widget _memberCard(Map<String, dynamic> member) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: _FamilyPanel(
-      padding: 14,
-      child: Row(
-        children: [
-          _FamilyAvatar(
-            name: _asString(member['name']),
-            child: member['isChild'] == true,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _asString(member['name']),
-                  style: const TextStyle(
-                    fontFamily: _headingFont,
-                    fontSize: 14,
+  Widget _memberRow(List<Map<String, dynamic>> members) {
+    final behavior = ScrollConfiguration.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final minWidth = max(
+              112.0,
+              MediaQuery.textScalerOf(context).scale(100),
+            );
+            final width = max(minWidth, constraints.maxWidth / members.length);
+            return ScrollConfiguration(
+              behavior: behavior.copyWith(
+                dragDevices: {
+                  ...behavior.dragDevices,
+                  ui.PointerDeviceKind.mouse,
+                },
+                scrollbars: false,
+              ),
+              child: Scrollbar(
+                interactive: false,
+                child: SingleChildScrollView(
+                  key: const ValueKey('family-members-row'),
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final member in members)
+                        SizedBox(
+                          key: ValueKey(member['id']),
+                          width: width,
+                          child: _memberCard(member),
+                        ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    _FamilyRoleChip(_familyRole(_asString(member['relation']))),
-                    if (member['blocked'] == true)
-                      _FamilyRoleChip(_familyText('blocked'), blocked: true),
-                  ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _memberCard(Map<String, dynamic> member) {
+    final isBlocked = member['blocked'] == true;
+    final dailyLimit = _asDouble(member['dailyLimit']);
+    final name = _asString(member['name']);
+    final isChild = member['isChild'] == true;
+    final secondary = TextStyle(
+      fontSize: 12,
+      color: context.bulkaColors.mutedText,
+    );
+    return InkWell(
+      onTap: _owner && !_working ? () => _form(member: member) : null,
+      child: Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: _FamilyPortrait(
+                    name: name,
+                    child: isChild,
+                    avatarKey: _nullableString(member['avatarKey']),
+                    avatarUrl: _nullableString(member['avatarUrl']),
+                  ),
                 ),
-                if (member['dailyLimit'] != null &&
-                    _asDouble(member['dailyLimit']) > 0) ...[
-                  const SizedBox(height: 8),
+                const SizedBox(height: 10),
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: _headingFont,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  _familyRole(_asString(member['relation'])),
+                  textAlign: TextAlign.center,
+                  style: secondary,
+                ),
+                if (isBlocked) ...[
+                  const SizedBox(height: 4),
                   Text(
-                    '${formatMoney(_asDouble(member['dailyLimit']))} ₸ / ${_familyText('perDay')}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: context.bulkaColors.mutedText,
-                    ),
+                    _familyText('blocked'),
+                    textAlign: TextAlign.center,
+                    style: secondary.copyWith(color: _errorRed),
+                  ),
+                ],
+                if (dailyLimit > 0) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${formatMoney(dailyLimit)} ₸ / ${_familyText('perDay')}',
+                    textAlign: TextAlign.center,
+                    style: secondary.copyWith(fontSize: 11),
                   ),
                 ],
               ],
             ),
           ),
           if (_owner)
-            IconButton(
-              onPressed: _working ? null : () => _form(member: member),
-              tooltip: _familyText('manage'),
-              icon: const Icon(Icons.chevron_right_rounded),
+            const PositionedDirectional(
+              top: 8,
+              end: 6,
+              child: CircleAvatar(
+                radius: 15,
+                backgroundColor: _overviewBackground,
+                child: Icon(
+                  Icons.tune_rounded,
+                  color: Color(0xFF70452D),
+                  size: 17,
+                ),
+              ),
             ),
         ],
       ),
-    ),
-  );
+    );
+  }
 
   Widget _invitationCard(Map<String, dynamic> invitation) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
@@ -418,33 +561,36 @@ class _FamilyScreenState extends State<FamilyScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              _FamilyAvatar(name: _asString(invitation['ownerName'])),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _asString(invitation['ownerName']),
-                      style: const TextStyle(
-                        fontFamily: _headingFont,
-                        fontSize: 16,
+          InkWell(
+            onTap: _working ? null : () => _showLetter(invitation),
+            child: Row(
+              children: [
+                _FamilyAvatar(name: _asString(invitation['ownerName'])),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _asString(invitation['ownerName']),
+                        style: const TextStyle(
+                          fontFamily: _headingFont,
+                          fontSize: 16,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _familyRole(_asString(invitation['relation'])),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.bulkaColors.mutedText,
+                      const SizedBox(height: 4),
+                      Text(
+                        _familyRole(_asString(invitation['relation'])),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.bulkaColors.mutedText,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           if (_asDouble(invitation['dailyLimit']) > 0) ...[
             const SizedBox(height: 12),
@@ -561,6 +707,71 @@ class _FamilyScreenState extends State<FamilyScreen> {
         ),
         if (count != null) _FamilyRoleChip('$count'),
       ],
+    ),
+  );
+}
+
+class _FamilyPortrait extends StatelessWidget {
+  const _FamilyPortrait({
+    required this.name,
+    required this.child,
+    this.avatarKey,
+    this.avatarUrl,
+    this.size = 76,
+  });
+  final String name;
+  final bool child;
+  final double size;
+  final String? avatarKey;
+  final String? avatarUrl;
+
+  bool get hasAvatar =>
+      _customerAvatarByKey(avatarKey) != null ||
+      (avatarKey == 'custom' && (avatarUrl?.trim().isNotEmpty ?? false));
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    padding: const EdgeInsets.all(3),
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      border: Border.all(color: const Color(0xFFFFB300), width: 2),
+    ),
+    child: CircleAvatar(
+      backgroundColor: const Color(0xFFFFEDBF),
+      child: child
+          ? ClipOval(
+              child: SizedBox.square(
+                dimension: size - 10,
+                child: OverflowBox(
+                  alignment: const Alignment(0, -0.1),
+                  minWidth: (size - 10) * 3.75,
+                  maxWidth: (size - 10) * 3.75,
+                  minHeight: 0,
+                  maxHeight: double.infinity,
+                  child: Image.asset(
+                    'assets/brand/family_overview.webp',
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              ),
+            )
+          : hasAvatar
+          ? CustomerAvatar(
+              avatarKey: avatarKey,
+              avatarUrl: avatarUrl,
+              size: size - 10,
+            )
+          : Text(
+              name.trim().isEmpty
+                  ? 'B'
+                  : name.trim().characters.first.toUpperCase(),
+              style: const TextStyle(
+                fontFamily: _headingFont,
+                fontSize: 24,
+                color: Color(0xFF582914),
+              ),
+            ),
     ),
   );
 }

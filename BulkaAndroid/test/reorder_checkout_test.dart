@@ -31,7 +31,7 @@ class _ReorderApi extends BulkaApiClient {
     String? branchId,
   }) async {
     quotedBranchId = branchId;
-    if (failQuote) throw ApiException('Товар недоступен в выбранной точке');
+    if (failQuote) throw ApiException('«Булочка» сейчас недоступен');
     return [
       {'id': 'bun', 'name': 'Булочка', 'price': 300, 'quantity': 2},
     ];
@@ -257,6 +257,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(cart.getQuantity('old-item'), 1);
     expect(cart.getQuantity('bun'), 0);
+    expect(find.textContaining('сейчас нет в продаже'), findsOneWidget);
+    expect(find.textContaining('«Филиал»'), findsOneWidget);
     expect(find.byType(CustomerOrdersScreen), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

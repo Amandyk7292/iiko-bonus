@@ -68,7 +68,7 @@ class _CashierRegistrationFieldState extends State<_CashierRegistrationField> {
     unawaited(_lookup(token));
   }
 
-  Future<void> _lookup(String token) async {
+  Future<void> _lookup(String token, [CashierInviteDetails? verified]) async {
     if (!mounted) return;
     final lookup = widget.onLookup;
     final revision = ++_revision;
@@ -82,7 +82,7 @@ class _CashierRegistrationFieldState extends State<_CashierRegistrationField> {
     });
     try {
       if (lookup == null) throw ApiException('cashier_qr_unavailable'.tr);
-      final cashier = await lookup(token);
+      final cashier = verified ?? await lookup(token);
       if (!mounted || revision != _revision) return;
       if (cashier.token != token) throw ApiException('cashier_qr_invalid'.tr);
       // Persist only after the server confirms who owns this invitation.
@@ -109,7 +109,9 @@ class _CashierRegistrationFieldState extends State<_CashierRegistrationField> {
       defaultTargetPlatform == TargetPlatform.iOS &&
       !const bool.fromEnvironment('BULKA_IOS_QR_CAMERA_AVAILABLE');
 
-  Future<String?> _captureQr() async {
+  Future<String?> _captureQr(
+    void Function(CashierInviteDetails) remember,
+  ) async {
     if (kIsWeb) {
       final cancelled = ValueNotifier(false);
       _scanCancelled = cancelled;
@@ -117,7 +119,16 @@ class _CashierRegistrationFieldState extends State<_CashierRegistrationField> {
         return await Navigator.of(context).push<String>(
           MaterialPageRoute(
             fullscreenDialog: true,
-            builder: (_) => CashierQrScanner(cancelled: cancelled),
+            builder: (_) => CashierQrScanner(
+              cancelled: cancelled,
+              lookup: widget.onLookup == null
+                  ? null
+                  : (token) async {
+                      final result = await widget.onLookup!(token);
+                      remember(result);
+                      return result;
+                    },
+            ),
           ),
         );
       } finally {
@@ -155,14 +166,16 @@ class _CashierRegistrationFieldState extends State<_CashierRegistrationField> {
       _error = null;
     });
     try {
-      final raw = await (widget.onScan ?? _captureQr)();
+      CashierInviteDetails? scanned;
+      final raw =
+          await (widget.onScan?.call() ?? _captureQr((data) => scanned = data));
       if (!mounted || !widget.enabled || revision != _revision || raw == null) {
         return;
       }
       final uri = Uri.tryParse(raw.trim());
       final token = uri == null ? null : PendingCashierInvite.tokenFromUri(uri);
       if (token == null) throw ApiException('cashier_qr_invalid'.tr);
-      await _lookup(token);
+      await _lookup(token, scanned);
     } catch (error) {
       if (!mounted || revision != _revision) return;
       setState(() {
@@ -195,6 +208,15 @@ class _CashierRegistrationFieldState extends State<_CashierRegistrationField> {
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
     final cashier = _cashier;
+    if (kIsWeb && cashier == null && _pendingToken == null && _error == null) {
+      return _AuthSubmitButton(
+        text: _busy ? 'cashier_qr_checking'.tr : 'cashier_qr_scan'.tr,
+        prominent: true,
+        patterned: true,
+        loading: _busy,
+        onPressed: _busy || !widget.enabled ? null : _scan,
+      );
+    }
     return Container(
       key: const ValueKey('cashier-registration-field'),
       padding: const EdgeInsets.all(12),
@@ -213,7 +235,10 @@ class _CashierRegistrationFieldState extends State<_CashierRegistrationField> {
               CircleAvatar(
                 radius: 22,
                 backgroundColor: _bulkaYellow.withValues(alpha: 0.25),
-                child: Icon(Icons.badge_outlined, color: colors.brandBrown),
+                child: Icon(
+                  cashier == null ? Icons.badge_outlined : Icons.check_rounded,
+                  color: colors.brandBrown,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(

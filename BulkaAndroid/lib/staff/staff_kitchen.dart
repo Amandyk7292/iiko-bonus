@@ -228,16 +228,6 @@ class _StaffKitchenState extends State<StaffKitchen>
               _orders
                   .where((row) => row['kitchenStatus'] == 'preparing')
                   .length,
-          'preorders':
-              (counters?['preorders'] as num?)?.toInt() ??
-              _orders
-                  .where(
-                    (row) =>
-                        row['kitchenStatus'] == 'queued' &&
-                        (row['orderType'] ?? row['fulfillmentType']) ==
-                            'preorder',
-                  )
-                  .length,
         });
       }
     } catch (error) {
@@ -764,15 +754,12 @@ class _StaffKitchenState extends State<StaffKitchen>
                 onPressed: _loading ? null : _load,
                 icon: const Icon(Icons.refresh_rounded, size: 21),
               ),
-              PopupMenuButton<String>(
+              BulkaActionMenu(
                 tooltip: staffText(
                   'Вид заказов',
                   'Тапсырыс көрінісі',
                   'Order view',
                 ),
-                color: Colors.white,
-                surfaceTintColor: Colors.transparent,
-                icon: const Icon(Icons.tune_rounded, size: 21),
                 onSelected: (value) {
                   setState(() {
                     if (value == 'closed') {
@@ -783,27 +770,22 @@ class _StaffKitchenState extends State<StaffKitchen>
                   });
                   if (value == 'closed') unawaited(_load());
                 },
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'all',
-                    child: Text(
-                      staffText(
-                        'Все активные',
-                        'Барлық белсенді',
-                        'All active',
-                      ),
-                    ),
+                icon: Icons.tune_rounded,
+                actions: [
+                  BulkaMenuAction(
+                    'all',
+                    staffText('Все активные', 'Барлық белсенді', 'All active'),
+                    Icons.view_column_outlined,
                   ),
-                  CheckedPopupMenuItem(
-                    value: 'closed',
-                    checked: _closed,
-                    child: Text(
-                      staffText(
-                        'Завершённые заказы',
-                        'Аяқталған тапсырыстар',
-                        'Closed orders',
-                      ),
+                  BulkaMenuAction(
+                    'closed',
+                    staffText(
+                      'Завершённые заказы',
+                      'Аяқталған тапсырыстар',
+                      'Closed orders',
                     ),
+                    Icons.check_circle_outline,
+                    selected: _closed,
                   ),
                 ],
               ),

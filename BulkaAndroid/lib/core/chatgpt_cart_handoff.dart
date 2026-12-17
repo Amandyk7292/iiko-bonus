@@ -176,7 +176,6 @@ class _ChatGptCartHandoffState extends State<ChatGptCartHandoff> {
             : _chatGptCartText(
                 'Не удалось загрузить корзину. Попробуйте открыть ссылку ещё раз.',
                 'Себетті жүктеу мүмкін болмады. Сілтемені қайта ашып көріңіз.',
-                'Could not load the cart. Try opening the link again.',
               );
         await showDialog<void>(
           context: context,
@@ -185,17 +184,13 @@ class _ChatGptCartHandoffState extends State<ChatGptCartHandoff> {
               : null,
           builder: (dialogContext) => BulkaActionDialog(
             title: Text(
-              _chatGptCartText(
-                'Корзина из ChatGPT',
-                'ChatGPT-тегі себет',
-                'Cart from ChatGPT',
-              ),
+              _chatGptCartText('Корзина из ChatGPT', 'ChatGPT-тегі себет'),
             ),
             content: Text(message),
             actions: [
               FilledButton(
                 onPressed: () => Navigator.pop(dialogContext),
-                child: Text(_chatGptCartText('Понятно', 'Түсінікті', 'Got it')),
+                child: Text(_chatGptCartText('Понятно', 'Түсінікті')),
               ),
             ],
           ),
@@ -230,11 +225,7 @@ class _ChatGptCartHandoffState extends State<ChatGptCartHandoff> {
           child: SafeArea(
             bottom: false,
             child: Semantics(
-              label: _chatGptCartText(
-                'Загружаем корзину',
-                'Себет жүктелуде',
-                'Loading cart',
-              ),
+              label: _chatGptCartText('Загружаем корзину', 'Себет жүктелуде'),
               liveRegion: true,
               child: const LinearProgressIndicator(
                 minHeight: 3,
@@ -258,13 +249,7 @@ class ChatGptCartReviewDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BulkaActionDialog(
-    title: Text(
-      _chatGptCartText(
-        'Корзина из ChatGPT',
-        'ChatGPT-тегі себет',
-        'Cart from ChatGPT',
-      ),
-    ),
+    title: Text(_chatGptCartText('Корзина из ChatGPT', 'ChatGPT-тегі себет')),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -286,9 +271,8 @@ class ChatGptCartReviewDialog extends StatelessWidget {
         if (!draft.requiresSelection) ...[
           Text(
             _chatGptCartText(
-              'Товары: ${draft.itemSubtotal} ₸',
-              'Тауарлар: ${draft.itemSubtotal} ₸',
-              'Items: ${draft.itemSubtotal} ₸',
+              'Товары: ${draft.itemSubtotal == null ? '—' : _formatCartMoney(draft.itemSubtotal!)} ₸',
+              'Тауарлар: ${draft.itemSubtotal == null ? '—' : _formatCartMoney(draft.itemSubtotal!)} ₸',
             ),
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
@@ -297,7 +281,6 @@ class ChatGptCartReviewDialog extends StatelessWidget {
             _chatGptCartText(
               'Итог с доставкой и скидками — при оформлении.',
               'Жеткізу мен жеңілдіктер қосылған қорытынды — рәсімдеу кезінде.',
-              'Delivery and discounts are calculated at checkout.',
             ),
           ),
         ] else
@@ -305,7 +288,6 @@ class ChatGptCartReviewDialog extends StatelessWidget {
             _chatGptCartText(
               'Выберите обязательные варианты товара в каталоге, чтобы собрать корзину.',
               'Себетті жинау үшін каталогтан тауардың міндетті нұсқаларын таңдаңыз.',
-              'Choose the required product options in the catalog to build the cart.',
             ),
           ),
         if (replacesCart && !draft.requiresSelection) ...[
@@ -314,7 +296,6 @@ class ChatGptCartReviewDialog extends StatelessWidget {
             _chatGptCartText(
               'Текущая корзина будет заменена.',
               'Қазіргі себет ауыстырылады.',
-              'Your current cart will be replaced.',
             ),
           ),
         ],
@@ -326,22 +307,10 @@ class ChatGptCartReviewDialog extends StatelessWidget {
         onPressed: () => Navigator.pop(context, true),
         child: Text(
           draft.requiresSelection
-              ? _chatGptCartText(
-                  'Выбрать варианты',
-                  'Нұсқаларды таңдау',
-                  'Choose options',
-                )
+              ? _chatGptCartText('Выбрать варианты', 'Нұсқаларды таңдау')
               : replacesCart
-              ? _chatGptCartText(
-                  'Заменить корзину',
-                  'Себетті ауыстыру',
-                  'Replace cart',
-                )
-              : _chatGptCartText(
-                  'Добавить в корзину',
-                  'Себетке қосу',
-                  'Add to cart',
-                ),
+              ? _chatGptCartText('Заменить корзину', 'Себетті ауыстыру')
+              : _chatGptCartText('Добавить в корзину', 'Себетке қосу'),
         ),
       ),
       TextButton(
@@ -389,14 +358,13 @@ class _ChatGptCartReviewLine extends StatelessWidget {
         if (selection.isNotEmpty) Text(selection),
         const SizedBox(height: 3),
         Text(
-          '${productQuantityText(cartItem.quantity)} ${cartItem.unit} · ${cartItem.total} ₸',
+          '${productQuantityText(cartItem.quantity)} ${cartItem.unit} · ${formatMoney(cartItem.total.toDouble())} ₸',
         ),
         if (item.requiresSelection)
           Text(
             _chatGptCartText(
               'Нужно выбрать варианты',
               'Нұсқаларды таңдау керек',
-              'Options are required',
             ),
           ),
       ],

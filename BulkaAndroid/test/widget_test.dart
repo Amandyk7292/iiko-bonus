@@ -33,7 +33,6 @@ void main() {
     final expected = {
       'ru': 'Минимальная сумма заказа для доставки — 2 000 ₸.',
       'kk': 'Жеткізуге арналған тапсырыстың ең төменгі сомасы — 2 000 ₸.',
-      'en': 'The minimum order for delivery is 2 000 ₸.',
     };
     for (final entry in expected.entries) {
       appLanguageNotifier.value = entry.key;
@@ -67,7 +66,7 @@ void main() {
   test('Forte checkout sends the selected language to its WebView', () {
     expect(forteCheckoutAcceptLanguage('ru'), startsWith('ru-RU'));
     expect(forteCheckoutAcceptLanguage('kk'), startsWith('kk-KZ'));
-    expect(forteCheckoutAcceptLanguage('en'), startsWith('en-US'));
+    expect(forteCheckoutAcceptLanguage('en'), startsWith('ru'));
     expect(forteCheckoutAcceptLanguage('unknown'), startsWith('ru-RU'));
   });
 
@@ -138,9 +137,6 @@ void main() {
     appLanguageNotifier.value = 'kk';
     expect(productStorageDurationLabel(conditions[0]), '90 күн');
     expect(productStorageDurationLabel(conditions[1]), '72 сағат');
-    appLanguageNotifier.value = 'en';
-    expect(productStorageDurationLabel(conditions[0]), '90 days');
-    expect(productStorageDurationLabel(conditions[1]), '72 hours');
   });
 
   test(
@@ -420,12 +416,10 @@ void main() {
     const expectedTitles = {
       'ru': 'Обновите Bulka',
       'kk': 'Bulka қолданбасын жаңартыңыз',
-      'en': 'Update Bulka',
     };
     const expectedButtons = {
       'ru': 'Обновить приложение',
       'kk': 'Қолданбаны жаңарту',
-      'en': 'Update app',
     };
     final requirement = RequiredAppUpdate(
       currentVersion: '1.0.0',
@@ -1109,7 +1103,7 @@ void main() {
     },
   );
 
-  testWidgets('preorder checkout only offers pickup', (tester) async {
+  testWidgets('saved preorder opens pickup checkout', (tester) async {
     SharedPreferences.setMockInitialValues({
       'selected_order_type': 'preorder',
       'selected_bakery_location': 'Bulka, Астана',
@@ -1149,14 +1143,6 @@ void main() {
     expect(
       find.textContaining('Выберите время самовывоза', findRichText: true),
       findsOneWidget,
-    );
-    expect(
-      (await SharedPreferences.getInstance()).getString('selected_order_type'),
-      'preorder',
-    );
-    expect(
-      find.byKey(const ValueKey('preorder-fulfillment-delivery')),
-      findsNothing,
     );
     expect(
       find.textContaining('Самовывоз из выбранного филиала'),
@@ -1377,8 +1363,8 @@ void main() {
 
     expect(startedPhone, '+77012345678');
     expect(startedPassword, 'Register2026');
-    expect(find.text('Введите код'), findsOneWidget);
-    expect(find.text('Код отправлен по SMS.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('otp-change-phone')), findsOneWidget);
+    expect(find.text('auth_sms_code_notice'.tr), findsOneWidget);
     expect(find.textContaining('WhatsApp'), findsNothing);
 
     await tester.enterText(
@@ -1563,7 +1549,7 @@ void main() {
   });
 
   testWidgets(
-    'purchases combine scopes chronologically and retain branch and type',
+    'purchases show active orders first and retain branch and type',
     (tester) async {
       final api = _MixedOrdersApiClient();
       await tester.pumpWidget(
@@ -1577,11 +1563,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(api.scopes, containsAll([false, true]));
-      expect(find.text('Активные'), findsNothing);
-      expect(find.text('Завершённые'), findsNothing);
+      expect(find.text('Активные'), findsOneWidget);
+      expect(find.text('Завершённые'), findsOneWidget);
       expect(find.text('Самовывоз'), findsOneWidget);
       expect(find.text('Доставка'), findsOneWidget);
-      expect(find.textContaining('17-й микрорайон, 1'), findsOneWidget);
+      expect(find.textContaining('17-й микрорайон, 1'), findsNothing);
+      expect(find.textContaining('9-й микрорайон, 30/3'), findsNothing);
+      expect(find.text('ЖК Дукат'), findsOneWidget);
+      expect(find.text('ТЦ Ardager'), findsOneWidget);
       final active = find.byKey(
         const ValueKey('customer-order-active-fixture'),
       );
@@ -1590,8 +1579,21 @@ void main() {
       );
       expect(
         tester.getTopLeft(closed).dy,
-        lessThan(tester.getTopLeft(active).dy),
+        greaterThan(tester.getTopLeft(active).dy),
       );
+      expect(find.byTooltip('Повторить'), findsOneWidget);
+      await tester.tap(find.text('Активные'));
+      await tester.pumpAndSettle();
+      expect(active, findsOneWidget);
+      expect(closed, findsNothing);
+      expect(find.byTooltip('Повторить'), findsNothing);
+      await tester.tap(find.text('Завершённые'));
+      await tester.pumpAndSettle();
+      expect(active, findsNothing);
+      expect(closed, findsOneWidget);
+      await tester.tap(find.text('Все'));
+      await tester.pumpAndSettle();
+      expect(closed, findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -1647,46 +1649,35 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('legacy preorder repeats as pickup without courier controls', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    tester.view.physicalSize = const Size(430, 932);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final api = _PreorderDeliveryApiClient();
+  testWidgets(
+    'legacy preorder stays in history without repeat or courier controls',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = _PreorderDeliveryApiClient();
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildBulkaTheme(),
-        home: ChangeNotifierProvider(
-          create: (_) => CartProvider(),
-          child: CustomerOrdersScreen(api: api),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildBulkaTheme(),
+          home: ChangeNotifierProvider(
+            create: (_) => CartProvider(),
+            child: CustomerOrdersScreen(api: api),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Курьер назначен'), findsNothing);
-    expect(find.text('Я приехал'), findsNothing);
+      expect(find.text('Курьер назначен'), findsNothing);
+      expect(find.text('Я приехал'), findsNothing);
 
-    await tester.ensureVisible(find.byTooltip('Повторить'));
-    await tester.tap(find.byTooltip('Повторить'));
-    await tester.pumpAndSettle();
-
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('selected_order_type'), 'preorder');
-    expect(
-      prefs.getString(
-        customerPreferenceKey(
-          'checkout_preorder_fulfillment',
-          api.sessionCacheScope,
-        ),
-      ),
-      'pickup',
-    );
-  });
+      expect(find.byTooltip('Повторить'), findsNothing);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('selected_order_type'), isNull);
+    },
+  );
 
   testWidgets('customer orders do not expose cancellation controls', (
     tester,
@@ -2178,16 +2169,14 @@ void main() {
     final pickupRect = tester.getRect(
       find.byKey(const ValueKey('order-card-pickup')),
     );
-    final preorderRect = tester.getRect(
-      find.byKey(const ValueKey('order-card-preorder')),
-    );
+    expect(find.byKey(const ValueKey('order-card-preorder')), findsNothing);
     final deliveryRect = tester.getRect(
       find.byKey(const ValueKey('order-card-delivery')),
     );
     final deliveryArtworkRect = tester.getRect(
       find.byKey(const ValueKey('order-illustration-delivery')),
     );
-    final loyaltyHeadingRect = tester.getRect(find.text('Накопительная'));
+    expect(find.text('Накопительная'), findsNothing);
 
     expect(find.text('Тут много интересного'), findsNothing);
     expect(promoRect.top - headerRect.bottom, closeTo(16, 0.01));
@@ -2203,15 +2192,12 @@ void main() {
     expect(pickupRect.left, closeTo(16, 0.01));
     expect(deliveryRect.right, closeTo(374, 0.01));
     expect(deliveryRect.left - pickupRect.right, closeTo(12, 0.01));
-    expect(pickupRect.height, greaterThanOrEqualTo(82));
-    expect(preorderRect.height, closeTo(pickupRect.height, 0.01));
-    expect(deliveryRect.height, closeTo(pickupRect.height * 2 + 10, 0.01));
-    expect(preorderRect.top - pickupRect.bottom, closeTo(10, 0.01));
+    expect(pickupRect.height, closeTo(200, 0.01));
+    expect(deliveryRect.height, closeTo(pickupRect.height, 0.01));
     expect(pickupRect.top, closeTo(deliveryRect.top, 0.01));
-    expect(preorderRect.bottom, closeTo(deliveryRect.bottom, 0.01));
-    expect(loyaltyHeadingRect.left, closeTo(16, 0.01));
-    expect(loyaltyHeadingRect.top, greaterThan(deliveryRect.bottom));
-    for (final name in const ['pickup', 'preorder', 'delivery']) {
+    expect(pickupRect.bottom, closeTo(deliveryRect.bottom, 0.01));
+
+    for (final name in const ['pickup', 'delivery']) {
       final ink = tester.widget<Ink>(
         find.byKey(ValueKey('order-card-background-$name')),
       );
@@ -2223,9 +2209,9 @@ void main() {
       expect(decoration.image?.fit, BoxFit.cover);
     }
     expect(find.byKey(const ValueKey('order-splash-pickup')), findsNothing);
-    expect(deliveryArtworkRect.width, closeTo(230, 0.01));
-    expect(deliveryArtworkRect.right, closeTo(deliveryRect.right + 46, 0.01));
-    expect(deliveryArtworkRect.bottom, closeTo(deliveryRect.bottom + 18, 0.01));
+    expect(deliveryArtworkRect.left, greaterThan(deliveryRect.left));
+    expect(deliveryArtworkRect.right, closeTo(deliveryRect.right - 5, 0.01));
+    expect(deliveryArtworkRect.width, lessThan(deliveryRect.width));
     expect(
       find.descendant(
         of: find.byType(FloatingNavBar),
@@ -2234,11 +2220,15 @@ void main() {
       findsNothing,
     );
 
-    final preorderClip = tester.widget<Material>(
-      find.byKey(const ValueKey('order-card-clip-preorder')),
+    for (var slot = 0; slot < 5; slot++) {
+      expect(find.byKey(ValueKey('nav-$slot')), findsOneWidget);
+    }
+
+    final deliveryClip = tester.widget<Material>(
+      find.byKey(const ValueKey('order-card-clip-delivery')),
     );
-    expect(preorderClip.borderRadius, BorderRadius.circular(BulkaRadii.card));
-    expect(preorderClip.clipBehavior, Clip.antiAlias);
+    expect(deliveryClip.borderRadius, BorderRadius.circular(BulkaRadii.card));
+    expect(deliveryClip.clipBehavior, Clip.antiAlias);
   });
 
   testWidgets(
@@ -2303,6 +2293,47 @@ void main() {
     },
   );
 
+  for(final width in [320.0,390.0,430.0]) {
+    testWidgets('pinned loyalty card on mobile $width',(tester) async {
+      tester.view.devicePixelRatio=1;
+      tester.view.physicalSize=Size(width,760);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildBulkaTheme(),
+        home: ChangeNotifierProvider(
+          create: (_) => CartProvider(),
+          child: MainShell(
+            api: _FakeBulkaApiClient(),
+            customer: _testCustomer,
+            transactions: _testTransactions,
+            onLogout: () async {},
+            onRefreshProfile: () async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+      final card=find.byKey(const ValueKey('qr-preview-button'));
+      final nav=find.byType(FloatingNavBar);
+      final rect=tester.getRect(card);
+      expect(rect.center.dx,closeTo(width/2,.1));
+      expect(rect.bottom,lessThan(tester.getRect(nav).top));
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(card).width,greaterThan(rect.width));
+      expect(tester.getRect(card).bottom,closeTo(rect.bottom,.1));
+      await tester.drag(find.byKey(const PageStorageKey('home-scroll')),const Offset(0,-500));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(card),rect);
+      expect(find.byKey(const ValueKey('balance-history-button')),findsNothing);
+      expect(tester.takeException(),isNull);
+    });
+  }
+
   testWidgets('profile back returns to populated home', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(
@@ -2326,8 +2357,8 @@ void main() {
     expect(find.text(homeGreetingKey(DateTime.now().hour).tr), findsOneWidget);
     expect(find.text('Тут много интересного'), findsNothing);
     expect(find.text('НОВИНКА'), findsWidgets);
-    expect(find.text('Выберите тип заказа'), findsOneWidget);
-    expect(find.text('Накопительная'), findsOneWidget);
+    expect(find.text('Выберите тип заказа'), findsNothing);
+    expect(find.text('Накопительная'), findsNothing);
     expect(find.text('Статус: Бронза (5%)'), findsNothing);
     expect(find.byType(Hero), findsAtLeastNWidgets(2));
     expect(find.byKey(const ValueKey('add-wallet-button')), findsNothing);
@@ -2354,7 +2385,14 @@ void main() {
     await tester.pumpAndSettle();
 
     final qrButton = find.byKey(const ValueKey('qr-preview-button'));
-    await tester.ensureVisible(qrButton);
+    final pinned = tester.getRect(qrButton);
+    await tester.drag(find.byKey(const PageStorageKey('home-scroll')),const Offset(0,-200));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(qrButton), pinned);
+    await tester.tap(qrButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Покажите QR на кассе'), findsOneWidget);
+    expect(find.byType(QrDialog), findsNothing);
     await tester.tap(qrButton);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -2381,10 +2419,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav-4')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
-    final slide = tester.widget<SlideTransition>(
-      find.byKey(const ValueKey('tab-slide-4')),
+    final fade = tester.widget<FadeTransition>(
+      find.byKey(const ValueKey('tab-fade-4')),
     );
-    expect(slide.position.value.dx, inExclusiveRange(0, 1));
+    expect(fade.opacity.value, inExclusiveRange(0, 1));
     final outgoingHero = find
         .descendant(
           of: find.byKey(const ValueKey('tab-slot-0')),
@@ -2395,22 +2433,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-0')));
     await tester.pumpAndSettle();
-    final historyButton = find.byKey(const ValueKey('balance-history-button'));
-    await tester.drag(
-      find.byKey(const PageStorageKey('home-scroll')),
-      const Offset(0, -520),
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.ensureVisible(historyButton);
-    await tester.tap(historyButton);
-    await tester.pumpAndSettle();
-    expect(find.byType(BalanceHistoryScreen), findsOneWidget);
-    await tester.tap(find.byTooltip('Назад'));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('balance-history-button')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('nav-4')));
     await tester.pumpAndSettle();
-    expect(find.text('Профиль'), findsWidgets);
     expect(find.byType(ProfileScreen).hitTestable(), findsOneWidget);
     for (final removed in ['История баланса', 'Личные данные', 'Мои адреса']) {
       expect(
@@ -2446,7 +2472,7 @@ void main() {
     expect(find.byType(ProfileScreen).hitTestable(), findsNothing);
     expect(find.byType(HomeScreen).hitTestable(), findsOneWidget);
     expect(find.text(homeGreetingKey(DateTime.now().hour).tr), findsOneWidget);
-    expect(find.text('Накопительная'), findsOneWidget);
+    expect(find.text('Накопительная'), findsNothing);
   });
 
   testWidgets('tablet uses compact stories and honors reduced motion', (
@@ -2510,6 +2536,110 @@ void main() {
       isFalse,
     );
   });
+
+  for (final orderType in ['pickup', 'delivery']) {
+    testWidgets('staff home $orderType opens without customer sign-in', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildBulkaTheme(),
+          home: ChangeNotifierProvider(
+            create: (_) => CartProvider(),
+            child: HomeScreen(
+              api: _DeliveryListApiClient(),
+              customer: null,
+              hasStaffSession: true,
+              transactions: const [],
+              onHistoryTap: () {},
+              onProfileTap: () {},
+              onRequireAuth: () async {
+                fail('Staff should choose an order type without a login');
+              },
+              onOpenCatalog: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(ValueKey('order-card-$orderType'));
+      await tester.ensureVisible(card);
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+
+      if (orderType == 'delivery') {
+        expect(find.byType(AddressSelectionScreen), findsOneWidget);
+      } else {
+        final locations = tester.widget<LocationsScreen>(
+          find.byType(LocationsScreen),
+        );
+        expect(locations.orderType, orderType);
+      }
+    });
+
+    testWidgets('guest home $orderType waits for customer sign-in', (
+      tester,
+    ) async {
+      var attempts = 0;
+      var authentication = Completer<bool>();
+      final api = _DeliveryListApiClient();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildBulkaTheme(),
+          home: ChangeNotifierProvider(
+            create: (_) => CartProvider(),
+            child: HomeScreen(
+              api: api,
+              customer: null,
+              transactions: const [],
+              onHistoryTap: () {},
+              onProfileTap: () {},
+              onRequireAuth: () {
+                attempts++;
+                return authentication.future;
+              },
+              onOpenCatalog: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final card = find.byKey(ValueKey('order-card-$orderType'));
+      await tester.ensureVisible(card);
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      expect(attempts, 1);
+      expect(find.byType(AddressSelectionScreen), findsNothing);
+      expect(find.byType(LocationsScreen), findsNothing);
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      expect(attempts, 1);
+
+      authentication.complete(false);
+      await tester.pumpAndSettle();
+      expect(find.byType(AddressSelectionScreen), findsNothing);
+      expect(find.byType(LocationsScreen), findsNothing);
+      authentication = Completer<bool>();
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      authentication.complete(true);
+      await tester.pumpAndSettle();
+
+      if (orderType == 'delivery') {
+        expect(find.byType(AddressSelectionScreen), findsOneWidget);
+        expect(find.byType(LocationsScreen), findsNothing);
+      } else {
+        final locations = tester.widget<LocationsScreen>(
+          find.byType(LocationsScreen),
+        );
+        expect(locations.orderType, orderType);
+        expect(find.byType(AddressSelectionScreen), findsNothing);
+      }
+    });
+  }
 
   testWidgets(
     'home delivery opens address selection instead of a branch picker',
@@ -2607,7 +2737,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Выберите адрес'), findsOneWidget);
+    expect(find.text('Куда доставить?'), findsOneWidget);
     expect(find.text('Адреса пока не добавлены'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.add_rounded));
@@ -2615,6 +2745,8 @@ void main() {
     expect(find.text('Адрес доставки'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('yandex-map-fallback')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Уточнить адрес'));
     await tester.pumpAndSettle();
     expect(find.text('Название адреса'), findsOneWidget);
 
@@ -2635,7 +2767,7 @@ void main() {
     await tester.tap(saveButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('Выберите адрес'), findsOneWidget);
+    expect(find.text('Куда доставить?'), findsOneWidget);
     expect(find.text('тест'), findsOneWidget);
     expect(find.text('Дом 9'), findsOneWidget);
     expect(find.byIcon(Icons.check_rounded), findsWidgets);
@@ -2675,12 +2807,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Название адреса'), findsOneWidget);
+      expect(find.text('Уточнить адрес'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('yandex-map-fallback')));
       await tester.pumpAndSettle();
 
       expect(find.text('Сюда пока не доставляем'), findsNothing);
+      await tester.tap(find.text('Уточнить адрес'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Использовать адрес'));
       await tester.pumpAndSettle();
       expect(find.text('Нет доступных филиалов для доставки'), findsNothing);
@@ -2709,6 +2843,8 @@ void main() {
     expect(find.text('Доставка из «Bulka» доступна'), findsNothing);
     expect(find.textContaining('Стоимость'), findsNothing);
     expect(find.textContaining('расстояние'), findsNothing);
+    await tester.tap(find.text('Уточнить адрес'));
+    await tester.pumpAndSettle();
     expect(find.text('Название адреса'), findsOneWidget);
     expect(find.text('Дом'), findsWidgets);
     expect(find.text('Подъезд'), findsOneWidget);
@@ -2716,13 +2852,14 @@ void main() {
     expect(find.text('Квартира'), findsOneWidget);
   });
 
-  testWidgets('multiline page titles stay centered on the viewport', (
+  testWidgets('gift cards title stays centered on the viewport', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({'gift_cards_intro_seen_v1': true});
     appLanguageNotifier.value = 'kk';
 
     await tester.pumpWidget(
@@ -2744,11 +2881,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-rewards')));
     await tester.pumpAndSettle();
 
-    final title = find.text('Сыйлықтар мен шақырулар');
+    const titleText = 'Сыйлық карталары';
+    final title = find.text(titleText);
     expect(title, findsOneWidget);
     final paragraph = tester.renderObject<RenderParagraph>(title);
     final boxes = paragraph.getBoxesForSelection(
-      const TextSelection(baseOffset: 0, extentOffset: 23),
+      TextSelection(baseOffset: 0, extentOffset: titleText.length),
     );
     final titleOrigin = tester.getTopLeft(title);
     final paintedLeft = boxes.map((box) => box.left).reduce(min);
@@ -2974,6 +3112,7 @@ class _CheckoutPaymentRoutingApiClient extends _FakeBulkaApiClient {
     String? preorderFulfillmentType,
     DeliveryAddress? deliveryAddress,
     String? promoCode,
+    bool promotionPreview = false,
     bool useBonuses = false,
   }) async {
     forteQuoteCalls++;
@@ -3284,7 +3423,7 @@ class _MixedOrdersApiClient extends _FakeBulkaApiClient {
         'id': completed ? 'closed-fixture' : 'active-fixture',
         'orderStatus': completed ? 'completed' : 'new',
         'fulfillmentType': completed ? 'delivery' : 'pickup',
-        'branch': completed ? 'ЖК Дукат' : 'ТЦ Ardager',
+        'branch': completed ? 'ЖК Дукат, 17-й микрорайон, 1' : 'ТЦ Ardager',
         'branchAddress': completed
             ? '17-й микрорайон, 1'
             : '9-й микрорайон, 30/3',

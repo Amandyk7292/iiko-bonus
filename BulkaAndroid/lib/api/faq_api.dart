@@ -41,6 +41,24 @@ class _FaqCacheEntry {
 }
 
 extension FaqApi on BulkaApiClient {
+  Future<List<TierItem>> publicCashbackLevels() async {
+    final data = await _request(
+      'GET',
+      '/api/public/loyalty-tiers?lang=${AppLang.current}',
+      bearerToken: '',
+      allowRefresh: false,
+      refreshOnUnauthorized: false,
+    );
+    final rows = data['tiers'];
+    if (rows is! List) return const [];
+    return rows
+        .whereType<Map>()
+        .map((r) => TierItem.fromJson(_asMap(r)))
+        .where((item) => item.name.isNotEmpty)
+        .toList()
+      ..sort((a, b) => a.threshold.compareTo(b.threshold));
+  }
+
   /// Public content has no customer scope. Keep each language for one minute;
   /// explicit refresh bypasses the cache and concurrent reads share a request.
   Future<List<FaqItem>> getPublicFaq({

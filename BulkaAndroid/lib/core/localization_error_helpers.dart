@@ -38,14 +38,23 @@ String localizeErrorMessage(
       return 'auth_password_rules'.tr;
     case 'OTP_RATE_LIMITED':
       return 'otp_request_wait'.tr;
+    case 'OTP_SMS_IP_LIMITED':
+      return 'otp_sms_network_limit'.tr;
+    case 'OTP_SMS_CHALLENGE':
+      return 'otp_sms_challenge_error'.tr;
+    case 'OTP_SMS_PROOF_USED':
+      return 'otp_sms_request_used'.tr;
     case 'OTP_CHANNEL_UNAVAILABLE':
       return 'otp_channel_unavailable'.tr;
     case 'OTP_INVALID_PHONE':
       return 'otp_kz_phone_required'.tr;
     case 'OTP_SEND_FAILED':
+      return 'error_send_code'.tr;
     case 'OTP_PROVIDER_UNAVAILABLE':
     case 'OTP_UNAVAILABLE':
-      return 'error_send_code'.tr;
+      return fallbackKey == 'error_verify_code'
+          ? 'error_verify_code'.tr
+          : 'error_send_code'.tr;
     case 'ONLINE_ORDERING_DISABLED':
       return 'checkout_online_ordering_disabled'.tr;
     case 'SESSION_IDENTITY_CHANGED':
@@ -53,10 +62,13 @@ String localizeErrorMessage(
     case 'LOGOUT_RETRY_REQUIRED':
       return 'logout_failed_retry'.tr;
     case 'INVALID_OTP':
-    case 'OTP_EXPIRED':
-    case 'OTP_ATTEMPTS_EXCEEDED':
-    case 'WRONG_OTP_PURPOSE':
       return 'error_invalid_code'.tr;
+    case 'OTP_EXPIRED':
+      return 'error_otp_inactive'.tr;
+    case 'OTP_ATTEMPTS_EXCEEDED':
+      return 'error_otp_attempts'.tr;
+    case 'WRONG_OTP_PURPOSE':
+      return 'error_otp_wrong_purpose'.tr;
   }
   final raw = error is ApiException ? error.message : (error?.toString() ?? '');
   final deliveryMinimum = RegExp(

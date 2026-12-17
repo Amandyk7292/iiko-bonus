@@ -13,134 +13,266 @@ extension _CashierQrScannerView on _CashierQrScannerState {
   Widget _buildScanner() {
     final running = _status == _CashierScannerStatus.running;
     final loading = _status == _CashierScannerStatus.loading;
+    final matched = _matched;
+    final busy = _verifying || matched != null;
+    final reduced = BulkaMotion.reduced(context);
     return Scaffold(
       key: const ValueKey('cashier-live-scanner'),
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          Positioned.fill(child: _camera.buildPreview()),
-          Positioned.fill(
-            child: ColoredBox(color: Colors.black.withValues(alpha: 0.2)),
-          ),
-          SafeArea(
-            child: Column(
+      backgroundColor: const Color(0xfffffdfa),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final side = min(
+              320.0,
+              min(box.maxWidth - 44, max(164.0, box.maxHeight - 280)),
+            );
+            return Column(
               children: [
                 Container(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-                  color: Colors.black.withValues(alpha: 0.65),
-                  child: Row(
+                  width: double.infinity,
+                  height: 104,
+                  decoration: const BoxDecoration(
+                    color: Color(0xffffbf19),
+                    borderRadius: BorderRadius.vertical(
+                      bottom: Radius.circular(28),
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      Image.asset(
-                        'assets/brand/bulka_logo.png',
-                        width: 64,
-                        height: 42,
-                        fit: BoxFit.contain,
-                        color: Colors.white,
-                        semanticLabel: 'Bulka',
+                      Opacity(
+                        opacity: .25,
+                        child: Image.asset(
+                          'assets/brand/launch-brandbook-pattern.webp',
+                          scale: 2.1,
+                          repeat: ImageRepeat.repeat,
+                          fit: BoxFit.none,
+                        ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'cashier_scanner_title'.tr,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
+                      Center(
+                        child: Image.asset(
+                          'assets/brand/launch-brandbook-logo.webp',
+                          width: 100,
+                          semanticLabel: 'Bulka',
+                        ),
+                      ),
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: IconButton.filledTonal(
+                          key: const ValueKey('cashier-scanner-close'),
+                          tooltip: 'cashier_scanner_close'.tr,
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xfffff5d7),
+                            foregroundColor: _bulkaBrown,
                           ),
+                          onPressed: () => _finish(null),
+                          icon: const Icon(Icons.close_rounded),
                         ),
-                      ),
-                      IconButton(
-                        key: const ValueKey('cashier-scanner-close'),
-                        tooltip: 'cashier_scanner_close'.tr,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 48,
-                          height: 48,
-                        ),
-                        onPressed: () => _finish(null),
-                        icon: const Icon(Icons.close, color: Colors.white),
                       ),
                     ],
                   ),
                 ),
                 Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final side = min(
-                        300.0,
-                        min(
-                          constraints.maxWidth - 48,
-                          constraints.maxHeight - 32,
-                        ),
-                      ).clamp(0.0, 300.0);
-                      return Center(
-                        child: loading
-                            ? const CircularProgressIndicator(
-                                color: _bulkaYellow,
-                              )
-                            : running
-                            ? SizedBox.square(
-                                dimension: side,
-                                child: IgnorePointer(
-                                  child: CustomPaint(
-                                    painter: _CashierQrFrame(),
-                                  ),
-                                ),
-                              )
-                            : const Icon(
-                                Icons.videocam_off_outlined,
-                                size: 52,
-                                color: Colors.white,
-                              ),
-                      );
-                    },
-                  ),
-                ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height * 0.42,
-                  ),
                   child: SingleChildScrollView(
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-                      color: Colors.black.withValues(alpha: 0.75),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              _messageKey.tr,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                height: 1.4,
+                    child: Column(
+                      children: [
+                        SizedBox(height: box.maxHeight > 740 ? 46 : 22),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(
+                            matched != null
+                                ? 'reg_assisted'.tr
+                                : 'cashier_scanner_title'.tr,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: _headingFont,
+                              fontSize: 24,
+                              fontWeight: FontWeight.w700,
+                              color: _bulkaBrown,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        SizedBox.square(
+                          dimension: side,
+                          child: CustomPaint(
+                            foregroundPainter: _CashierQrFrame(),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(20),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  const ColoredBox(color: Color(0xff321b11)),
+                                  _camera.buildPreview(),
+                                  if (running && !busy && !reduced)
+                                    const IgnorePointer(child: _QrBeam()),
+                                  if (busy || !running)
+                                    ColoredBox(
+                                      color: const Color(0xfffff2d5),
+                                      child: Center(
+                                        child: matched != null
+                                            ? TweenAnimationBuilder<double>(
+                                                tween: Tween(
+                                                  begin: 0.0,
+                                                  end: 1.0,
+                                                ),
+                                                curve: Curves.easeOutBack,
+                                                duration: Duration(
+                                                  milliseconds: reduced
+                                                      ? 0
+                                                      : 490,
+                                                ),
+                                                builder: (_, t, child) =>
+                                                    Transform.scale(
+                                                      scale: t,
+                                                      child: child,
+                                                    ),
+                                                child: Column(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    CircleAvatar(
+                                                      radius: side * .14,
+                                                      backgroundColor:
+                                                          _bulkaYellow,
+                                                      child: Icon(
+                                                        Icons.check_rounded,
+                                                        color: _bulkaBrown,
+                                                        size: side * .18,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 14),
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 18,
+                                                          ),
+                                                      child: FittedBox(
+                                                        fit: BoxFit.scaleDown,
+                                                        child: Text(
+                                                          matched.name,
+                                                          style:
+                                                              const TextStyle(
+                                                                fontSize: 26,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color:
+                                                                    _bulkaBrown,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              )
+                                            : loading || _verifying
+                                            ? const CircularProgressIndicator(
+                                                color: _bulkaBrown,
+                                              )
+                                            : const Icon(
+                                                Icons.qr_code_scanner_rounded,
+                                                size: 78,
+                                                color: _bulkaBrown,
+                                              ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
-                          if (!loading && !running) ...[
-                            const SizedBox(height: 20),
-                            FilledButton.icon(
+                        ),
+                        const SizedBox(height: 22),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 22),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              matched != null
+                                  ? matched.location
+                                  : _verifying
+                                  ? 'cashier_qr_checking'.tr
+                                  : _lookupFailed
+                                  ? 'cashier_qr_unavailable'.tr
+                                  : _messageKey.tr,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 16,
+                                height: 1.4,
+                                color: _lookupFailed || _invalidQr
+                                    ? _authErrorRed
+                                    : _loginMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (!busy && !running && !loading)
+                          Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: FilledButton.icon(
                               key: const ValueKey('cashier-scanner-retry'),
                               onPressed: () => unawaited(_start()),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: _bulkaYellow,
+                                foregroundColor: _bulkaBrown,
+                              ),
                               icon: const Icon(Icons.refresh),
                               label: Text('cashier_scanner_retry'.tr),
                             ),
-                          ],
-                        ],
-                      ),
+                          ),
+                        const SizedBox(height: 24),
+                      ],
                     ),
                   ),
                 ),
               ],
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }
+}
+
+class _QrBeam extends StatefulWidget {
+  const _QrBeam();
+  @override
+  State<_QrBeam> createState() => _QrBeamState();
+}
+
+class _QrBeamState extends State<_QrBeam> with SingleTickerProviderStateMixin {
+  late final AnimationController motion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1550),
+  )..repeat(reverse: true);
+  @override
+  void dispose() {
+    motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: motion,
+    builder: (_, child) => Align(
+      alignment: Alignment(
+        0,
+        Curves.easeInOut.transform(motion.value) * 1.8 - .9,
+      ),
+      child: child,
+    ),
+    child: Container(
+      height: 3,
+      margin: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(2),
+        color: _bulkaYellow,
+        boxShadow: const [BoxShadow(color: Color(0xffffb800), blurRadius: 12)],
+      ),
+    ),
+  );
 }
 
 class _CashierQrFrame extends CustomPainter {

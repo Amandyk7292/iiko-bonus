@@ -58,6 +58,7 @@ Future<void> _pumpFaq(
   BulkaApiClient api, {
   double textScale = 1,
   bool reducedMotion = false,
+  Tier? tier,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -69,7 +70,7 @@ Future<void> _pumpFaq(
         ),
         child: child!,
       ),
-      home: FaqScreen(api: api),
+      home: FaqScreen(api: api, tier: tier),
     ),
   );
 }
@@ -226,7 +227,10 @@ void main() {
     var failure = true;
     var items = _ruItems;
     final api = BulkaApiClient(
-      client: MockClient((_) async {
+      client: MockClient((request) async {
+        if (request.url.path == '/api/public/loyalty-tiers') {
+          return Future.value(_json({'tiers': []}));
+        }
         reads++;
         return failure
             ? _json({'success': false}, status: 503)
@@ -266,6 +270,9 @@ void main() {
     final reads = <String>[];
     final api = BulkaApiClient(
       client: MockClient((request) {
+        if (request.url.path == '/api/public/loyalty-tiers') {
+          return Future.value(_json({'tiers': []}));
+        }
         final language = request.url.queryParameters['lang']!;
         reads.add(language);
         return language == 'kk' ? kazakh.future : russian.future;
@@ -313,6 +320,7 @@ void main() {
         ValueKey('faq-question-${language == 'kk' ? 'bonus' : 'level'}'),
       );
       await tester.ensureVisible(question);
+      await tester.pumpAndSettle();
       await tester.tap(question);
       await tester.pump();
       expect(
@@ -480,4 +488,80 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final language in ['ru', 'kk']) {
+    testWidgets('cashback wallet progress and top level $language', (
+      tester,
+    ) async {
+      appLanguageNotifier.value = language;
+      tester.view.physicalSize = const Size(320, 920);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final levels = [
+        {
+          'code': 'bronze',
+          'name': 'Гость',
+          'minSpend': 0,
+          'cashbackPercent': 3,
+        },
+        {
+          'code': 'silver',
+          'name': 'Друг',
+          'minSpend': 100000,
+          'cashbackPercent': 4,
+        },
+        {
+          'code': 'platinum',
+          'name': 'Родной',
+          'minSpend': 300000,
+          'cashbackPercent': 5,
+        },
+      ];
+      final api = BulkaApiClient(
+        client: MockClient((req) async {
+          if (req.url.path == '/api/public/loyalty-tiers') {
+            expect(req.headers.containsKey('Authorization'), isFalse);
+            return _json({'tiers': levels});
+          }
+          return _response(_ruItems);
+        }),
+      );
+      addTearDown(api.dispose);
+      await _pumpFaq(
+        tester,
+        api,
+        textScale: 2,
+        tier: Tier.fromJson({
+          'currentTier': levels[1],
+          'nextTier': levels[2],
+          'remaining': 96000,
+        }),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('96 000 ₸'), findsOneWidget);
+      expect(find.text('204 000 ₸'), findsOneWidget);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        closeTo(0.68, 0.001),
+      );
+      expect(tester.takeException(), isNull);
+      await _pumpFaq(
+        tester,
+        api,
+        tier: Tier.fromJson({...levels[2], 'allTiers': levels}),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(language == 'ru' ? 'максимальный' : 'ең жоғары'),
+        findsOneWidget,
+      );
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

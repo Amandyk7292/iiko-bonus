@@ -68,11 +68,23 @@ bool _isDietaryFilterTag(String value) => !{
 }.contains(_catalogFactCode(value));
 
 List<CatalogProduct> catalogProductsWithStopListLast(
-  Iterable<CatalogProduct> products,
-) => [
-  ...products.where((product) => !product.isStopListed),
-  ...products.where((product) => product.isStopListed),
-];
+  Iterable<CatalogProduct> products, {
+  bool prioritizeHits = false,
+}) {
+  final hits = <CatalogProduct>[];
+  final available = <CatalogProduct>[];
+  final stopped = <CatalogProduct>[];
+  for (final product in products) {
+    if (product.isStopListed) {
+      stopped.add(product);
+    } else if (prioritizeHits && product.badges.any(ProductBadgeChips.isHit)) {
+      hits.add(product);
+    } else {
+      available.add(product);
+    }
+  }
+  return [...hits, ...available, ...stopped];
+}
 
 const _catalogAlphabet = <String, int>{
   'а': 10,

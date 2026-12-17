@@ -55,6 +55,11 @@ extension _CatalogRouteController on _CatalogScreenState {
           break;
         }
       }
+      if (product == null && _hasMore && !_usingCachedMenu) {
+        if (_pageFlight == null && _activeMenuLoads == 0)
+          unawaited(_nextPage());
+        return;
+      }
       if (product == null) {
         _pendingClientUri = Uri(path: '/catalog');
         publishClientRoute(_pendingClientUri!, replace: true);
@@ -111,6 +116,7 @@ extension _CatalogRouteController on _CatalogScreenState {
   }) async {
     CatalogProduct? nextProduct;
     var closeButtonPressed = false;
+    var openCart = false;
     final originCategory = _openedCategory;
     await _navigationGate.run(() async {
       _api.trackEvent(
@@ -127,10 +133,11 @@ extension _CatalogRouteController on _CatalogScreenState {
         replace: !updateClientRoute,
       );
       try {
-        final route = BulkaPageRoute<CatalogProduct>(
+        final route = _ProductOpenRoute(
           reduceMotion: BulkaMotion.reduced(context),
           builder: (_) => ProductDetailsScreen(
             api: _api,
+            staff: widget.staff,
             branchId: _selectedBakeryId,
             product: product,
             liveProducts: _liveProducts,
@@ -140,6 +147,13 @@ extension _CatalogRouteController on _CatalogScreenState {
             onQuantityChanged: _setProductQuantity,
             onOpenRelatedProduct: (related) =>
                 Navigator.of(context).pop(related),
+            onOpenCart: widget.onOpenCart == null
+                ? null
+                : () {
+                    openCart = true;
+                    closeButtonPressed = true;
+                    Navigator.of(context).pop();
+                  },
             onClose: () {
               closeButtonPressed = true;
               Navigator.of(context).pop();
@@ -174,8 +188,42 @@ extension _CatalogRouteController on _CatalogScreenState {
         _productRouteOpen = false;
       }
     });
+    if (mounted && openCart) {
+      widget.onOpenCart?.call();
+      return;
+    }
     if (mounted && nextProduct != null) {
       await _openProductDetails(nextProduct!);
     }
+  }
+}
+
+class _ProductOpenRoute extends BulkaPageRoute<CatalogProduct> {
+  _ProductOpenRoute({required super.builder, required super.reduceMotion});
+  @override
+  Duration get transitionDuration =>
+      reduceMotion ? Duration.zero : const Duration(milliseconds: 550);
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (reduceMotion || BulkaMotion.reduced(context)) return child;
+    // Keep platform back gestures and the normal reverse transition.
+    if (animation.status != AnimationStatus.forward)
+      return super.buildTransitions(
+        context,
+        animation,
+        secondaryAnimation,
+        child,
+      );
+    return FadeTransition(
+      opacity: animation.drive(
+        CurveTween(curve: const Interval(0, .65, curve: Curves.easeOut)),
+      ),
+      child: child,
+    );
   }
 }

@@ -96,6 +96,7 @@ void main() {
             'phone': '+77012345678',
             'token': 'RequestToken23456',
             'otpDeliveryVersion': 2,
+            'smsProof': <String, Object>{},
           });
           return http.Response(
             jsonEncode({
@@ -305,29 +306,48 @@ void main() {
   );
 
   for (final language in ['ru', 'kk', 'en']) {
-    testWidgets('$language login subtitles and their gap are absent', (
-      tester,
-    ) async {
-      appLanguageNotifier.value = language;
-      await _show(tester);
-      expect(find.text('auth_login_subtitle'.tr), findsNothing);
-      final title = tester.getRect(find.text('auth_login_title'.tr));
-      final phone = tester.getRect(
-        find.byKey(const ValueKey('auth-phone-field')),
-      );
-      final phoneMethod = tester.getRect(
-        find.byKey(const ValueKey('auth-method-phone')),
-      );
-      expect(phoneMethod.top - title.bottom, inInclusiveRange(12, 20));
-      expect(phone.top - phoneMethod.bottom, inInclusiveRange(16, 22));
-      await _tap(tester, find.byKey(const ValueKey('auth-method-password')));
-      expect(find.text('auth_admin_subtitle'.tr), findsNothing);
-      final username = tester.getRect(
-        find.byKey(const ValueKey('auth-admin-username')),
-      );
-      expect(username.top - phoneMethod.bottom, inInclusiveRange(16, 22));
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      '$language phone login puts the logo above the form and terms',
+      (tester) async {
+        appLanguageNotifier.value = language;
+        await _show(tester);
+        expect(find.text('auth_login_subtitle'.tr), findsNothing);
+        expect(find.text('auth_login_title'.tr), findsNothing);
+        final logo = tester.getRect(
+          find.byKey(const ValueKey('auth-brand-logo')),
+        );
+        expect(logo.width, closeTo(168, 1));
+        expect(logo.top, lessThan(160));
+        final phone = tester.getRect(
+          find.byKey(const ValueKey('auth-phone-field')),
+        );
+        expect(phone.top - logo.bottom, inInclusiveRange(18, 28));
+        final alternateLogin = tester.getRect(
+          find.byKey(const ValueKey('auth-method-password')),
+        );
+        expect(alternateLogin.top, greaterThan(phone.bottom));
+        final notice = tester.getRect(find.text('auth_legal_notice'.tr));
+        expect(notice.top, greaterThan(alternateLogin.bottom));
+        expect(
+          find.widgetWithText(TextButton, 'reg_terms_short'.tr),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(TextButton, 'reg_privacy_short'.tr),
+          findsOneWidget,
+        );
+        await _tap(tester, find.byKey(const ValueKey('auth-method-password')));
+        expect(find.text('auth_admin_subtitle'.tr), findsNothing);
+        final username = tester.getRect(
+          find.byKey(const ValueKey('auth-admin-username')),
+        );
+        final adminTitle = tester.getRect(
+          find.byKey(const ValueKey('admin-auth-title')),
+        );
+        expect(username.top - adminTitle.bottom, inInclusiveRange(18, 28));
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       '$language SMS link waiting fits 320px at 200% text and resends',
@@ -479,7 +499,7 @@ void main() {
           .widget<TextField>(find.byKey(const ValueKey('auth-phone-field')))
           .controller!
           .text,
-      '7010000000',
+      '701 000 0000',
     );
     _noLegacy();
     expect(tester.takeException(), isNull);

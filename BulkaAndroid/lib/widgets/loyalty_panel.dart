@@ -19,7 +19,11 @@ class _LoyaltyHistoryButton extends StatelessWidget {
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const Icon(Icons.history, size: 20, color: _bulkaBrown),
+        const BulkaNavIcon(
+          kind: BulkaNavIconKind.history,
+          size: 20,
+          color: _bulkaBrown,
+        ),
         const SizedBox(width: 8),
         Flexible(
           child: Text(
@@ -37,232 +41,329 @@ class _LoyaltyHistoryButton extends StatelessWidget {
   );
 }
 
-class _LoyaltyPanel extends StatelessWidget {
-  const _LoyaltyPanel({
-    required this.api,
-    required this.customer,
-    required this.transactions,
-    required this.onHistoryTap,
-    required this.onQrTap,
-  });
-
-  final BulkaApiClient api;
-  final Customer customer;
+class _PurchaseStamps extends StatelessWidget {
+  const _PurchaseStamps(this.transactions);
   final List<BonusTransaction> transactions;
-  final VoidCallback onHistoryTap;
-  final VoidCallback onQrTap;
-
   @override
   Widget build(BuildContext context) {
     final purchaseCount = _recentPurchaseCount(transactions);
     final firstReward = _RewardState.fromPurchases(purchaseCount, 6);
     final secondReward = _RewardState.fromPurchases(purchaseCount, 12);
-    final tier = customer.tier;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          clipBehavior: Clip.antiAlias,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(BulkaRadii.card),
-            color: _bulkaYellow,
-            gradient: _bulkaGlassGradient,
-            boxShadow: BulkaShadows.raisedCard,
-          ),
-          child: Stack(
-            children: [
-              Column(
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'show_qr_cashier'.tr,
-                              style: const TextStyle(
-                                color: Color(0xFF6D3317),
-                                fontFamily: _descriptionFont,
-                                fontSize: BulkaTypeScale.title,
-                                height: 1.08,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            SizedBox(
-                              width: 184,
-                              height: 54,
-                              child: FilledButton(
-                                onPressed: onQrTap,
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: Colors.white,
-                                  foregroundColor: const Color(0xFF6D3317),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(
-                                      BulkaRadii.control,
-                                    ),
-                                  ),
-                                ),
-                                child: Text(
-                                  'open_qr_btn'.tr,
-                                  style: const TextStyle(
-                                    color: Color(0xFF6D3317),
-                                    fontFamily: _descriptionFont,
-                                    fontSize: BulkaTypeScale.titleSmall,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      InkWell(
-                        key: const ValueKey('qr-preview-button'),
-                        onTap: onQrTap,
-                        borderRadius: BorderRadius.circular(BulkaRadii.card),
-                        child: BulkaHero(
-                          tag: 'qr-${customer.phone}',
-                          child: _InlineQrPreview(api: api, customer: customer),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ],
-          ),
+        _RewardProgress(
+          title: 'reward_6_desc'.tr,
+          remaining: firstReward.remaining,
+          progress: firstReward.progress,
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(0, 22, 0, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (tier == null) ...[
-                _RewardProgress(
-                  title: 'reward_6_desc'.tr,
-                  remaining: firstReward.remaining,
-                  progress: firstReward.progress,
-                ),
-                const SizedBox(height: 22),
-                _RewardProgress(
-                  title: 'reward_12_desc'.tr,
-                  remaining: secondReward.remaining,
-                  progress: secondReward.progress,
-                ),
-                const SizedBox(height: 24),
-                _StampRow(completed: purchaseCount, total: 12),
-                const SizedBox(height: 20),
-              ],
-              _BonusExpiryNotice(api: api),
-              _LoyaltyHistoryButton(onPressed: onHistoryTap),
-            ],
-          ),
+        const SizedBox(height: 22),
+        _RewardProgress(
+          title: 'reward_12_desc'.tr,
+          remaining: secondReward.remaining,
+          progress: secondReward.progress,
         ),
+        const SizedBox(height: 24),
+        _StampRow(completed: purchaseCount, total: 12),
       ],
     );
   }
 }
 
-class _BonusExpiryNotice extends StatefulWidget {
-  const _BonusExpiryNotice({required this.api});
-
-  final BulkaApiClient api;
-
+class _QrLoadingChip extends StatefulWidget {
+  const _QrLoadingChip({super.key, this.codeOnly = false});
+  final bool codeOnly;
   @override
-  State<_BonusExpiryNotice> createState() => _BonusExpiryNoticeState();
+  State<_QrLoadingChip> createState() => _QrLoadingChipState();
 }
 
-class _BonusExpiryNoticeState extends State<_BonusExpiryNotice> {
-  BonusExpirySummary? _summary;
-  Object? _error;
-  bool _loading = true;
-
+class _QrLoadingChipState extends State<_QrLoadingChip>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController shine = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1350),
+  );
   @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (BulkaMotion.reduced(context)) {
+      shine.stop();
+      shine.value = .5;
+    } else if (!shine.isAnimating) {
+      shine.repeat();
+    }
   }
 
-  Future<void> _load() async {
-    if (mounted) {
-      setState(() {
-        _loading = true;
-        _error = null;
-      });
-    }
-    try {
-      final summary = await widget.api.getBonusExpiry();
-      if (mounted) setState(() => _summary = summary);
-    } catch (error) {
-      if (mounted) setState(() => _error = error);
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
+  @override
+  void dispose() {
+    shine.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return Semantics(
-        label: 'bonus_expiry_title'.tr,
-        child: const Center(
-          child: SizedBox.square(
-            dimension: 24,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        ),
-      );
-    }
-    if (_error != null) {
-      return const SizedBox.shrink();
-    }
-    final summary = _summary;
-    final nextExpiry = summary?.nextExpiryAt;
-    if (summary == null ||
-        nextExpiry == null ||
-        summary.amountAtNextExpiry <= 0) {
-      return const SizedBox.shrink();
-    }
-    final message = 'bonus_expiry_message'.trArgs({
-      'amount': formatMoney(summary.amountAtNextExpiry),
-      'date': formatUiDate(context, nextExpiry.toLocal()),
-    });
-    return Semantics(
-      label: message,
-      child: Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFFF4D3),
-          borderRadius: BorderRadius.circular(BulkaRadii.control),
-          border: Border.all(color: const Color(0xFFF3D994)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(Icons.schedule_rounded, color: Color(0xFF8A4C1F)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'bonus_expiry_title'.tr,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+    final code = Container(
+      width: 50,
+      height: 50,
+      decoration: BoxDecoration(
+        color: widget.codeOnly
+            ? const Color(0xffffe7ab)
+            : const Color(0xcfffffff),
+        borderRadius: BorderRadius.circular(widget.codeOnly ? 18 : 12),
+      ),
+    );
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: shine,
+        child: widget.codeOnly
+            ? code
+            : Container(
+                width: 182,
+                height: 66,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xffffdf85),
+                      Color(0xffffc431),
+                      Color(0xffffb409),
+                    ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(message),
-                ],
+                  borderRadius: BorderRadius.circular(36),
+                ),
+                child: Row(
+                  children: [
+                    code,
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: Container(
+                        height: 16,
+                        margin: const EdgeInsets.only(right: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0x91ffffff),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+        builder: (context, child) {
+          final x = shine.value * 4 - 2;
+          return ShaderMask(
+            blendMode: BlendMode.srcATop,
+            shaderCallback: (rect) => LinearGradient(
+              begin: Alignment(x - .65, -.25),
+              end: Alignment(x + .65, .25),
+              colors: const [
+                Color(0x00ffffff),
+                Color(0xafffffff),
+                Color(0x00ffffff),
+              ],
+            ).createShader(rect),
+            child: child,
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _PinnedLoyaltyCard extends StatelessWidget {
+  const _PinnedLoyaltyCard({
+    required this.api,
+    required this.customer,
+    required this.expanded,
+    required this.open,
+  });
+  final BulkaApiClient api;
+  final Customer customer;
+  final ValueNotifier<bool> expanded;
+  final VoidCallback open;
+
+  @override
+  Widget build(BuildContext context) {
+    final balance = "${formatMoney(customer.balance)} Б";
+    final percent = customer.tier?.percent;
+    final detail = percent != null && percent > 0
+        ? 'pinned_qr_reward'.tr.replaceAll('{rate}', '$percent')
+        : balance;
+    return Center(
+      child: TapRegion(
+        onTapOutside: (_) => expanded.value = false,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: expanded,
+          child: BulkaHero(
+            tag: 'qr-${customer.phone}',
+            child: FittedBox(
+              child: _InlineQrPreview(
+                key: ValueKey(customer.phone),
+                api: api,
+                customer: customer,
               ),
             ),
-          ],
+          ),
+          builder: (context, big, preview) {
+            return Semantics(
+              button: true,
+              expanded: big,
+              label: big ? 'open_qr_btn'.tr : 'pinned_guest_card'.tr,
+              child: GestureDetector(
+                key: const ValueKey('qr-preview-button'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (big) {
+                    open();
+                  } else {
+                    expanded.value = true;
+                  }
+                },
+                child: LayoutBuilder(
+                  builder: (context, bounds) {
+                    return TweenAnimationBuilder<double>(
+                      tween: Tween<double>(
+                        begin: big ? 1.0 : 0.0,
+                        end: big ? 1.0 : 0.0,
+                      ),
+                      duration: BulkaMotion.duration(
+                        context,
+                        const Duration(milliseconds: 600),
+                      ),
+                      builder: (context, t, _) {
+                        final u = 1 - t;
+                        final spring = 1 - cos(8 * t) * u * u * u;
+                        final smooth = t * t * (3 - 2 * t);
+                        final wide = min(400.0, bounds.maxWidth);
+                        final compact = min(182.0, wide);
+                        return Container(
+                          width: compact + (wide - compact) * spring,
+                          height: 66 + 46 * spring,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color(0xFFFFDF85),
+                                Color(0xFFFFC431),
+                                Color(0xFFFFB409),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(
+                              36 - 12 * smooth,
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x36875004),
+                                blurRadius: 22,
+                                offset: Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: LayoutBuilder(
+                            builder: (context, box) {
+                              final side = min(
+                                min(box.maxHeight, 50 + 38 * smooth),
+                                min(88.0, box.maxWidth * .34),
+                              );
+                              return Row(
+                                children: [
+                                  SizedBox.square(
+                                    dimension: side,
+                                    child: preview,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Opacity(
+                                      opacity: ((t - .5).abs() * 3).clamp(
+                                        0.0,
+                                        1.0,
+                                      ),
+                                      child: DefaultTextStyle(
+                                        style: const TextStyle(
+                                          fontFamily: _descriptionFont,
+                                          color: Color(0xff51270f),
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                        child: t >= .5
+                                            ? FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment: Alignment.centerLeft,
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Text(
+                                                      'pinned_guest_card'.tr,
+                                                      style: const TextStyle(
+                                                        fontSize: 13,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 5),
+                                                    Text(
+                                                      'pinned_show_qr'.tr,
+                                                      style: const TextStyle(
+                                                        fontSize: 17,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 5),
+                                                    Text(
+                                                      detail,
+                                                      style: const TextStyle(
+                                                        fontSize: 13,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              )
+                                            : FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                  balance,
+                                                  style: const TextStyle(
+                                                    fontSize: 19,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (t > .78)
+                                    const Align(
+                                      alignment: Alignment.topRight,
+                                      child: Padding(
+                                        padding: EdgeInsets.only(top: 5),
+                                        child: CustomPaint(
+                                          size: Size.square(16),
+                                          painter: _ExpandQrPainter(),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -270,7 +371,11 @@ class _BonusExpiryNoticeState extends State<_BonusExpiryNotice> {
 }
 
 class _InlineQrPreview extends StatefulWidget {
-  const _InlineQrPreview({required this.api, required this.customer});
+  const _InlineQrPreview({
+    super.key,
+    required this.api,
+    required this.customer,
+  });
 
   final BulkaApiClient api;
   final Customer customer;
@@ -367,16 +472,7 @@ class _InlineQrPreviewState extends State<_InlineQrPreview> {
           boxShadow: BulkaButtonSurface.softShadow,
         ),
         child: _loading
-            ? const Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    color: _bulkaYellow,
-                    strokeWidth: 3,
-                  ),
-                ),
-              )
+            ? const _QrLoadingChip(codeOnly: true)
             : _token == null
             ? IconButton(
                 onPressed: _refreshForCurrentWindow,
@@ -605,4 +701,32 @@ int _recentPurchaseCount(List<BonusTransaction> transactions) {
     orderKeys.add(key);
   }
   return orderKeys.length;
+}
+
+class _ExpandQrPainter extends CustomPainter {
+  const _ExpandQrPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(9, 2)
+      ..lineTo(14, 2)
+      ..lineTo(14, 7)
+      ..moveTo(14, 2)
+      ..lineTo(2, 14)
+      ..moveTo(2, 9)
+      ..lineTo(2, 14)
+      ..lineTo(7, 14);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = _bulkaBrown
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ExpandQrPainter oldDelegate) => false;
 }

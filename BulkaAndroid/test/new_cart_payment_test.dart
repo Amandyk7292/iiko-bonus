@@ -78,6 +78,7 @@ class _CartApi extends BulkaApiClient {
     DeliveryAddress? deliveryAddress,
     String? promoCode,
     bool useBonuses = false,
+    bool promotionPreview = false,
   }) async => {
     'success': true,
     'subtotal': 35,
@@ -127,6 +128,7 @@ void main() {
   for (final scenario in [
     ('paid', false),
     ('pending', false),
+    ('declined', false),
     ('paid', true),
   ]) {
     final (status, wallet) = scenario;
@@ -231,9 +233,20 @@ void main() {
         expect(api.submittedTotal, 35);
         expect(api.attempts.single, isNot(previousCheckout));
         expect(
-          find.text('Ваш заказ успешно оформлен!'),
+          find.text('Оплата прошла'),
           status == 'paid' ? findsOneWidget : findsNothing,
         );
+        if (status == 'paid') {
+          await tester.pump(const Duration(seconds: 3));
+          await tester.pumpAndSettle();
+          expect(find.byType(CustomerOrdersScreen), findsOneWidget);
+        }
+        if (status == 'declined') {
+          expect(find.text('Оплата не прошла'), findsOneWidget);
+          await tester.pump(const Duration(seconds: 3));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('checkout-submit')),findsOneWidget);
+        }
         expect(cart.items.isEmpty, status == 'paid');
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());

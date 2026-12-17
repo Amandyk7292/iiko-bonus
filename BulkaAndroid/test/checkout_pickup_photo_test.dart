@@ -129,7 +129,7 @@ class _PhotoApi extends BulkaApiClient {
     String? branch,
     String? branchId,
     String? scheduledAt,
-    String? preorderFulfillmentType,
+    bool promotionPreview = false,
     DeliveryAddress? deliveryAddress,
     String? promoCode,
     bool useBonuses = false,

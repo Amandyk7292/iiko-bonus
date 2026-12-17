@@ -14,7 +14,13 @@ extension _CatalogScrollNavigation on _CatalogScreenState {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _catalogSyncScheduled = false;
       if (!mounted || !_catalogScrollController.hasClients) return;
+      _checkNextPage();
       final category = _pendingCategoryScroll;
+      if (_hasMore &&
+          category != null &&
+          category != _catalogAllCategoryKey &&
+          !_allProducts.any((p) => p.category == category))
+        return;
       if (category != null &&
           (category == _catalogAllCategoryKey || _catalogFeedStart != null)) {
         _pendingCategoryScroll = null;
@@ -39,10 +45,11 @@ extension _CatalogScrollNavigation on _CatalogScreenState {
         : null;
     final revision = ++_catalogJumpRevision;
     _catalogIsJumping = true;
-    _activeCatalogCategory.value = category;
+    _moveTab(category, tapped: true);
     _revealActiveCategoryChip(category);
     try {
-      if (BulkaMotion.reduced(context)) {
+      if (BulkaMotion.reduced(context) ||
+          (target - position.pixels).abs() > position.viewportDimension) {
         _catalogScrollController.jumpTo(target);
       } else {
         await _catalogScrollController.animateTo(
@@ -63,6 +70,8 @@ extension _CatalogScrollNavigation on _CatalogScreenState {
     if (!mounted || _catalogIsJumping || !_catalogScrollController.hasClients) {
       return;
     }
+    _checkNextPage();
+    if (_pendingCategoryScroll != null) return;
     final feed = _catalogFeedLayout;
     final start = _catalogFeedStart;
     if (feed == null || start == null || feed.categoryOffsets.isEmpty) return;
@@ -83,7 +92,7 @@ extension _CatalogScrollNavigation on _CatalogScreenState {
       category = feed.categoryOffsets.keys.last;
     }
     if (category == _activeCatalogCategory.value) return;
-    _activeCatalogCategory.value = category;
+    _moveTab(category);
     _revealActiveCategoryChip(category);
   }
 

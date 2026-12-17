@@ -19,6 +19,8 @@ class YandexMapView extends StatefulWidget {
     required this.unavailableLabel,
     this.cityLabel,
     this.onCityTap,
+    this.onLocateTap,
+    this.viewerLocation,
     this.onBranchTap,
     this.directoryMode = false,
     this.trackingPoints = const [],
@@ -41,6 +43,8 @@ class YandexMapView extends StatefulWidget {
   final bool interactive;
   final String? cityLabel;
   final VoidCallback? onCityTap;
+  final VoidCallback? onLocateTap;
+  final LatLng? viewerLocation;
   final bool directoryMode;
   final List<YandexTrackingPoint> trackingPoints;
   final String language;
@@ -55,23 +59,42 @@ class _YandexMapViewState extends State<YandexMapView> {
   late final web.HTMLIFrameElement _frame;
   late final JSFunction _messageListener;
   bool _ready = false;
+  bool _visible = false;
+
+  void _syncPointerEvents() {
+    _frame.style.pointerEvents = _visible && widget.interactive ? 'auto' : 'none';
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.of(context) && (ModalRoute.isCurrentOf(context) ?? true);
+    _syncPointerEvents();
+  }
+
+
+  String get _uri {
+    final mode = widget.trackingPoints.isNotEmpty
+        ? 'tracking'
+        : widget.directoryMode
+        ? 'directory'
+        : 'customer';
+    final prepare = mode == 'directory' ? '&prepare=1' : '';
+    return '$yandexMapUrl?lang=${widget.language}&mode=$mode$prepare';
+  }
 
   @override
   void initState() {
     super.initState();
     _viewType = 'bulka-yandex-map-${identityHashCode(this)}';
     _frame = web.HTMLIFrameElement()
-      ..src =
-          '$yandexMapUrl?lang=${widget.language}&mode=${widget.trackingPoints.isNotEmpty
-              ? 'tracking'
-              : widget.directoryMode
-              ? 'directory'
-              : 'customer'}'
+      ..src = _uri
       ..title = widget.semanticLabel
       ..allow = widget.directoryMode ? "geolocation 'none'" : 'geolocation'
       ..style.width = '100%'
       ..style.height = '100%'
       ..style.border = '0'
+      ..style.pointerEvents = 'none'
       ..style.display = 'block';
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (_) => _frame);
     _messageListener = ((web.Event event) {
@@ -89,7 +112,9 @@ class _YandexMapViewState extends State<YandexMapView> {
         _ready = true;
         _sendState();
       }
+      if (!_visible || (!widget.interactive && widget.directoryMode)) return;
       if (payload['type'] == 'city') widget.onCityTap?.call();
+      if (payload['type'] == 'locate') widget.onLocateTap?.call();
       if (payload['type'] == 'branch' && payload['id'] is String) {
         widget.onBranchTap?.call(payload['id'] as String);
       }
@@ -122,12 +147,7 @@ class _YandexMapViewState extends State<YandexMapView> {
       _frame.allow = widget.directoryMode
           ? "geolocation 'none'"
           : 'geolocation';
-      _frame.src =
-          '$yandexMapUrl?lang=${widget.language}&mode=${widget.trackingPoints.isNotEmpty
-              ? 'tracking'
-              : widget.directoryMode
-              ? 'directory'
-              : 'customer'}';
+      _frame.src = _uri;
     }
     if (oldWidget.semanticLabel != widget.semanticLabel) {
       _frame.title = widget.semanticLabel;
@@ -136,13 +156,20 @@ class _YandexMapViewState extends State<YandexMapView> {
       oldWidget.controller.removeListener(_sendCommand);
       widget.controller.addListener(_sendCommand);
     }
-    _frame.style.pointerEvents = widget.interactive ? 'auto' : 'none';
+    _syncPointerEvents();
     _sendState();
   }
 
   Map<String, Object?> _statePayload() => {
     'type': 'state',
     'cityLabel': widget.cityLabel,
+    if (widget.directoryMode) ...{
+      'showLocate': widget.onLocateTap != null,
+      'viewerLocation': widget.viewerLocation == null
+          ? null
+          : [widget.viewerLocation!.latitude, widget.viewerLocation!.longitude],
+      'reduceMotion': MediaQuery.maybeOf(context)?.disableAnimations ?? false,
+    },
     'mode': widget.trackingPoints.isNotEmpty
         ? 'tracking'
         : widget.directoryMode

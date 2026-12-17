@@ -28,7 +28,6 @@ Future<String?> staffPickImage(StaffApiClient api, {bool tier = false}) async {
 Map<String, String> staffFulfillmentTypes() => {
   'pickup': staffText('Самовывоз', 'Өзімен алып кету', 'Pickup'),
   'delivery': staffText('Доставка', 'Жеткізу', 'Delivery'),
-  'preorder': staffText('Предзаказ', 'Алдын ала тапсырыс', 'Preorder'),
 };
 
 class StaffMenu extends StatefulWidget {
@@ -226,7 +225,7 @@ class _StaffMenuState extends State<StaffMenu> {
       ...override,
       'sort_order': override['sort_order'] ?? 0,
       'fulfillment_types':
-          override['fulfillment_types'] ?? ['pickup', 'delivery', 'preorder'],
+          (override['fulfillment_types'] as List? ?? ['pickup', 'delivery']).where((v) => v == 'pickup' || v == 'delivery').toList(),
     };
     for (final prefix in ['name_translations', 'description_translations']) {
       for (final language in ['ru', 'kk']) {
@@ -484,7 +483,7 @@ class _StaffMenuState extends State<StaffMenu> {
       initial: {
         'is_available': true,
         'sort_order': 0,
-        'fulfillment_types': ['pickup', 'delivery', 'preorder'],
+        'fulfillment_types': ['pickup', 'delivery'],
         ..._factsInitial(row ?? {}),
       },
       save: (values) async {

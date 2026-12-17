@@ -9,7 +9,113 @@ class AddressSelectionScreen extends StatefulWidget {
   State<AddressSelectionScreen> createState() => _AddressSelectionScreenState();
 }
 
-class _AddressSelectionScreenState extends State<AddressSelectionScreen> {
+enum _AddressChange { add, edit, remove }
+
+class _AddressSelectionScreenState extends State<AddressSelectionScreen>
+    with SingleTickerProviderStateMixin {
+  final _list = ScrollController();
+  late final AnimationController _stroke;
+  String? _moving;
+  _AddressChange? _change;
+  @override
+  void dispose() {
+    _stroke.dispose();
+    _list.dispose();
+    super.dispose();
+  }
+
+  Future<void> _animateAddress(
+    String id,
+    _AddressChange change,
+    VoidCallback commit,
+  ) async {
+    if (!mounted) return;
+    final adding = change == _AddressChange.add;
+    final editing = change == _AddressChange.edit;
+    if (adding && _list.hasClients) _list.jumpTo(0);
+    if (BulkaMotion.reduced(context)) {
+      setState(commit);
+      return;
+    }
+    _stroke.duration = Duration(milliseconds: editing ? 365 : 660);
+    setState(() {
+      _moving = id;
+      _change = change;
+      if (adding) commit();
+    });
+    try {
+      if (!adding) {
+        await _stroke.reverse(from: 1).orCancel;
+        if (!mounted) return;
+        setState(commit);
+      }
+      if (change != _AddressChange.remove) {
+        await _stroke.forward(from: 0).orCancel;
+      }
+    } on TickerCanceled {
+      return;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _moving = null;
+          _change = null;
+        });
+      }
+    }
+  }
+
+  Widget _sweep(String id, Widget tile) {
+    if (id != _moving) return tile;
+    return AnimatedBuilder(
+      animation: _stroke,
+      child: tile,
+      builder: (context, child) {
+        const curve = Cubic(.22, .7, .23, 1);
+        final outgoing = _stroke.status == AnimationStatus.reverse;
+        final t = outgoing
+            ? 1 - curve.transform(1 - _stroke.value)
+            : curve.transform(_stroke.value);
+        final size = _change == _AddressChange.edit
+            ? 1.0
+            : Curves.easeInOut.transform(_stroke.value);
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.topLeft,
+            heightFactor: size,
+            child: Stack(
+              children: [
+                ClipRect(clipper: _AddressReveal(t), child: child),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Align(
+                      alignment: Alignment(t * 2 - 1, 0),
+                      child: Container(
+                        key: const ValueKey('address-gold-stroke'),
+                        width: 5,
+                        margin: const EdgeInsets.symmetric(vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xffffbc15),
+                          borderRadius: BorderRadius.circular(6),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x66ffbd36),
+                              blurRadius: 25,
+                              spreadRadius: 8,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   late final AddressRepository _repository;
   List<DeliveryAddress> _addresses = const [];
   String? _selectedId;
@@ -22,6 +128,7 @@ class _AddressSelectionScreenState extends State<AddressSelectionScreen> {
   @override
   void initState() {
     super.initState();
+    _stroke = AnimationController(vsync: this);
     _repository = AddressRepository(api: widget.api);
     _load();
   }
@@ -56,7 +163,7 @@ class _AddressSelectionScreenState extends State<AddressSelectionScreen> {
   }
 
   Future<void> _addAddress() async {
-    if (_continuing) return;
+    if (_continuing || _moving != null || _busyAddressId != null) return;
     await _navigationGate.run(() async {
       BulkaMotion.lightImpact();
       DeliveryLocation? initialLocation;
@@ -122,22 +229,22 @@ class _AddressSelectionScreenState extends State<AddressSelectionScreen> {
         }
       }
       if (!mounted) return;
-      final address = await Navigator.of(context).push<DeliveryAddress>(
-        MaterialPageRoute(
-          builder: (_) => AddressMapScreen(
-            api: widget.api,
-            initialCity: initialLocation?.city,
-            initialLatitude: initialLocation?.latitude,
-            initialLongitude: initialLocation?.longitude,
-          ),
+      final route = MaterialPageRoute<DeliveryAddress>(
+        builder: (_) => AddressMapScreen(
+          api: widget.api,
+          initialCity: initialLocation?.city,
+          initialLatitude: initialLocation?.latitude,
+          initialLongitude: initialLocation?.longitude,
         ),
       );
+      final address = await Navigator.of(context).push(route);
       if (!mounted || address == null) return;
 
       try {
         final saved = await _repository.saveAddress(address);
+        await route.completed;
         if (!mounted) return;
-        setState(() {
+        await _animateAddress(saved.id, _AddressChange.add, () {
           _addresses = [
             saved,
             ..._addresses.where((item) => item.id != saved.id),
@@ -154,7 +261,7 @@ class _AddressSelectionScreenState extends State<AddressSelectionScreen> {
   }
 
   Future<void> _selectAddress(String id) async {
-    if (_continuing) return;
+    if (_continuing || _moving != null || _busyAddressId != null) return;
     BulkaMotion.selection();
     final previous = _selectedId;
     setState(() => _selectedId = id);
@@ -170,51 +277,40 @@ class _AddressSelectionScreenState extends State<AddressSelectionScreen> {
   }
 
   Future<void> _deleteAddress(DeliveryAddress address) async {
-    if (_continuing) return;
+    if (_continuing || _moving != null || _busyAddressId != null) return;
     await _navigationGate.run(() async {
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showModalBottomSheet<bool>(
         context: context,
-        animationStyle: BulkaMotion.reduced(context)
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: false,
+        sheetAnimationStyle: BulkaMotion.reduced(context)
             ? AnimationStyle.noAnimation
             : null,
-        builder: (dialogContext) => BulkaActionDialog(
-          title: Text('delete_address_title'.tr),
-          content: Text(
-            'delete_address_body'.trArgs({'address': address.displayAddress}),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text('cancel_btn'.tr),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              style: TextButton.styleFrom(foregroundColor: _errorRed),
-              child: Text('delete_btn'.tr),
-            ),
-          ],
+        backgroundColor: const Color(0xfffffcf7),
+        barrierColor: const Color(0x63321907),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
         ),
+        builder: (_) => _DeleteAddressSheet(address),
       );
-      if (confirmed != true) return;
-      final previousAddresses = _addresses;
-      final previousSelectedId = _selectedId;
-      final remaining = _addresses
-          .where((item) => item.id != address.id)
-          .toList();
-      setState(() {
-        _addresses = remaining;
-        if (_selectedId == address.id) {
-          _selectedId = remaining.isEmpty ? null : remaining.first.id;
-        }
-      });
+      if (confirmed != true || !mounted) return;
+      setState(() => _busyAddressId = address.id);
       try {
         await _repository.deleteAddress(address.id);
+        if (!mounted) return;
+        setState(() => _busyAddressId = null);
+        await _animateAddress(address.id, _AddressChange.remove, () {
+          _addresses = _addresses
+              .where((item) => item.id != address.id)
+              .toList();
+          if (_selectedId == address.id) {
+            _selectedId = _addresses.firstOrNull?.id;
+          }
+        });
       } catch (error) {
         if (!mounted) return;
-        setState(() {
-          _addresses = previousAddresses;
-          _selectedId = previousSelectedId;
-        });
+        setState(() => _busyAddressId = null);
         ScaffoldMessenger.of(context).showSnackBar(
           bulkaSnackBar(content: Text(localizeErrorMessage(error))),
         );
@@ -225,23 +321,25 @@ class _AddressSelectionScreenState extends State<AddressSelectionScreen> {
   Future<void> _editAddress(DeliveryAddress address) async {
     if (_busyAddressId != null || _continuing) return;
     await _navigationGate.run(() async {
-      final edited = await Navigator.of(context).push<DeliveryAddress>(
-        MaterialPageRoute(
-          builder: (_) =>
-              AddressMapScreen(api: widget.api, initialAddress: address),
-        ),
+      final route = MaterialPageRoute<DeliveryAddress>(
+        builder: (_) =>
+            AddressMapScreen(api: widget.api, initialAddress: address),
       );
+      final edited = await Navigator.of(context).push(route);
       if (!mounted || edited == null) return;
       setState(() => _busyAddressId = address.id);
       try {
         final saved = await _repository.updateAddress(edited);
+        await route.completed;
         if (!mounted) return;
-        setState(() {
+        setState(() => _busyAddressId = null);
+        await _animateAddress(address.id, _AddressChange.edit, () {
           _addresses = [
             for (final item in _addresses)
               if (item.id == saved.id) saved else item,
           ];
         });
+        if (!mounted) return;
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(bulkaSnackBar(content: Text('address_updated'.tr)));
@@ -255,7 +353,7 @@ class _AddressSelectionScreenState extends State<AddressSelectionScreen> {
   }
 
   Future<void> _continue() async {
-    if (_continuing) return;
+    if (_continuing || _moving != null || _busyAddressId != null) return;
     DeliveryAddress? selected;
     for (final address in _addresses) {
       if (address.id == _selectedId) {
@@ -285,119 +383,229 @@ class _AddressSelectionScreenState extends State<AddressSelectionScreen> {
     final selected = _selectedId != null;
     final temporaryGuest = widget.api?.isAuthenticated != true;
     final colors = context.bulkaColors;
-    final scheme = Theme.of(context).colorScheme;
-
+    const ink = Color(0xff502610);
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        toolbarHeight: BulkaLayout.appBarHeight(context),
-        backgroundColor: scheme.surface,
-        centerTitle: true,
-        titleSpacing: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.chevron_left_rounded, size: 34),
-          color: colors.mutedText,
-          tooltip: 'back_tooltip'.tr,
-        ),
-        title: _BulkaPageTitle('select_address_title'.tr),
-        actions: [
-          SizedBox(
-            width: BulkaLayout.appBarSideSlot,
-            child: IconButton(
-              onPressed: _addAddress,
-              icon: const Icon(Icons.add_rounded, size: 32),
-              color: colors.mutedText,
-              tooltip: 'add_address'.tr,
+      backgroundColor: Colors.white,
+      body: Column(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xffffda75), Color(0xffffbb16)],
+              ),
+              image: DecorationImage(
+                image: AssetImage('assets/brand/launch-brandbook-pattern.webp'),
+                fit: BoxFit.cover,
+                opacity: .21,
+              ),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          tooltip: 'back_tooltip'.tr,
+                          icon: const Icon(
+                            Icons.arrow_back_rounded,
+                            color: ink,
+                            size: 22,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            'order_delivery'.tr,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: ink,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: _addAddress,
+                          tooltip: 'add_address'.tr,
+                          icon: const CircleAvatar(
+                            radius: 18,
+                            backgroundColor: Colors.white,
+                            child: Icon(
+                              Icons.add_rounded,
+                              color: ink,
+                              size: 23,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    height: 30,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(30),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+                    child: Text(
+                      AppLang.current == 'kk'
+                          ? 'Қайда жеткізейік?'
+                          : 'Куда доставить?',
+                      style: const TextStyle(
+                        color: ink,
+                        fontSize: 25,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.85,
+                      ),
+                    ),
+                  ),
+                  if (temporaryGuest)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
+                      child: Text(
+                        'guest_address_explanation'.tr,
+                        style: TextStyle(
+                          color: colors.mutedText,
+                          fontSize: BulkaTypeScale.bodySmall,
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: _loading
+                        ? const Center(child: CircularProgressIndicator())
+                        : _loadFailed
+                        ? _AddressState(
+                            icon: Icons.cloud_off_rounded,
+                            title: 'error_generic'.tr,
+                            subtitle: 'error_network'.tr,
+                            actionLabel: 'retry_btn'.tr,
+                            onAction: _load,
+                          )
+                        : _addresses.isEmpty
+                        ? _AddressState(
+                            icon: Icons.location_on_outlined,
+                            title: 'no_addresses'.tr,
+                            subtitle: 'no_addresses_sub'.tr,
+                            actionLabel: 'add_address'.tr,
+                            onAction: _addAddress,
+                          )
+                        : ListView.builder(
+                            controller: _list,
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                            itemCount: _addresses.length + 1,
+
+                            itemBuilder: (context, index) {
+                              if (index == _addresses.length) {
+                                return TextButton.icon(
+                                  onPressed: _addAddress,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: const Color(0xff874315),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 17,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.add_rounded, size: 19),
+                                  label: Text(
+                                    'add_address'.tr,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                );
+                              }
+                              final address = _addresses[index];
+                              return _sweep(
+                                address.id,
+                                _AddressListTile(
+                                  address: address,
+                                  selected: address.id == _selectedId,
+                                  busy: address.id == _busyAddressId,
+                                  onTap: () => _selectAddress(address.id),
+                                  onEdit: () => _editAddress(address),
+                                  onDelete: () => _deleteAddress(address),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 21),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(27),
+                        gradient: LinearGradient(
+                          colors: selected
+                              ? [
+                                  const Color(0xffffda76),
+                                  const Color(0xffffb815),
+                                ]
+                              : [
+                                  const Color(0xffeee8de),
+                                  const Color(0xffeee8de),
+                                ],
+                        ),
+                      ),
+                      child: TextButton(
+                        onPressed: selected && !_continuing ? _continue : null,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size.fromHeight(53),
+                          foregroundColor: ink,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: _continuing
+                            ? const SizedBox.square(
+                                dimension: 21,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: ink,
+                                ),
+                              )
+                            : Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      'continue_btn'.tr,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 18,
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-              child: Text(
-                (temporaryGuest ? 'guest_address_heading' : 'my_addresses').tr,
-                style: TextStyle(
-                  color: scheme.onSurface,
-                  fontFamily: _headingFont,
-                  fontSize: BulkaTypeScale.title,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-            ),
-            if (temporaryGuest)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
-                child: Text(
-                  'guest_address_explanation'.tr,
-                  style: TextStyle(
-                    color: colors.mutedText,
-                    fontSize: BulkaTypeScale.bodySmall,
-                  ),
-                ),
-              ),
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _loadFailed
-                  ? _AddressState(
-                      icon: Icons.cloud_off_rounded,
-                      title: 'error_generic'.tr,
-                      subtitle: 'error_network'.tr,
-                      actionLabel: 'retry_btn'.tr,
-                      onAction: _load,
-                    )
-                  : _addresses.isEmpty
-                  ? _AddressState(
-                      icon: Icons.location_on_outlined,
-                      title: 'no_addresses'.tr,
-                      subtitle: 'no_addresses_sub'.tr,
-                      actionLabel: 'add_address'.tr,
-                      onAction: _addAddress,
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                      itemCount: _addresses.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final address = _addresses[index];
-                        return _AddressListTile(
-                          address: address,
-                          selected: address.id == _selectedId,
-                          busy: address.id == _busyAddressId,
-                          onTap: () => _selectAddress(address.id),
-                          onEdit: () => _editAddress(address),
-                          onDelete: () => _deleteAddress(address),
-                        );
-                      },
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
-              child: SizedBox(
-                width: double.infinity,
-                height: 60,
-                child: GradientButton(
-                  onPressed: selected && !_continuing ? _continue : null,
-                  loading: _continuing,
-                  height: 60,
-                  child: Text(
-                    'continue_btn'.tr,
-                    style: const TextStyle(
-                      fontSize: BulkaTypeScale.title,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -500,12 +708,157 @@ class _AddressListTile extends StatelessWidget {
     return parts.join(' · ');
   }
 
+  Future<void> _showActions(BuildContext context) async {
+    const ink = Color(0xff502610);
+    final office = const {
+      'работа',
+      'офис',
+      'жұмыс',
+      'кеңсе',
+      'work',
+      'office',
+    }.contains(address.title.trim().toLowerCase());
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: false,
+      backgroundColor: const Color(0xfffffcf6),
+      barrierColor: const Color(0x5728140c),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      builder: (sheet) {
+        Widget action(bool delete) {
+          final color = delete ? const Color(0xffb73b27) : ink;
+          return InkWell(
+            onTap: () => Navigator.pop(sheet, delete ? 'delete' : 'edit'),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Icon(
+                    delete ? Icons.delete_outline_rounded : Icons.edit_outlined,
+                    size: 21,
+                    color: color,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      (delete ? 'delete_btn' : 'edit_btn').tr,
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor: const Color(0xffffedbe),
+                      child: CustomPaint(
+                        size: const Size.square(24),
+                        painter: _PlaceOutline(office ? 1 : 0, ink),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            address.title,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: ink,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            address.displayAddress,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xff80695e),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'close_tooltip'.tr,
+                      onPressed: () => Navigator.pop(sheet),
+                      icon: const CircleAvatar(
+                        radius: 16,
+                        backgroundColor: Color(0xfff7f1eb),
+                        child: Icon(Icons.close_rounded, size: 20, color: ink),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(19),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      action(false),
+                      const Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: Color(0xffefe6db),
+                      ),
+                      action(true),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.pop(sheet),
+                  child: Text(
+                    'cancel_btn'.tr,
+                    style: const TextStyle(
+                      color: Color(0xff806557),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (!context.mounted) return;
+    if (result == 'edit') onEdit();
+    if (result == 'delete') onDelete();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
     final scheme = Theme.of(context).colorScheme;
     final savedDetails = _savedDetails;
-    final locationDetails = address.location.fullAddress.trim();
+    final locationDetails = localDeliveryLine(address.location.fullAddress).trim();
     final courierComment = address.courierComment?.trim() ?? '';
     return Semantics(
       button: true,
@@ -517,22 +870,13 @@ class _AddressListTile extends StatelessWidget {
         courierComment,
       ].where((value) => value.isNotEmpty).join('. '),
       child: Material(
-        color: selected
-            ? scheme.secondaryContainer.withValues(alpha: 0.58)
-            : scheme.surface,
-        borderRadius: BorderRadius.circular(16),
+        color: Colors.white,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 68),
-            padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: selected ? colors.brandBrown : colors.cardBorder,
-                width: selected ? 2 : 1.4,
-              ),
+            padding: const EdgeInsets.symmetric(vertical: 19),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: Color(0xffe6dccc))),
             ),
             child: Row(
               children: [
@@ -549,19 +893,21 @@ class _AddressListTile extends StatelessWidget {
                             : TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: _headingFont,
-                          color: scheme.onSurface,
-                          fontSize: 16,
+                          color: selected
+                              ? const Color(0xffa35013)
+                              : const Color(0xff502610),
+                          fontSize: 15,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if (selected && locationDetails.isNotEmpty) ...[
+                      if (locationDetails.isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Text(
                           locationDetails,
                           style: TextStyle(
-                            color: scheme.onSurface,
-                            fontSize: 13,
-                            height: 1.2,
+                            color: colors.mutedText,
+                            fontSize: 12,
+                            height: 1.45,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -576,8 +922,8 @@ class _AddressListTile extends StatelessWidget {
                               : TextOverflow.ellipsis,
                           style: TextStyle(
                             color: colors.mutedText,
-                            fontSize: 13,
-                            height: 1.18,
+                            fontSize: 12,
+                            height: 1.45,
                             fontWeight: FontWeight.w400,
                           ),
                         ),
@@ -588,8 +934,8 @@ class _AddressListTile extends StatelessWidget {
                           '${'courier_comment_label'.tr}: $courierComment',
                           style: TextStyle(
                             color: colors.mutedText,
-                            fontSize: 13,
-                            height: 1.2,
+                            fontSize: 12,
+                            height: 1.45,
                             fontWeight: FontWeight.w400,
                           ),
                         ),
@@ -604,11 +950,13 @@ class _AddressListTile extends StatelessWidget {
                     AnimatedContainer(
                       key: ValueKey('address-selected-indicator-${address.id}'),
                       duration: BulkaMotion.duration(context, BulkaMotion.fast),
-                      width: 26,
-                      height: 26,
+                      width: 22,
+                      height: 22,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: selected ? colors.brandGold : scheme.surface,
+                        color: selected
+                            ? const Color(0xffffc637)
+                            : scheme.surface,
                         border: selected
                             ? null
                             : Border.all(
@@ -619,11 +967,12 @@ class _AddressListTile extends StatelessWidget {
                       child: selected
                           ? Icon(
                               Icons.check_rounded,
-                              size: 20,
+                              size: 16,
                               color: colors.brandBrown,
                             )
                           : null,
                     ),
+                    const SizedBox(width: 6),
                     if (busy)
                       const Padding(
                         padding: EdgeInsets.all(12),
@@ -633,44 +982,234 @@ class _AddressListTile extends StatelessWidget {
                         ),
                       )
                     else
-                      PopupMenuButton<String>(
+                      IconButton(
+                        key: ValueKey('address-menu-${address.id}'),
                         tooltip: 'address_actions'.tr,
-                        icon: const Icon(Icons.more_vert_rounded),
-                        onSelected: (value) {
-                          if (value == 'edit') onEdit();
-                          if (value == 'delete') onDelete();
-                        },
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: 'edit',
-                            child: Row(
-                              children: [
-                                const Icon(Icons.edit_outlined),
-                                const SizedBox(width: 10),
-                                Text('edit_btn'.tr),
-                              ],
-                            ),
+                        onPressed: () => _showActions(context),
+                        icon: const CircleAvatar(
+                          radius: 19,
+                          backgroundColor: Color(0xfffaf6ee),
+                          child: Icon(
+                            Icons.more_horiz,
+                            color: Color(0xff502610),
+                            size: 20,
                           ),
-                          PopupMenuItem(
-                            value: 'delete',
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.delete_outline_rounded,
-                                  color: _errorRed,
-                                ),
-                                const SizedBox(width: 10),
-                                Text('delete_btn'.tr),
-                              ],
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                   ],
                 ),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AddressReveal extends CustomClipper<Rect> {
+  const _AddressReveal(this.progress);
+  final double progress;
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width * progress, size.height);
+  @override
+  bool shouldReclip(_AddressReveal oldClipper) =>
+      progress != oldClipper.progress;
+}
+
+class _DeleteAddressSheet extends StatefulWidget {
+  const _DeleteAddressSheet(this.address);
+  final DeliveryAddress address;
+  @override
+  State<_DeleteAddressSheet> createState() => _DeleteAddressSheetState();
+}
+
+class _DeleteAddressSheetState extends State<_DeleteAddressSheet> {
+  double progress = 0;
+  bool dragging = false;
+  void finish(bool yes) {
+    if (ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context, yes);
+  }
+
+  void reset() => setState(() {
+    dragging = false;
+    progress = 0;
+  });
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xff512710);
+    final a = widget.address;
+    final office = const {
+      'работа',
+      'офис',
+      'жұмыс',
+      'кеңсе',
+      'work',
+      'office',
+    }.contains(a.title.trim().toLowerCase());
+    final duration = dragging || BulkaMotion.reduced(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 250);
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'delete_address_title'.tr,
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.bold,
+                      color: ink,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => finish(false),
+                  icon: const Icon(Icons.close_rounded, color: ink),
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  style: IconButton.styleFrom(
+                    backgroundColor: const Color(0xfff6f0e7),
+                  ),
+                ),
+              ],
+            ),
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 20),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xfff7f0e5),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: const Color(0xffffe8aa),
+                    child: CustomPaint(
+                      size: const Size.square(22),
+                      painter: _PlaceOutline(office ? 1 : 0, ink),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          a.title,
+                          style: const TextStyle(
+                            color: ink,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          a.displayAddress,
+                          style: const TextStyle(
+                            color: Color(0xff795847),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            LayoutBuilder(
+              builder: (context, c) {
+                final travel = c.maxWidth - 58;
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(32),
+                  child: ColoredBox(
+                    color: const Color(0xffffebe5),
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(60, 0, 12, 0),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 58),
+                            child: Center(
+                              child: Text(
+                                'slide_delete_address'.tr,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Color(0xffa33520),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        AnimatedPositioned(
+                          duration: duration,
+                          left: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: progress * c.maxWidth,
+                          child: const ColoredBox(color: Color(0xffffc5b5)),
+                        ),
+                        AnimatedPositioned(
+                          duration: duration,
+                          left: 4 + progress * travel,
+                          child: Semantics(
+                            button: true,
+                            label: 'delete_address_title'.tr,
+                            onTap: () => finish(true),
+                            child: GestureDetector(
+                              key: const ValueKey('delete-slide'),
+                              excludeFromSemantics: true,
+                              dragStartBehavior: DragStartBehavior.down,
+                              onHorizontalDragStart: (_) =>
+                                  setState(() => dragging = true),
+                              onHorizontalDragUpdate: (d) => setState(
+                                () =>
+                                    progress = (progress + d.delta.dx / travel)
+                                        .clamp(0.0, 1.0)
+                                        .toDouble(),
+                              ),
+                              onHorizontalDragCancel: reset,
+                              onHorizontalDragEnd: (_) {
+                                if (progress >= .88) {
+                                  finish(true);
+                                } else {
+                                  reset();
+                                }
+                              },
+                              child: const CircleAvatar(
+                                radius: 25,
+                                backgroundColor: Color(0xffb33721),
+                                child: Icon(
+                                  Icons.arrow_forward_rounded,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: () => finish(false),
+              child: Text(
+                'cancel_btn'.tr,
+                style: const TextStyle(color: ink, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
         ),
       ),
     );

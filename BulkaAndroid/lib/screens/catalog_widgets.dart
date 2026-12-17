@@ -44,7 +44,7 @@ class _CatalogProductImage extends StatelessWidget {
     Widget image = ClipRRect(
       borderRadius: borderRadius,
       child: ColoredBox(
-        color: context.bulkaColors.surfaceCream,
+        color: Colors.white,
         child: Center(
           child: Padding(
             padding: imageUrl.isEmpty ? EdgeInsets.zero : safePadding,
@@ -54,12 +54,7 @@ class _CatalogProductImage extends StatelessWidget {
                 url: imageUrl,
                 fit: BoxFit.cover,
                 photo: true,
-                animate: false,
                 semanticLabel: semanticLabel,
-                loadingPlaceholder: DecoratedBox(
-                  decoration: placeholderDecoration,
-                  child: const _PhotoLoadingIndicator(),
-                ),
                 errorPlaceholder: DecoratedBox(
                   decoration: placeholderDecoration,
                 ),
@@ -76,7 +71,7 @@ class _CatalogProductImage extends StatelessWidget {
         child: image,
       );
     }
-    return AspectRatio(aspectRatio: 1, child: image);
+    return AspectRatio(aspectRatio: _catalogPhotoRatio, child: image);
   }
 }
 
@@ -136,42 +131,30 @@ class _CatalogCategoryChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.bulkaColors;
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
         color: Colors.transparent,
+        shape: const StadiumBorder(),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(BulkaRadii.control),
+          customBorder: const StadiumBorder(),
           child: Container(
-            constraints: BoxConstraints(minWidth: 48, minHeight: height),
-            padding: const EdgeInsets.symmetric(horizontal: 9),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: selected ? _bulkaBrown : colors.mutedText,
-                    fontSize: BulkaTypeScale.bodySmall,
-                    fontFamily: _descriptionFont,
-                    height: 1.2,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  width: 14,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: selected ? colors.brandGold : Colors.transparent,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ],
+            height: height,
+            alignment: Alignment.center,
+            constraints: const BoxConstraints(minWidth: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                color: selected ? Colors.white : _catalogInk,
+                fontSize: 13,
+                fontFamily: _descriptionFont,
+                height: 1.2,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ),
@@ -189,8 +172,10 @@ class _CatalogImageQuantityControl extends StatelessWidget {
     required this.onDecrease,
     required this.onIncrease,
     this.unit = '',
+    this.fullWidth = false,
   });
 
+  final bool fullWidth;
   final num quantity;
   final String unit;
   final bool stopListed;
@@ -201,6 +186,52 @@ class _CatalogImageQuantityControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
+    if (fullWidth && quantity <= 0) {
+      return Semantics(
+        key: const ValueKey('catalog-image-add-semantics'),
+        button: true,
+        enabled: !stopListed,
+        label: 'catalog_add_to_cart'.tr,
+        excludeSemantics: true,
+        child: Material(
+          color: _catalogSun,
+          shape: const StadiumBorder(),
+          child: InkWell(
+            key: const ValueKey('catalog-image-add'),
+            onTap: stopListed ? null : onAdd,
+            customBorder: const StadiumBorder(),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9),
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'catalog_add_to_cart'.tr,
+                        style: const TextStyle(
+                          fontFamily: _descriptionFont,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          color: _catalogInk,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      const Icon(
+                        Icons.add_rounded,
+                        color: _catalogInk,
+                        size: 19,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     if (quantity <= 0) {
       return Semantics(
         key: const ValueKey('catalog-image-add-semantics'),
@@ -241,20 +272,23 @@ class _CatalogImageQuantityControl extends StatelessWidget {
       label: 'catalog_quantity_value'.trArgs({'count': quantity}),
       child: Container(
         key: const ValueKey('catalog-quantity'),
-        height: 50,
-        decoration: BoxDecoration(
-          color: _bulkaYellow,
-          gradient: _bulkaGlassGradient,
-          borderRadius: BorderRadius.circular(BulkaRadii.card),
-          border: Border.all(
-            color: const Color(0xFFE2C995),
-            width: BulkaStrokes.hairline,
-          ),
-          boxShadow: BulkaButtonSurface.softShadow,
-        ),
+        height: fullWidth ? _catalogActionHeight : 50,
+        decoration: fullWidth
+            ? const ShapeDecoration(shape: StadiumBorder(), color: _catalogSun)
+            : BoxDecoration(
+                color: _bulkaYellow,
+                gradient: _bulkaGlassGradient,
+                borderRadius: BorderRadius.circular(BulkaRadii.card),
+                border: Border.all(
+                  color: const Color(0xFFE2C995),
+                  width: BulkaStrokes.hairline,
+                ),
+                boxShadow: BulkaButtonSurface.softShadow,
+              ),
         child: LayoutBuilder(
           builder: (context, constraints) => Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Semantics(
                 button: true,
@@ -262,9 +296,13 @@ class _CatalogImageQuantityControl extends StatelessWidget {
                 child: ExcludeSemantics(
                   child: IconButton(
                     onPressed: onDecrease,
-                    tooltip: 'catalog_decrease_quantity'.tr,
                     style: IconButton.styleFrom(
-                      minimumSize: const Size(44, 48),
+                      minimumSize: fullWidth
+                          ? const Size.square(44)
+                          : const Size(44, 48),
+                      tapTargetSize: fullWidth
+                          ? MaterialTapTargetSize.shrinkWrap
+                          : null,
                       foregroundColor: colors.brandBrown,
                     ),
                     icon: const Icon(Icons.remove_rounded, size: 22),
@@ -274,9 +312,11 @@ class _CatalogImageQuantityControl extends StatelessWidget {
               SizedBox(
                 width: min(
                   unit.isEmpty ? 28.0 : 66.0,
-                  max(20.0, constraints.maxWidth - 100),
+                  fullWidth
+                      ? max(1.0, constraints.maxWidth - 88)
+                      : max(20.0, constraints.maxWidth - 100),
                 ),
-                child: BulkaValueTransition(
+                child: _FlightQuantity(
                   value: quantity,
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
@@ -309,9 +349,14 @@ class _CatalogImageQuantityControl extends StatelessWidget {
                         ? 'catalog_quantity_limit_reached'.trArgs({
                             'count': CartProvider.maxItemQuantity,
                           })
-                        : 'catalog_increase_quantity'.tr,
+                        : null,
                     style: IconButton.styleFrom(
-                      minimumSize: const Size(44, 48),
+                      minimumSize: fullWidth
+                          ? const Size.square(44)
+                          : const Size(44, 48),
+                      tapTargetSize: fullWidth
+                          ? MaterialTapTargetSize.shrinkWrap
+                          : null,
                       foregroundColor: colors.brandBrown,
                     ),
                     icon: const Icon(Icons.add_rounded, size: 22),
@@ -372,7 +417,7 @@ class _CatalogSkeletonCatalogState extends State<_CatalogSkeletonCatalog>
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  const spacing = 14.0;
+                  const spacing = _CatalogFeedLayout.spacing;
                   final columnCount = constraints.maxWidth >= 980
                       ? 4
                       : constraints.maxWidth >= 620
@@ -551,6 +596,170 @@ class _CatalogSkeletonBox extends StatelessWidget {
     return AnimatedBuilder(
       animation: source,
       builder: (context, _) => box(source.value),
+    );
+  }
+}
+
+class _FlightQuantity extends StatelessWidget {
+  const _FlightQuantity({required this.value, required this.child});
+  final num value;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final tile = context.findAncestorStateOfType<_FlightCardState>();
+    if (tile == null) return BulkaValueTransition(value: value, child: child);
+    return AnimatedBuilder(
+      animation: tile._pulse,
+      child: child,
+      builder: (_, number) {
+        final p =
+            _flightEase.transform(min(1.0, tile._pulse.value * 390 / 310)) * 3;
+        final y = (tile._reverse ? -9.0 : 9.0) * max(0.0, 1 - p);
+        final scale = p < 1
+            ? 0.75 + .46 * p
+            : p < 2
+            ? 1.21 - .21 * (p - 1)
+            : 1.0;
+        return Transform.translate(
+          offset: Offset(0, y),
+          child: Transform.scale(scale: scale, child: number),
+        );
+      },
+    );
+  }
+}
+
+class _CategoryInk extends CustomPainter {
+  _CategoryInk(this.state, this.selected) : super(repaint: state._tabMotion);
+  final _CatalogScreenState state;
+  final String selected;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = state._categoryChipKeys[selected]?.currentContext
+        ?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final left = box
+        .localToGlobal(Offset.zero, ancestor: box.parent as RenderObject)
+        .dx;
+    final end = Rect.fromLTWH(left, 0, box.size.width - 4, size.height);
+    final start = state._tabStart ?? end;
+    final t = state._tabMotion.value;
+    final u = t * t * (3 - 2 * t);
+    final rect = Rect.lerp(start, end, u)!;
+    final s = sin(pi * u);
+    final paint = Paint()..color = _catalogInk;
+
+    final shape = Rect.fromCenter(
+      center: rect.center,
+      width: rect.width - (rect.width - 25) * s,
+      height: rect.height - 14 * s,
+    );
+    state._tabCurrent = shape;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(shape, const Radius.circular(100)),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CategoryInk old) =>
+      old.selected != selected || old.state != state;
+}
+
+class _TabSkeleton extends StatefulWidget {
+  const _TabSkeleton({required this.height});
+  final double height;
+  @override
+  State<_TabSkeleton> createState() => _TabSkeletonState();
+}
+
+class _TabSkeletonState extends State<_TabSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final _shine = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (BulkaMotion.reduced(context)) {
+      _shine.stop();
+    } else if (!_shine.isAnimating) {
+      _shine.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _shine.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = widget.height;
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _shine,
+        builder: (context, child) => ShaderMask(
+          blendMode: BlendMode.srcATop,
+          shaderCallback: (r) {
+            final x = _shine.value * 3.4 - 1.7;
+            return LinearGradient(
+              begin: Alignment(x - .6, 0),
+              end: Alignment(x + .6, 0),
+              colors: const [
+                Color(0x00ffffff),
+                Color(0x55ffffff),
+                Color(0x00ffffff),
+              ],
+            ).createShader(r);
+          },
+          child: child,
+        ),
+        child: ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.centerLeft,
+            maxWidth: double.infinity,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  key: const ValueKey('catalog-loading-all'),
+                  height: h,
+                  alignment: Alignment.center,
+                  constraints: const BoxConstraints(minWidth: 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: const ShapeDecoration(
+                    color: _catalogInk,
+                    shape: StadiumBorder(),
+                  ),
+                  child: Text(
+                    'catalog_view_all'.tr,
+                    style: const TextStyle(
+                      fontFamily: _descriptionFont,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                      color: Colors.transparent,
+                    ),
+                  ),
+                ),
+                for (final width in [88.0, 69.0, 174.0, 70.0, 105.0, 88.0])
+                  Container(
+                    width: width,
+                    height: h,
+                    margin: const EdgeInsets.only(left: 4),
+                    decoration: const ShapeDecoration(
+                      color: Color(0x50fff8e9),
+                      shape: StadiumBorder(),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

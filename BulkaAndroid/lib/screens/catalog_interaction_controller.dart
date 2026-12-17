@@ -74,7 +74,6 @@ Future<BakeryLocation?> resolveCatalogDeliveryBranch(
 extension _CatalogInteractionController on _CatalogScreenState {
   String get _catalogMenuTitle => switch (_orderType) {
     'delivery' => 'order_delivery'.tr,
-    'preorder' => 'order_preorder'.tr,
     _ => 'order_pickup'.tr,
   };
 
@@ -116,10 +115,12 @@ extension _CatalogInteractionController on _CatalogScreenState {
     Iterable<CatalogProduct> source, {
     required bool includeSearch,
     required bool includeFavorites,
+    _CatalogFilterResult? preview,
   }) {
     final candidates = source.where((p) {
       // Use the same branch availability flag as the product's order button.
-      if (_onlyInStock && p.isStopListed) return false;
+      if ((preview?.onlyInStock ?? _onlyInStock) && p.isStopListed)
+        return false;
       final matchesFavorite =
           !includeFavorites ||
           !_favoritesOnly ||
@@ -128,13 +129,14 @@ extension _CatalogInteractionController on _CatalogScreenState {
       final normalizedAllergens = p.allergens
           .map(normalizeCatalogSearch)
           .toSet();
-      final matchesDiet = _dietaryFilters.every(
+      final matchesDiet = (preview?.dietaryTags ?? _dietaryFilters).every(
         (tag) => normalizedTags.contains(normalizeCatalogSearch(tag)),
       );
-      final avoidsAllergens = _excludedAllergens.every(
-        (allergen) =>
-            !normalizedAllergens.contains(normalizeCatalogSearch(allergen)),
-      );
+      final avoidsAllergens = (preview?.excludedAllergens ?? _excludedAllergens)
+          .every(
+            (allergen) =>
+                !normalizedAllergens.contains(normalizeCatalogSearch(allergen)),
+          );
       return matchesFavorite && matchesDiet && avoidsAllergens;
     }).toList();
     final products = !includeSearch || _searchQuery.trim().isEmpty
@@ -163,11 +165,14 @@ extension _CatalogInteractionController on _CatalogScreenState {
         }
         break;
     }
-    return _stopListedLast(products);
+    return catalogProductsWithStopListLast(
+      products,
+      prioritizeHits:
+          _sort == _CatalogSort.menu &&
+          (!includeFavorites || !_favoritesOnly) &&
+          (!includeSearch || _searchQuery.trim().isEmpty),
+    );
   }
-
-  List<CatalogProduct> _stopListedLast(Iterable<CatalogProduct> source) =>
-      catalogProductsWithStopListLast(source);
 
   List<String> get _availableDietaryTags =>
       _allProducts
@@ -182,6 +187,13 @@ extension _CatalogInteractionController on _CatalogScreenState {
         ..sort();
 
   Future<void> _openFilterModal() async {
+    // Filter options must include tags from off-screen categories.
+    while (mounted && _hasMore && !_usingCachedMenu && _activeMenuLoads == 0) {
+      final count = _allProducts.length;
+      await _nextPage();
+      if (!mounted || count >= _allProducts.length) break;
+    }
+    if (!mounted || !_wasActive) return;
     await _navigationGate.run(() async {
       final result = await showModalBottomSheet<_CatalogFilterResult>(
         context: context,
@@ -192,16 +204,21 @@ extension _CatalogInteractionController on _CatalogScreenState {
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
         sheetAnimationStyle: BulkaMotion.sheetStyle(context),
-        builder: (sheetContext) => FractionallySizedBox(
-          heightFactor: 0.9,
-          child: _CatalogFilterScreen(
-            initialSort: _sort,
-            initialOnlyInStock: _onlyInStock,
-            dietaryTags: _availableDietaryTags,
-            allergens: _availableAllergens,
-            initialDietaryTags: _dietaryFilters,
-            initialExcludedAllergens: _excludedAllergens,
-          ),
+        builder: (sheetContext) => _CatalogFilterScreen(
+          count: (draft) => _hasMore
+              ? null
+              : _applyActiveProductFilters(
+                  _allProducts,
+                  includeSearch: true,
+                  includeFavorites: true,
+                  preview: draft,
+                ).length,
+          initialSort: _sort,
+          initialOnlyInStock: _onlyInStock,
+          dietaryTags: _availableDietaryTags,
+          allergens: _availableAllergens,
+          initialDietaryTags: _dietaryFilters,
+          initialExcludedAllergens: _excludedAllergens,
         ),
       );
       if (!mounted || result == null) return;
@@ -220,11 +237,11 @@ extension _CatalogInteractionController on _CatalogScreenState {
     _updateCatalogState(() => _searchQuery = '');
   }
 
-  void _resetCatalogFilters() {
+  void _resetCatalogFilters({bool keepQuery = false}) {
     _searchDebounce?.cancel();
-    _searchController.clear();
+    if (!keepQuery) _searchController.clear();
     _updateCatalogState(() {
-      _searchQuery = '';
+      if (!keepQuery) _searchQuery = '';
       _sort = _CatalogSort.menu;
       _onlyInStock = false;
       _dietaryFilters = const {};
@@ -253,6 +270,9 @@ extension _CatalogInteractionController on _CatalogScreenState {
       _openedCategory = category == _catalogAllCategoryKey ? null : category;
     });
     _pendingCategoryScroll = category;
+    _moveTab(category, tapped: true);
+    _revealActiveCategoryChip(category);
+    _checkNextPage();
     _scheduleCatalogScrollSync();
     _pendingClientUri = _openedCategory == null
         ? Uri(path: '/catalog')
@@ -339,32 +359,49 @@ extension _CatalogInteractionController on _CatalogScreenState {
     publishClientRoute(_pendingClientUri!);
   }
 
-  Future<void> _setProductQuantity(CatalogProduct product, num quantity) async {
+  Future<void> _setProductQuantity(
+    CatalogProduct product,
+    num quantity, {
+    ValueChanged<bool>? onConfirmed,
+  }) async {
     if (product.isStopListed) return;
+    final menuScope = _menuEndpoint;
     final cart = context.read<CartProvider>();
     final previous = cart.getQuantity(product.id);
     var requested = quantity;
-    if (requested > previous && !_api.isAuthenticated) {
+    if (requested > previous &&
+        !_api.isAuthenticated &&
+        widget.staff?.canOpenPortal != true) {
       final signedIn =
           await (widget.onRequireAuth?.call() ?? Future.value(false));
-      if (!mounted || !signedIn || !_api.isAuthenticated) return;
+      if (!mounted ||
+          !signedIn ||
+          !_api.isAuthenticated ||
+          _menuEndpoint != menuScope) {
+        return;
+      }
     }
     if (requested != previous && await _productRequiresDetails(product)) {
-      if (mounted) await _openProductDetails(product);
+      if (mounted && _menuEndpoint == menuScope) {
+        await _openProductDetails(product);
+      }
       return;
     }
+    if (!mounted || _menuEndpoint != menuScope) return;
     if (requested > previous && !await _ensureOrderTypeSelected(product)) {
       return;
     }
-    if (!mounted) return;
+    if (!mounted || _menuEndpoint != menuScope) return;
     if (requested > previous && !await _ensureSelectedBranchOpen()) return;
-    if (!mounted) return;
+    if (!mounted || _menuEndpoint != menuScope) return;
     if (previous == 0 && requested > 0 && product.quantityStep < 1) {
       final selectedWeight = await showCatalogWeightPicker(
         context,
         product: product,
       );
-      if (!mounted || selectedWeight == null) return;
+      if (!mounted || _menuEndpoint != menuScope || selectedWeight == null) {
+        return;
+      }
       requested = selectedWeight;
     }
     final next = requested.clamp(0, _catalogProductQuantityLimit(product));
@@ -379,24 +416,35 @@ extension _CatalogInteractionController on _CatalogScreenState {
       }
     } else {
       if (previous == 0) {
+        final wasInCart = cart.getQuantity(product.id) > 0;
         cart.addItem(
           productId: product.id,
           name: product.title,
           price: product.price,
           imageUrl: product.imageUrl,
+          weightGrams: product.weightGrams,
           isStopListed: product.isStopListed,
           quantityStep: product.quantityStep,
           unit: product.unit,
           quantity: next,
         );
-        _api.trackEvent(
-          'add_to_cart',
-          productId: product.id,
-          branchId: _selectedBakeryId,
-          properties: {'price': product.price},
-        );
+        final added = !wasInCart && cart.getQuantity(product.id) > 0;
+        if (added) {
+          _api.trackEvent(
+            'add_to_cart',
+            productId: product.id,
+            branchId: _selectedBakeryId,
+            properties: {'price': product.price},
+          );
+        }
       }
       if (previous > 0) cart.setQuantity(product.id, next);
+    }
+    if (!_productRouteOpen && TickerMode.of(context)) {
+      final actual = cart.getQuantity(product.id);
+      if (actual != previous) {
+        onConfirmed?.call(actual < previous);
+      }
     }
     unawaited(
       next > previous && previous == 0

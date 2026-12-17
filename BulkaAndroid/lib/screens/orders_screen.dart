@@ -1,24 +1,21 @@
 part of '../main.dart';
 
-enum _OrderType { pickup, delivery, preorder }
+enum _OrderType { pickup, delivery }
 
 extension on _OrderType {
   String get wireValue => switch (this) {
     _OrderType.pickup => 'pickup',
     _OrderType.delivery => 'delivery',
-    _OrderType.preorder => 'preorder',
   };
 
   String get label => switch (this) {
     _OrderType.pickup => 'order_pickup'.tr,
     _OrderType.delivery => 'order_delivery'.tr,
-    _OrderType.preorder => 'order_preorder'.tr,
   };
 }
 
 _OrderType _orderTypeFromWire(String? value) => switch (value) {
   'delivery' => _OrderType.delivery,
-  'preorder' => _OrderType.preorder,
   _ => _OrderType.pickup,
 };
 
@@ -37,6 +34,7 @@ class OrdersScreen extends StatefulWidget {
     this.onRequireAuth,
     this.onOpenOrders,
     this.restoreCheckout = true,
+    this.onClose,
     super.key,
   });
 
@@ -53,6 +51,7 @@ class OrdersScreen extends StatefulWidget {
   final Future<bool> Function()? onRequireAuth;
   final Future<void> Function()? onOpenOrders;
   final bool restoreCheckout;
+  final VoidCallback? onClose;
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -62,8 +61,182 @@ class _OrdersScreenState extends State<OrdersScreen> {
   CartProvider? _cartProvider;
   bool _restoreCheckoutPending = false;
   bool _checkoutOpen = false;
+  Timer? _reserveTimer;
+  PendingForteOperation? _reserve;
+  bool _checkingReserve = false;
+  bool _reserveError = false;
+
+  Future<void> _checkReserve({bool resume = false, bool cancel = false}) async {
+    final cart = _cartProvider;
+    if (!_popularVisible ||
+        _checkoutOpen ||
+        _checkingReserve ||
+        cart == null ||
+        widget.customer == null ||
+        !widget.api.isAuthenticated)
+      return;
+    final api = widget.api;
+    final scope = api.sessionCacheScope;
+    final customer = widget.customer?.id;
+    bool current() =>
+        mounted &&
+        identical(api, widget.api) &&
+        customer == widget.customer?.id &&
+        api.sessionCacheScope == scope &&
+        identical(cart, _cartProvider) &&
+        !_checkoutOpen;
+    _reserveTimer?.cancel();
+    _checkingReserve = true;
+    try {
+      await cart.restored;
+      if (!current()) return;
+      final p = await PendingForteOperationStore.load(api);
+      if (!current()) return;
+      if (p == null ||
+          p.cartRevision != cart.checkoutRevision ||
+          cart.items.isEmpty) {
+        if (_reserve != null) {
+          setState(() => _reserve = null);
+          _queueCartQuote(force: true);
+        }
+        return;
+      }
+      setState(() {
+        _reserve = p;
+        _reserveError = false;
+      });
+      var result = cancel
+          ? await api.cancelCartPayment(p.operationId)
+          : resume
+          ? await api.resumeCartPayment(p.operationId)
+          : await api.checkFortePaymentStatus(p.operationId);
+      if (!current()) return;
+      final url = _asString(result['redirectUrl']);
+      if (resume &&
+          url.isNotEmpty &&
+          _popularVisible &&
+          p.cartRevision == cart.checkoutRevision &&
+          result['status'] == 'pending' &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        await Navigator.of(context).push<FortePaymentResult>(
+          MaterialPageRoute(
+            builder: (_) => FortePaymentScreen(
+              api: api,
+              operationId: p.operationId,
+              checkoutId: p.checkoutId,
+              redirectUrl: url,
+            ),
+          ),
+        );
+        if (!current()) return;
+        result = await api.checkFortePaymentStatus(p.operationId);
+      }
+      if (!current()) return;
+      final latest = await PendingForteOperationStore.load(api);
+      if (!current() ||
+          latest?.operationId != p.operationId ||
+          latest?.checkoutId != p.checkoutId)
+        return;
+      final status = _asString(
+        result['paymentStatus'] ?? result['status'],
+      ).toLowerCase();
+      final paid = status == 'paid';
+      if (!paid && !isTerminalForteFailure(status)) {
+        if (resume && url.isEmpty) _reserveError = true;
+        return;
+      }
+      if (paid && cart.checkoutRevision == p.cartRevision)
+        await cart.clearAndWait();
+      if (!current()) return;
+      await PendingForteOperationStore.clear(
+        api,
+        expectedCheckoutId: p.checkoutId,
+      );
+      if (!current()) return;
+      setState(() => _reserve = null);
+      if (!paid && _popularVisible) {
+        try {
+          await _loadPopularProducts();
+        } catch (_) {}
+      }
+      if (current()) _queueCartQuote(force: true);
+    } catch (_) {
+      if (current()) _reserveError = true;
+    } finally {
+      _checkingReserve = false;
+      if (mounted && _reserve != null) {
+        setState(() {});
+        if (_popularVisible)
+          _reserveTimer = Timer(
+            const Duration(seconds: 12),
+            () => _checkReserve(),
+          );
+      }
+    }
+  }
+
+  Widget _reservedCart(CartProvider cart) {
+    final kk = AppLang.current == 'kk';
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        const Icon(Icons.schedule_rounded, size: 44),
+        const SizedBox(height: 16),
+        Text(
+          kk ? 'Тауарлар сізге сақталған' : 'Товары в резерве за вами',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 12),
+        for (final item in cart.items.values)
+          Text('${item.name} × ${item.quantity}'),
+        const SizedBox(height: 16),
+        Text(
+          _reserveError
+              ? (kk
+                    ? 'Төлем күйін тексеру мүмкін болмады.'
+                    : 'Не удалось проверить статус оплаты.')
+              : kk
+              ? 'Банктің жауабын күтеміз. Төлем жойылса, себет автоматты түрде жаңарады.'
+              : 'Ждём ответа банка. Если платёж отменится, корзина обновится автоматически.',
+        ),
+        const SizedBox(height: 24),
+        FilledButton(
+          onPressed: _checkingReserve
+              ? null
+              : () => _checkReserve(resume: true),
+          child: Text('gift_pending_continue'.tr),
+        ),
+        TextButton(
+          onPressed: _checkingReserve ? null : () => _checkReserve(),
+          child: Text('forte_payment_check_status'.tr),
+        ),
+        TextButton(
+          onPressed: _checkingReserve
+              ? null
+              : () => _checkReserve(cancel: true),
+          child: Text(kk ? 'Төлемнен бас тарту' : 'Отменить оплату'),
+        ),
+      ],
+    );
+  }
+
+  String _cartPromoCode = '';
+  int _bonusVersion = 0;
+  int? _requestedBalance;
+  bool _cartUseBonuses = false;
+  _CartQuote? _cartQuote;
+  String? _cartPromoError;
+  String? _cartQuoteError;
+  _CartStockRejection? _cartStockRejection;
+  Object? _cartQuoteKey;
+  int _cartQuoteRevision = 0;
+  bool _cartQuoteLoading = false;
+  bool _cartQuoteNeedsFulfillment = false;
+
+  bool get _usesCartPanel => widget.onClose != null;
   late _LiveRefresh _popularLive;
   bool _popularVisible = false;
+  bool _showSuggestions = false;
   bool _popularLoading = false;
   String? _popularScope;
   String _popularBranchId = '';
@@ -72,6 +245,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   int _fulfillmentLoadRevision = 0;
 
   Future<void> _loadFulfillmentLabel() async {
+    if (_usesCartPanel) return;
     final revision = ++_fulfillmentLoadRevision;
     String label = '';
     if (widget.orderType == 'delivery') {
@@ -114,13 +288,18 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final next = context.read<CartProvider>();
     final wasVisible = _popularVisible;
     _popularVisible = TickerMode.of(context);
+    if (!_popularVisible) _showSuggestions = false;
     if (!wasVisible && _popularVisible) unawaited(_loadFulfillmentLabel());
     final changed = !identical(next, _cartProvider);
     if (changed) {
       _cartProvider?.removeListener(_restoreCheckoutIfReady);
       _cartProvider = next..addListener(_restoreCheckoutIfReady);
     }
-    if ((changed || !wasVisible) && _popularVisible && next.items.isEmpty) {
+    _queueCartQuote();
+    if (changed || !wasVisible) unawaited(_checkReserve());
+    if ((changed || !wasVisible) &&
+        _popularVisible &&
+        (next.items.isEmpty || _usesCartPanel)) {
       _ensurePopularProducts();
     }
   }
@@ -132,6 +311,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
         oldWidget.selectionRevision != widget.selectionRevision ||
         oldWidget.customer != widget.customer) {
       unawaited(_loadFulfillmentLabel());
+      if (_popularVisible) _ensurePopularProducts();
+    }
+    if (oldWidget.customer != null &&
+        oldWidget.customer?.id != widget.customer?.id) {
+      _reserve = null;
+      _resetCartOptions();
     }
     if (!identical(oldWidget.api, widget.api)) {
       _popularLive.dispose();
@@ -142,6 +327,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         _ensurePopularProducts();
       }
     }
+    _queueCartQuote();
   }
 
   @override
@@ -149,6 +335,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     _popularLive.dispose();
     appLanguageNotifier.removeListener(_ensurePopularProducts);
     _cartProvider?.removeListener(_restoreCheckoutIfReady);
+    _reserveTimer?.cancel();
     super.dispose();
   }
 
@@ -167,6 +354,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   void _restoreCheckoutIfReady() {
     final cart = _cartProvider;
+    _queueCartQuote();
     if (mounted && cart?.items.isEmpty == true && TickerMode.of(context)) {
       _ensurePopularProducts();
     }
@@ -187,46 +375,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
     });
   }
 
-  void _showSuccessDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      animationStyle: BulkaMotion.reduced(context)
-          ? AnimationStyle.noAnimation
-          : null,
-      builder: (context) => BulkaActionDialog(
-        title: Text(
-          'checkout_success_title'.tr,
-          style: const TextStyle(fontFamily: _headingFont),
-        ),
-        content: Text(
-          'checkout_success_message'.tr,
-          style: const TextStyle(fontSize: BulkaTypeScale.body),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              if (widget.onExplore != null) widget.onExplore!();
-            },
-            child: const Text(
-              'OK',
-              style: TextStyle(
-                fontFamily: _headingFont,
-                color: _bulkaYellow,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   List<Map<String, dynamic>> _paymentItems(CartProvider cart) =>
       cart.items.values.map((item) => item.toOrderPayload()).toList();
 
   Future<void> _openCheckout(BuildContext context, CartProvider cart) async {
     if (cart.items.isEmpty || _checkoutOpen) return;
+    FocusScope.of(context).unfocus();
     if (widget.customer == null || !widget.api.isAuthenticated) {
       final authenticated = await widget.onRequireAuth?.call() ?? false;
       if (!mounted || !authenticated) return;
@@ -242,6 +396,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('lastAppScreen', 'checkout');
     bool? completed;
+    String? paidOrderId;
+    final scope = widget.api.sessionCacheScope;
     try {
       if (!context.mounted) return;
       final pending = await PendingForteOperationStore.resolveForCheckout(
@@ -252,24 +408,64 @@ class _OrdersScreenState extends State<OrdersScreen> {
       if (cart.checkoutRevision != checkoutCartRevision) {
         throw ApiException('checkout_cart_changed'.tr);
       }
-      completed = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          settings: const RouteSettings(name: 'checkout'),
-          builder: (_) => _CheckoutScreen(
-            api: widget.api,
-            total: cart.totalAmount,
-            cartItems: _paymentItems(cart),
-            cartRevision: checkoutCartRevision,
-            initialCheckoutId: pending?.checkoutId,
-            onSubmit: (details) {
-              if (cart.checkoutRevision != checkoutCartRevision) {
-                throw ApiException('checkout_cart_changed'.tr);
-              }
-              return _createOrder(cart, details);
-            },
-          ),
-        ),
+      final checkout = _CheckoutScreen(
+        api: widget.api,
+        total: cart.totalAmount,
+        cartItems: _paymentItems(cart),
+        pickupPreview: _usesCartPanel ? _PickupPreview.fromCart(cart) : null,
+        cartRevision: checkoutCartRevision,
+        initialCheckoutId: pending?.checkoutId,
+        closeFlow: _usesCartPanel,
+        initialPromoCode: pending == null && _usesCartPanel
+            ? _cartPromoCode
+            : null,
+        initialUseBonuses: pending == null && _cartUseBonuses,
+        initialCartQuote: pending != null
+            ? null
+            : _cartUseBonuses && _requestedBalance != null
+            ? _cartQuote?.withBalance(_requestedBalance!)
+            : _cartQuote,
+        onSubmit: (details) async {
+          if (cart.checkoutRevision != checkoutCartRevision) {
+            throw ApiException('checkout_cart_changed'.tr);
+          }
+          var closed = false;
+          final outcome = await _createOrder(cart, details, (id, wasClosed) {
+            paidOrderId = id;
+            closed = wasClosed;
+          });
+          if (!mounted || scope != widget.api.sessionCacheScope) return FortePaymentOutcome.pending;
+          if (outcome == FortePaymentOutcome.failed && closed) return FortePaymentOutcome.closed;
+          return outcome;
+        },
       );
+      completed = _usesCartPanel
+          ? await showModalBottomSheet<bool>(
+              context: context,
+              isScrollControlled: true,
+              useSafeArea: true,
+              showDragHandle: false,
+              backgroundColor: _storefrontBackground,
+              constraints: BoxConstraints(
+                maxHeight:
+                    MediaQuery.sizeOf(context).height -
+                    max(
+                      MediaQuery.viewPaddingOf(context).top + 12,
+                      (MediaQuery.sizeOf(context).height * 0.08).clamp(
+                        38.0,
+                        72.0,
+                      ),
+                    ),
+              ),
+              routeSettings: const RouteSettings(name: 'checkout'),
+              builder: (_) => checkout,
+            )
+          : await Navigator.of(context).push<bool>(
+              MaterialPageRoute(
+                settings: const RouteSettings(name: 'checkout'),
+                builder: (_) => checkout,
+              ),
+            );
     } on ApiException catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -278,10 +474,28 @@ class _OrdersScreenState extends State<OrdersScreen> {
       }
     } finally {
       _checkoutOpen = false;
+      if (mounted) unawaited(_checkReserve());
       await prefs.setString('lastAppScreen', 'main');
     }
-    if (!context.mounted || completed != true) return;
-    _showSuccessDialog(context);
+    if (!context.mounted) return;
+    if (completed == false) widget.onClose?.call();
+    if (completed != true) {
+      if (_popularVisible && cart.items.values.any((i) => i.isStopListed)) {
+        try {
+          await _loadPopularProducts();
+        } catch (_) {}
+        if (!mounted) return;
+      }
+      _queueCartQuote(force: true);
+      return;
+    }
+    setState(_resetCartOptions);
+    if (scope != widget.api.sessionCacheScope) return;
+    widget.onClose?.call();
+    if (!context.mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => CustomerOrdersScreen(api: widget.api, initialOrderId: paidOrderId),
+    ));
   }
 
   Future<void> _confirmClear(BuildContext context, CartProvider cart) async {
@@ -291,7 +505,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ? AnimationStyle.noAnimation
           : null,
       builder: (dialogContext) => Dialog(
-        backgroundColor: Colors.white,
+        backgroundColor: _storefrontBackground,
         insetPadding: const EdgeInsets.symmetric(horizontal: 38),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(BulkaRadii.control),
@@ -372,16 +586,46 @@ class _OrdersScreenState extends State<OrdersScreen> {
         ),
       ),
     );
-    if (shouldClear == true) cart.clear();
+    if (shouldClear == true) {
+      cart.clear();
+      if (mounted) {
+        setState(_resetCartOptions);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final cart = context.watch<CartProvider>();
     final isEmpty = cart.items.isEmpty;
+    if (_usesCartPanel &&
+        isEmpty &&
+        (!_showSuggestions || _popularProducts.isEmpty)) {
+      return _compactEmptyCart(context);
+    }
 
     return Scaffold(
       backgroundColor: _storefrontBackground,
+      appBar: _usesCartPanel
+          ? AppBar(
+              primary: false,
+              automaticallyImplyLeading: false,
+              leadingWidth: 112,
+              leading: isEmpty
+                  ? null
+                  : TextButton(
+                      onPressed: () => _confirmClear(context, cart),
+                      child: Text('cart_clear'.tr),
+                    ),
+              actions: [
+                IconButton(
+                  onPressed: widget.onClose,
+                  tooltip: 'close_tooltip'.tr,
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            )
+          : null,
       body: SafeArea(
         bottom: false,
         child: BulkaMotionSwitcher(
@@ -392,6 +636,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
             key: ValueKey(isEmpty ? 'cart-empty-body' : 'cart-items-body'),
             child: isEmpty
                 ? _buildEmptyState(context)
+                : _reserve?.cartRevision == cart.checkoutRevision
+                ? _reservedCart(cart)
                 : _buildCartItems(context, cart),
           ),
         ),
@@ -399,31 +645,123 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
   }
 
+  void _resetCartOptions() {
+    _showSuggestions = false;
+    _cartPromoCode = '';
+    _bonusVersion++;
+    _requestedBalance = null;
+    _cartUseBonuses = false;
+    _queueCartQuote();
+  }
+
+  Widget _buildCartExtras(BuildContext context, CartProvider cart) {
+    final productIds = cart.items.values.map((item) => item.id).toSet();
+    final suggestions = _popularProducts
+        .where((item) => !productIds.contains(item.id))
+        .take(4)
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (suggestions.isNotEmpty) ...[
+          _CheckoutLabel('cart_add_to_order'.tr),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 206,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: suggestions.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, index) {
+                final product = suggestions[index];
+                return _CartPopularProductCard(
+                  product: product,
+                  onAdd: () => _addSuggestedProduct(product),
+                  onTap: () => widget.onOpenProduct?.call(product.id),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
+        _buildCartPromo(context),
+        _buildCartQuoteFeedback(context),
+        const SizedBox(height: 16),
+        _CartSummaryRow(
+          label: 'cart_products_subtotal'.tr,
+          amount: _cartMoney(_cartQuote?.subtotal ?? cart.totalAmount),
+        ),
+        if ((_cartQuote?.discount ?? 0) > 0)
+          _CartSummaryRow(
+            label: 'checkout_discount'.tr,
+            amount: '−${_cartMoney(_cartQuote!.discount)}',
+          ),
+        if (_cartUseBonuses && _requestedBalance != null)
+          _CartSummaryRow(
+            label: 'cart_bonus_to_spend'.tr,
+            amount: _selectedBonus > 0
+                ? '−${_cartMoney(_selectedBonus)}'
+                : _cartMoney(0),
+          ),
+        if (widget.orderType == 'delivery' &&
+            _cartStockRejection == null &&
+            cart.items.values.every((item) => !item.isStopListed))
+          _CartSummaryRow(
+            label: 'checkout_delivery_fee'.tr,
+            amount: _cartQuote?.deliveryFee == null
+                ? widget.customer != null && widget.api.isAuthenticated
+                      ? 'cart_quote_calculating'.tr
+                      : 'cart_delivery_at_checkout'.tr
+                : _cartQuote!.deliveryFee == 0
+                ? 'checkout_delivery_free'.tr
+                : _cartMoney(_cartQuote!.deliveryFee!),
+          ),
+      ],
+    );
+  }
+
   Widget _buildCartItems(BuildContext context, CartProvider cart) {
     final items = cart.items.values.toList();
-    final hasUnavailableItems = items.any((item) => item.isStopListed);
+    final rejected = _cartStockRejection;
+    final rejectedId = rejected?.productIdIn(items);
+    final unavailableNames = items
+        .where((item) => item.isStopListed)
+        .map((item) => item.name)
+        .toSet();
+    final unavailableName = unavailableNames.singleOrNull;
+    final availabilityMessage =
+        rejected?.message ??
+        (unavailableName == null
+            ? null
+            : _CartStockRejection(productName: unavailableName).message);
 
     return Column(
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: IconButton(
-            onPressed: () => _confirmClear(context, cart),
-            tooltip: 'cart_clear'.tr,
-            icon: const Icon(Icons.delete_outline_rounded),
+        if (!_usesCartPanel)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: IconButton(
+              onPressed: () => _confirmClear(context, cart),
+              tooltip: 'cart_clear'.tr,
+              icon: const Icon(Icons.delete_outline_rounded),
+            ),
           ),
-        ),
         Expanded(
           child: _AnimatedCartList(
             items: items,
+            footer: _usesCartPanel ? _buildCartExtras(context, cart) : null,
             itemBuilder: (context, item) {
-              return _CartProductCard(
+              final rejectedItem = item.id == rejectedId;
+              final unavailable =
+                  item.isStopListed || (rejectedItem && rejected!.outOfStock);
+              return _CartProductRow(
                 item: item,
+                unavailable: unavailable,
                 onDecrease: () => cart.setQuantity(
                   item.cartKey,
                   item.quantity - item.increment,
                 ),
-                onIncrease: item.isStopListed
+                onIncrease: unavailable || rejectedItem
                     ? null
                     : () => cart.setQuantity(
                         item.cartKey,
@@ -435,17 +773,35 @@ class _OrdersScreenState extends State<OrdersScreen> {
         ),
         Padding(
           padding: EdgeInsets.only(
-            bottom: BulkaLayout.bottomNavigationExtent(context),
+            bottom: _usesCartPanel
+                ? BulkaLayout.safeBottomInset(context)
+                : BulkaLayout.bottomNavigationExtent(context),
           ),
           child: _CartCheckoutBar(
-            total: cart.totalAmount,
-            hasUnavailableItems: hasUnavailableItems,
+            total: (_cartQuote?.total ?? cart.totalAmount) - _selectedBonus,
+            compact: _usesCartPanel,
+            hasUnavailableItems: unavailableNames.isNotEmpty,
+            availabilityMessage: availabilityMessage,
             orderType: widget.orderType,
             fulfillmentLabel: _fulfillmentLabel,
             returnOrderType: widget.returnOrderType,
             onReturnToOrderType: widget.onReturnToOrderType,
             onChooseOrderType: widget.onChooseOrderType,
-            onCheckout: hasUnavailableItems
+            onCheckout:
+                unavailableNames.isNotEmpty ||
+                    rejected != null ||
+                    _cartPromoError != null ||
+                    (_cartUseBonuses &&
+                        (_requestedBalance == null ||
+                            (_cartQuote == null &&
+                                !_cartQuoteNeedsFulfillment))) ||
+                    (_usesCartPanel &&
+                        widget.orderType == 'delivery' &&
+                        widget.customer != null &&
+                        widget.api.isAuthenticated &&
+                        (_cartQuoteLoading ||
+                            _cartQuote?.deliveryFee == null &&
+                                !_cartQuoteNeedsFulfillment))
                 ? null
                 : () => _openCheckout(context, cart),
           ),

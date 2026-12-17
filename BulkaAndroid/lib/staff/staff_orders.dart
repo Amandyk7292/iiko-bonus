@@ -380,7 +380,16 @@ class _StaffOrdersState extends State<StaffOrders> {
       final report = Map<String, dynamic>.from(result['report'] as Map);
       final revenue = (report['revenue'] as num?)?.toDouble() ?? 0;
       final count = (report['orders'] as num?)?.toInt() ?? 0;
-      final channels = staffRows(report['channels']);
+      var channels = staffRows(report['channels']);
+      final legacy = channels.where((r) => r['kind'] == 'preorder').firstOrNull;
+      if (legacy != null) {
+        final pickup = channels.where((r) => r['kind'] == 'pickup').firstOrNull;
+        channels = [
+          ...channels.where((r) => r['kind'] != 'pickup' && r['kind'] != 'preorder'),
+          {'kind':'pickup', for (final field in ['orders','revenue']) field:
+            ((legacy[field] as num?) ?? 0) + ((pickup?[field] as num?) ?? 0)},
+        ];
+      }
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -413,10 +422,9 @@ class _StaffOrdersState extends State<StaffOrders> {
                 ),
                 Text('Выручка · $count завершённых заказов'),
                 const SizedBox(height: 16),
-                for (final entry in const {
+                for (final entry in {
                   'delivery': 'Доставка',
                   'pickup': 'Самовывоз',
-                  'preorder': 'Предзаказы',
                   'other': 'Прочее',
                 }.entries)
                   Builder(

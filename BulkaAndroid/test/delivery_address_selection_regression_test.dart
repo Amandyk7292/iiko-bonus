@@ -68,8 +68,9 @@ final _street = find.byKey(const ValueKey('delivery-address-search'));
 Future<void> _open(
   WidgetTester tester,
   _AddressApi api,
-  ValueChanged<DeliveryAddress?> onSave,
-) async {
+  ValueChanged<DeliveryAddress?> onSave, {
+  DeliveryAddress? initial,
+}) async {
   tester.view.physicalSize = const Size(390, 700);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -83,8 +84,11 @@ Future<void> _open(
             onPressed: () async => onSave(
               await Navigator.of(context).push<DeliveryAddress>(
                 MaterialPageRoute(
-                  builder: (_) =>
-                      AddressMapScreen(api: api, initialCity: 'Актау'),
+                  builder: (_) => AddressMapScreen(
+                    initialAddress: initial,
+                    api: api,
+                    initialCity: 'Актау',
+                  ),
                 ),
               ),
             ),
@@ -100,6 +104,11 @@ Future<void> _open(
 
 Future<void> _fill(WidgetTester tester, {String? street}) async {
   if (street != null) await tester.enterText(_street, street);
+  tester.testTextInput.hide();
+  await tester.pump();
+  await tester.tap(find.text('Уточнить адрес'));
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.pump();
   await tester.enterText(find.byType(TextFormField).first, 'Дом');
   await tester.enterText(find.byType(TextFormField).at(1), '14');
   tester.testTextInput.hide();
@@ -116,11 +125,80 @@ Future<void> _save(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('editing keeps address identity and details', (tester) async {
+    final api = _AddressApi();
+    addTearDown(api.dispose);
+    DeliveryAddress? saved;
+    await _open(
+      tester,
+      api,
+      (address) => saved = address,
+      initial: const DeliveryAddress(
+        id: 'keep',
+        title: 'Studio',
+        house: '14',
+        apartment: '37',
+        isDefault: true,
+        location: DeliveryLocation(
+          city: 'Актау',
+          address: 'Батыр',
+          latitude: 43.661,
+          longitude: 51.173,
+        ),
+      ),
+    );
+    expect(find.text('Мои места'), findsOneWidget);
+    expect(find.text('Studio'), findsOneWidget);
+    await tester.tap(find.text('Работа'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Сохранить изменения'));
+    await tester.pumpAndSettle();
+    expect(saved?.id, 'keep');
+    expect(saved?.title, 'Работа');
+    expect(saved?.apartment, '37');
+    expect(saved?.isDefault, true);
+  });
   setUp(() {
     appLanguageNotifier.value = 'ru';
     SharedPreferences.setMockInitialValues({});
   });
 
+  for (final kk in [false, true]) {
+    testWidgets('places 07 custom address kk=$kk', (tester) async {
+      appLanguageNotifier.value = kk ? 'kk' : 'ru';
+      final api = _AddressApi()..failReverse = true;
+      addTearDown(api.dispose);
+      DeliveryAddress? saved;
+      await _open(tester, api, (address) => saved = address);
+      _map(tester).onTap!(const LatLng(43.661, 51.173));
+      await tester.pumpAndSettle();
+      await tester.enterText(_street, 'Батыр, улица Жана, 14');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(kk ? 'Мекенжайды нақтылау' : 'Уточнить адрес'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(kk ? 'Менің орындарым' : 'Мои места'), findsOneWidget);
+      await tester.tap(find.text(kk ? 'Жұмыс' : 'Работа'));
+      await tester.pumpAndSettle();
+      final title = find.byType(TextFormField).first;
+      expect(
+        tester.widget<TextFormField>(title).controller!.text,
+        kk ? 'Жұмыс' : 'Работа',
+      );
+      await tester.tap(find.text(kk ? 'Басқа' : 'Другое'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextFormField>(title).controller!.text, isEmpty);
+      await tester.enterText(title, 'Studio');
+      await tester.enterText(find.byType(TextFormField).at(1), '14');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('guest_address_use_action'.tr));
+      await tester.pumpAndSettle();
+      expect(saved?.title, 'Studio');
+    });
+  }
   testWidgets(
     'a visible chosen pin and manual street save when reverse geocoding fails',
     (tester) async {

@@ -174,6 +174,13 @@ class DeliveryLocation {
   String get fullAddress => '$localizedCity, $address';
 }
 
+final _localAddressArea = RegExp(r'^(?:казахстан|қазақстан|казахстанская республика|республика казахстан|қазақстан республикасы|(?:г\.?|город)?\s*(?:актау|ақтау|aktau)(?:\s+(?:қаласы|г\.?))?|городская администрация актау|актау городская администрация|ақтау қалалық әкімдігі|мангистауская обл(?:\.|асть)?|маңғыстау облысы|mangystau region)$',caseSensitive:false);
+
+String localDeliveryLine(String raw) => raw.split(',')
+  .map((s)=>s.trim())
+  .where((s)=>s.isNotEmpty && !_localAddressArea.hasMatch(s))
+  .join(', ');
+
 class DeliveryAddress {
   const DeliveryAddress({
     required this.id,
@@ -204,9 +211,9 @@ class DeliveryAddress {
   }
 
   String get displayAddress {
-    final parts = <String>[location.fullAddress];
+    final parts = <String>[localDeliveryLine(location.fullAddress)];
     if (house.trim().isNotEmpty) parts.add(house.trim());
-    return parts.join(', ');
+    return parts.where((s)=>s.isNotEmpty).join(', ');
   }
 
   bool get hasValidCoordinates =>
@@ -452,11 +459,7 @@ String _localizedValue(String fallback, Map<String, String> values) {
   final russian = values['ru']?.trim() ?? '';
   if (russian.isNotEmpty) return russian;
   if (fallback.trim().isNotEmpty) return fallback.trim();
-  for (final code in const ['kk', 'en']) {
-    final value = values[code]?.trim() ?? '';
-    if (value.isNotEmpty) return value;
-  }
-  return '';
+  return values['kk']?.trim() ?? '';
 }
 
 Map<String, dynamic> _localizedContentJson({
@@ -484,5 +487,5 @@ Map<String, dynamic> _localizedContentJson({
 
 String _localizedFallback(Object? raw, Map<String, String> names) {
   if (raw is String && raw.trim().isNotEmpty) return raw.trim();
-  return names['ru'] ?? names['kk'] ?? names['en'] ?? '';
+  return names['ru'] ?? names['kk'] ?? '';
 }

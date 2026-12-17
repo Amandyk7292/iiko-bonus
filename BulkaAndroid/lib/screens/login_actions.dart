@@ -22,7 +22,7 @@ extension _LoginScreenActions on _LoginScreenState {
   }
 
   Future<void> _login() async {
-    if (_phoneController.text.length != 10 || _loading) return;
+    if (!_hasValidPhone || _loading || _needsPhoneCheck) return;
     if (_passwordController.text.isEmpty) {
       _update(() => _error = 'auth_password_required'.tr);
       return;
@@ -36,11 +36,16 @@ extension _LoginScreenActions on _LoginScreenState {
     _update(() {
       _loading = false;
       _error = error;
+      if (error == 'error_login'.tr) _passwordRejections++;
     });
   }
 
   Future<void> _startPhoneConfirmation() async {
-    if (_phoneController.text.length != 10 || _loading) return;
+    if (!_hasValidPhone || _loading) return;
+    if (_needsPhoneCheck || _phoneFirstRegistration) {
+      await _continuePhoneAuthentication();
+      return;
+    }
     if (_flow == _CustomerAuthFlow.passwordReset) {
       await _requestRecoveryLink();
       return;
@@ -115,6 +120,74 @@ extension _LoginScreenActions on _LoginScreenState {
     }
   }
 
+  Future<void> _continuePhoneAuthentication() async {
+    final revision = ++_authRequestRevision;
+    final isResend = _phoneFirstRegistration;
+    FocusManager.instance.primaryFocus?.unfocus();
+    _update(() {
+      _loading = true;
+      _error = null;
+    });
+    final result = await widget.onStartPhoneAuthentication!(
+      _fullPhone,
+      _newRequestToken(),
+    );
+    if (!mounted || revision != _authRequestRevision) return;
+    _update(() => _loading = false);
+    if (!result.isSuccess) {
+      _update(() => _error = result.error ?? 'error_send_code'.tr);
+      return;
+    }
+    switch (result.nextStep) {
+      case 'password':
+        if (isResend) _selectFlow(_CustomerAuthFlow.login);
+        _update(() => _phonePasswordReady = true);
+        return;
+      case 'password_setup':
+        _selectFlow(_CustomerAuthFlow.passwordReset);
+        return;
+    }
+    if (!result.isAutomatic ||
+        result.channel != 'sms' ||
+        result.codeLength != 6) {
+      _update(() => _error = 'error_send_code'.tr);
+      return;
+    }
+    _update(() {
+      _flow = _CustomerAuthFlow.registration;
+      _phoneFirstRegistration = true;
+      _otpStep = true;
+      _otpController.clear();
+      _otpIsAutomatic = true;
+      _otpChannel = 'sms';
+      _otpCodeLength = 6;
+    });
+    _scheduleOtpRetry(result.retryAfterSeconds);
+  }
+
+  Future<void> _completePhoneRegistrationPassword() async {
+    if (_loading || !_newPasswordStep) return;
+    final validationError = _passwordValidationError(confirm: true);
+    if (validationError != null) {
+      _update(() => _error = validationError);
+      return;
+    }
+    final revision = ++_authRequestRevision;
+    _update(() {
+      _loading = true;
+      _error = null;
+    });
+    final error = await widget.onSetRegistrationPassword!(
+      _passwordController.text,
+    );
+    if (!mounted || revision != _authRequestRevision) return;
+    _update(() {
+      _loading = false;
+      _error = error;
+      _registerStep = error == null;
+    });
+  }
+
   void _scheduleOtpRetry(int seconds) {
     _otpRetryTimer?.cancel();
     _update(() => _otpRetrySeconds = seconds.clamp(0, 86400));
@@ -140,15 +213,22 @@ extension _LoginScreenActions on _LoginScreenState {
     );
     if (!mounted || revision != _authRequestRevision) return;
     if (error == null) {
+      FocusManager.instance.primaryFocus?.unfocus();
       _otpRetryTimer?.cancel();
       _update(() {
         _loading = false;
         _error = null;
-        _registerStep = true;
+        if (_phoneFirstRegistration) {
+          _otpStep = false;
+          _newPasswordStep = true;
+        } else {
+          _registerStep = true;
+        }
       });
       return;
     }
     _update(() {
+      _otpController.clear();
       _loading = false;
       _error = error;
     });
@@ -185,14 +265,12 @@ extension _LoginScreenActions on _LoginScreenState {
       _update(() => _error = 'reg_err_name'.tr);
       return;
     }
-    if (!_termsAccepted) {
-      _update(() => _error = 'reg_err_terms'.tr);
+    if (_dateProblem != null) {
+      _update(() => _error = _dateProblem);
       return;
     }
-    final email = _emailController.text.trim();
-    if (email.isNotEmpty &&
-        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-      _update(() => _error = 'invalid_email'.tr);
+    if (!_termsAccepted) {
+      _update(() => _error = 'reg_err_terms'.tr);
       return;
     }
     _update(() {
@@ -209,7 +287,6 @@ extension _LoginScreenActions on _LoginScreenState {
         surname: _surnameController.text.trim(),
         gender: _selectedGender,
         birthdate: _birthdateForApi,
-        email: email.isEmpty ? null : email,
         cashierInviteToken: _cashierInviteToken,
       );
     } else {
@@ -221,6 +298,25 @@ extension _LoginScreenActions on _LoginScreenState {
       _loading = false;
       _error = error;
     });
+  }
+
+  String? get _dateProblem {
+    final value = _birthdate;
+    if (value == null || value.isEmpty) return null;
+    final bad = 'reg_date_invalid'.tr;
+    if (!RegExp(r'^\d{2}\.\d{2}\.\d{4}$').hasMatch(value)) return bad;
+    final parts = value.split('.').map(int.parse).toList();
+    final day = parts[0], month = parts[1], year = parts[2];
+    final now = DateTime.now().toUtc().add(const Duration(hours: 5));
+    final date = DateTime.utc(year, month, day);
+    if (year < now.year - 100 || date.isAfter(now)) {
+      return 'reg_date_range'.tr.replaceAll(
+        '{year}',
+        (now.year - 100).toString(),
+      );
+    }
+    if (date.day != day || date.month != month) return bad;
+    return null;
   }
 
   String? get _birthdateForApi {

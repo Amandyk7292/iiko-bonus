@@ -4,8 +4,15 @@ enum _CashierScannerStatus { loading, running, denied, unavailable, paused }
 
 /// Browser scanner: an invitation is returned once, after strict URL validation.
 class CashierQrScanner extends StatefulWidget {
-  const CashierQrScanner({this.camera, this.decode, this.cancelled, super.key});
+  const CashierQrScanner({
+    this.lookup,
+    this.camera,
+    this.decode,
+    this.cancelled,
+    super.key,
+  });
 
+  final Future<CashierInviteDetails> Function(String token)? lookup;
   final CashierLiveCamera? camera;
   final Future<String?> Function(CashierCameraFrame)? decode;
   final ValueListenable<bool>? cancelled;
@@ -25,6 +32,9 @@ class _CashierQrScannerState extends State<CashierQrScanner>
   bool _finished = false;
   bool _starting = false;
   bool _invalidQr = false;
+  bool _verifying = false;
+  bool _lookupFailed = false;
+  CashierInviteDetails? _matched;
 
   @override
   void initState() {
@@ -92,7 +102,11 @@ class _CashierQrScannerState extends State<CashierQrScanner>
     if (!mounted || _finished) return;
     if (_status == _CashierScannerStatus.paused) return;
     _stop();
-    setState(() => _status = _CashierScannerStatus.paused);
+    setState(() {
+      _status = _CashierScannerStatus.paused;
+      _matched = null;
+      _verifying = false;
+    });
   }
 
   Future<void> _start() async {
@@ -109,6 +123,7 @@ class _CashierQrScannerState extends State<CashierQrScanner>
     setState(() {
       _status = _CashierScannerStatus.loading;
       _invalidQr = false;
+      _lookupFailed = false;
     });
     try {
       await Future.wait([
@@ -164,7 +179,39 @@ class _CashierQrScannerState extends State<CashierQrScanner>
         if (!_invalidQr) setState(() => _invalidQr = true);
         return;
       }
-      _finish(raw.trim());
+      final lookup = widget.lookup;
+      if (lookup == null) {
+        _finish(raw.trim());
+        return;
+      }
+      final token = PendingCashierInvite.tokenFromUri(uri)!;
+      _stop();
+      final attempt = _revision;
+      bool current() =>
+          mounted && !_finished && attempt == _revision && _foreground;
+      setState(() {
+        _invalidQr = false;
+        _verifying = true;
+      });
+      try {
+        final details = await lookup(token);
+        if (!current()) return;
+        if (details.token != token || details.name.trim().isEmpty)
+          throw const FormatException();
+        setState(() {
+          _matched = details;
+          _verifying = false;
+        });
+        await Future<void>.delayed(const Duration(milliseconds: 1550));
+        if (current()) _finish(raw.trim());
+      } catch (_) {
+        if (!current()) return;
+        setState(() {
+          _lookupFailed = true;
+          _verifying = false;
+          _status = _CashierScannerStatus.unavailable;
+        });
+      }
     } catch (_) {
       if (!mounted || _finished || revision != _revision) return;
       _stop();

@@ -108,7 +108,7 @@ class _PromosScreenState extends State<PromosScreen> {
         sheetAnimationStyle: BulkaMotion.sheetStyle(context),
         useRootNavigator: true,
         isScrollControlled: true,
-        backgroundColor: Colors.white,
+        backgroundColor: _storefrontBackground,
         barrierColor: Colors.black.withValues(alpha: 0.52),
         builder: (sheetContext) => _PromoDetailsSheet(
           group: group,
@@ -137,12 +137,12 @@ class _PromosScreenState extends State<PromosScreen> {
         )
         .toList(growable: false);
     return Scaffold(
-      backgroundColor: scheme.surface,
+      backgroundColor: _storefrontBackground,
       appBar: AppBar(
         toolbarHeight: BulkaLayout.appBarHeight(context),
         automaticallyImplyLeading: false,
         centerTitle: true,
-        backgroundColor: scheme.surface,
+        backgroundColor: _storefrontBackground,
         title: _BulkaPageTitle('nav_promos'.tr),
       ),
       body: SafeArea(
@@ -670,7 +670,7 @@ class _PromotionQrDialog extends StatelessWidget {
     final colors = context.bulkaColors;
     return Dialog(
       insetPadding: const EdgeInsets.all(24),
-      backgroundColor: Colors.white,
+      backgroundColor: _storefrontBackground,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(BulkaRadii.sheet),
       ),
@@ -721,7 +721,7 @@ class _PromotionQrDialog extends StatelessWidget {
                   child: QrImageView(
                     key: const ValueKey('promotion-qr'),
                     data: value,
-                    backgroundColor: Colors.white,
+                    backgroundColor: _storefrontBackground,
                     errorCorrectionLevel: QrErrorCorrectLevel.H,
                     eyeStyle: QrEyeStyle(
                       eyeShape: QrEyeShape.square,

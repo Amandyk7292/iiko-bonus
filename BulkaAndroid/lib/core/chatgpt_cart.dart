@@ -52,44 +52,35 @@ abstract final class PendingChatGptCartLink {
   }
 }
 
-String _chatGptCartText(String ru, String kk, String en) =>
-    switch (AppLang.current) {
-      'kk' => kk,
-      'en' => en,
-      _ => ru,
-    };
+String _chatGptCartText(String ru, String kk) =>
+    AppLang.current == 'kk' ? kk : ru;
 
 String _chatGptCartError(String? code) => switch (code) {
   'ONLINE_ORDERING_DISABLED' => _chatGptCartText(
     'Онлайн-заказы временно недоступны. Попробуйте позже.',
     'Онлайн тапсырыстар уақытша қолжетімсіз. Кейінірек көріңіз.',
-    'Online ordering is temporarily unavailable. Please try again later.',
   ),
   'CHATGPT_CART_EXPIRED' => _chatGptCartText(
     'Ссылка на корзину истекла. Создайте новую в ChatGPT.',
     'Себет сілтемесінің мерзімі аяқталды. ChatGPT-те жаңасын жасаңыз.',
-    'This cart link has expired. Create a new one in ChatGPT.',
   ),
   'CHATGPT_CART_UNAVAILABLE' => _chatGptCartText(
     'Товары или варианты изменились. Обновите корзину в ChatGPT.',
     'Тауарлар немесе нұсқалар өзгерді. ChatGPT-тегі себетті жаңартыңыз.',
-    'Products or options have changed. Update your cart in ChatGPT.',
   ),
   'CHATGPT_CART_CHANGED' => _chatGptCartText(
     'Корзина изменилась. Откройте ссылку ещё раз и проверьте товары.',
     'Себет өзгерді. Сілтемені қайта ашып, тауарларды тексеріңіз.',
-    'The cart has changed. Reopen the link and review its items.',
   ),
   _ => _chatGptCartText(
     'Не удалось открыть корзину. Создайте новую ссылку в ChatGPT.',
     'Себетті ашу мүмкін болмады. ChatGPT-те жаңа сілтеме жасаңыз.',
-    'Could not open this cart. Create a new link in ChatGPT.',
   ),
 };
 
 String _chatGptOptionTitle(Object? value) {
   if (value is Map) {
-    return _asString(value[AppLang.current] ?? value['ru'] ?? value['en']);
+    return _asString(value[AppLang.current] ?? value['ru'] ?? value['kk']);
   }
   return _asString(value);
 }
@@ -120,7 +111,7 @@ class ChatGptCartDraft {
         json['currency'] != 'KZT' ||
         branchJson['id'] is! String ||
         _asString(branchJson['id']).trim().isEmpty ||
-        !const {'pickup', 'delivery', 'preorder'}.contains(orderType) ||
+        !const {'pickup', 'delivery'}.contains(orderType) ||
         expiresAt == null ||
         raw is! List ||
         raw.isEmpty ||

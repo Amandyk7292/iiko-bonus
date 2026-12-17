@@ -115,30 +115,6 @@ class _StaffProductOptionsState extends State<StaffProductOptions> {
           minimum: 1,
           maximum: 500,
         ),
-        StaffField(
-          'minLeadHours',
-          staffText(
-            'Заказать заранее, часов',
-            'Алдын ала тапсырыс, сағат',
-            'Minimum lead time, hours',
-          ),
-          type: 'number',
-          required: true,
-          minimum: 0,
-          maximum: 8760,
-        ),
-        StaffField(
-          'maxAdvanceDays',
-          staffText(
-            'Максимум заранее, дней',
-            'Алдын ала ең көп, күн',
-            'Maximum advance, days',
-          ),
-          type: 'number',
-          required: true,
-          minimum: 1,
-          maximum: 365,
-        ),
       ],
       initial: _configuration,
       save: (values) async {

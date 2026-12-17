@@ -135,14 +135,14 @@ Widget loginApp({
 );
 
 Future<void> submitProfile(WidgetTester tester) async {
-  final name = find.widgetWithText(TextField, 'Имя');
+  final name = find.widgetWithText(TextField, 'Имя *');
   await tester.ensureVisible(name);
   await tester.enterText(name, 'Покупатель');
   final consent = find.byKey(const ValueKey('registration-consent'));
   await tester.ensureVisible(consent);
   await tester.tap(consent);
-  await tester.ensureVisible(find.text('Далее'));
-  await tester.tap(find.text('Далее'));
+  await tester.ensureVisible(find.text('Создать аккаунт'));
+  await tester.tap(find.text('Создать аккаунт'));
   await tester.pumpAndSettle();
 }
 
@@ -391,6 +391,9 @@ void main() {
         ),
       );
       await registrationForm(tester);
+      await tester.ensureVisible(find.text('Мне помог сотрудник'));
+      await tester.tap(find.text('Мне помог сотрудник'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(
         find.byKey(const ValueKey('cashier-invite-scan')),
       );
@@ -443,6 +446,9 @@ void main() {
         ),
       );
       await registrationForm(tester);
+      await tester.ensureVisible(find.text('Мне помог сотрудник'));
+      await tester.tap(find.text('Мне помог сотрудник'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(
         find.byKey(const ValueKey('cashier-invite-scan')),
       );
@@ -487,6 +493,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(loginApp(onSubmitted: (_) {}, textScale: 1.7));
     await registrationForm(tester);
+    await tester.ensureVisible(find.text('Мне помог сотрудник'));
+    await tester.tap(find.text('Мне помог сотрудник'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(
       find.byKey(const ValueKey('cashier-registration-field')),
     );

@@ -41,7 +41,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Выйти'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Выйти'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Да'));
     await tester.pumpAndSettle();
 
     expect(logoutCalls, 1);

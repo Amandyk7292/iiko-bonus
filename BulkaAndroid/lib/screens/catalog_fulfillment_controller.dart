@@ -55,7 +55,7 @@ extension _CatalogFulfillmentController on _CatalogScreenState {
     if (selectedId.isNotEmpty) _branchLive.request(immediate: true);
   }
 
-  Future<void> _selectFulfillmentSource() async {
+  Future<void> _selectFulfillmentSource({LatLng? origin}) async {
     await _navigationGate.run(() async {
       final orderType = _orderType;
       if (orderType == 'delivery') {
@@ -86,7 +86,8 @@ extension _CatalogFulfillmentController on _CatalogScreenState {
       }
       final selected = await Navigator.of(context).push<String>(
         MaterialPageRoute(
-          builder: (_) => LocationsScreen(orderType: orderType, api: _api),
+          builder: (_) =>
+              LocationsScreen(orderType: orderType, api: _api, origin: origin),
         ),
       );
       if (!mounted ||

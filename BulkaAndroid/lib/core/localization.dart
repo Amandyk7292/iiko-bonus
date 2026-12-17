@@ -40,8 +40,6 @@ class AppLang {
     switch (name) {
       case 'Қазақша':
         return 'kk';
-      case 'English':
-        return 'en';
       default:
         return 'ru';
     }
@@ -51,8 +49,6 @@ class AppLang {
     switch (code) {
       case 'kk':
         return 'Қазақша';
-      case 'en':
-        return 'English';
       default:
         return 'Русский';
     }
@@ -62,8 +58,6 @@ class AppLang {
     switch (code) {
       case 'kk':
         return 'Kz';
-      case 'en':
-        return 'En';
       default:
         return 'Ru';
     }
@@ -73,8 +67,6 @@ class AppLang {
     switch (code) {
       case 'kk':
         return 'Қазақша';
-      case 'en':
-        return 'English';
       default:
         return 'Русский';
     }

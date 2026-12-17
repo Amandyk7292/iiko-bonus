@@ -8,8 +8,10 @@ Widget buildCheckoutScreenForTest({
   Future<FortePaymentOutcome> Function()? onSubmit,
   Future<XFile?> Function()? capturePickupPhoto,
   ValueChanged<String?>? onPickupPhotoSubmitted,
+  bool closeFlow=false,
   String? initialCheckoutId,
 }) => _CheckoutScreen(
+  closeFlow:closeFlow,
   api: api,
   total: total,
   cartItems: cartItems,
@@ -30,6 +32,11 @@ class _CheckoutScreen extends StatefulWidget {
     this.initialCheckoutId,
     this.cartRevision,
     this.capturePickupPhoto,
+    this.closeFlow = false,
+    this.initialPromoCode,
+    this.initialUseBonuses = false,
+    this.initialCartQuote,
+    this.pickupPreview,
   });
 
   final BulkaApiClient api;
@@ -37,6 +44,11 @@ class _CheckoutScreen extends StatefulWidget {
   final List<Map<String, dynamic>> cartItems;
   final Future<FortePaymentOutcome> Function(_CheckoutDetails details) onSubmit;
   final String? initialCheckoutId;
+  final bool closeFlow;
+  final String? initialPromoCode;
+  final bool initialUseBonuses;
+  final _CartQuote? initialCartQuote;
+  final _PickupPreview? pickupPreview;
   final String? cartRevision;
   final Future<XFile?> Function()? capturePickupPhoto;
 
@@ -98,18 +110,20 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
   bool _savedCardsResolved = false;
   bool _payWithNewCard = false;
   int _discount = 0;
-  bool _useBonuses = false;
+  late bool _useBonuses = widget.initialUseBonuses;
   int? _bonusAvailable;
   int _bonusMaximum = 0;
   int _bonusSpent = 0;
   int? _quotedTotal;
+  int? _quotedSubtotal;
+  int? _quotedDeliveryFee;
   String? _deliveryQuoteToken;
   String? _quoteError;
   int _branchTimezoneOffsetMinutes = 300;
   int _quoteRevision = 0;
   String _checkoutId = _newCheckoutId();
 
-  bool get _isPreorder => _orderType == _OrderType.preorder;
+  bool get _pickupSheet => widget.closeFlow;
   bool get _usesDelivery => _orderType == _OrderType.delivery;
   String _draftKey(String base) =>
       customerPreferenceKey(base, widget.api.sessionCacheScope);
@@ -231,7 +245,6 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
       serverNow?.toUtc() ?? DateTime.now().toUtc(),
       offset,
     );
-    final selectedType = orderType ?? _orderType;
     final today = DateTime(branchNow.year, branchNow.month, branchNow.day);
     final slotDay = DateTime(local.year, local.month, local.day);
     final dayOffset = slotDay.difference(today).inDays;
@@ -242,7 +255,7 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
         : formatUiDate(context, local);
     return _PickupSlot(
       label:
-          '${selectedType == _OrderType.preorder || dayOffset != 0 ? '$dayLabel, ' : ''}${_clockLabel(local)}–${_clockLabel(end)}',
+          '${dayOffset != 0 ? '$dayLabel, ' : ''}${_clockLabel(local)}–${_clockLabel(end)}',
       value: startsAt.toIso8601String(),
       startsAt: local,
       endsAt: end,
@@ -273,7 +286,7 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
       final slots = await widget.api.getFulfillmentSlots(
         branchId: location.id,
         orderType: _orderType.wireValue,
-        days: _orderType == _OrderType.preorder ? 7 : 1,
+        days: 1,
         productIds: widget.cartItems
             .map((item) => _asString(item['id']))
             .toList(),
@@ -316,7 +329,6 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
     final prefs = await SharedPreferences.getInstance();
     await Future.wait([
       prefs.setString('selected_order_type', _orderType.wireValue),
-      prefs.setString(_draftKey('checkout_preorder_fulfillment'), 'pickup'),
       prefs.setString(_draftKey('checkout_promo'), _promoController.text),
       prefs.setString(_draftKey('checkout_comment'), _commentController.text),
       if (_scheduledSlot == null)
@@ -366,7 +378,6 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
                   location.deliveryEnabled &&
                   location.city.trim().toLowerCase() ==
                       address.location.city.trim().toLowerCase() &&
-                  (!_isPreorder || location.preorderEnabled) &&
                   location.latitude != null &&
                   location.longitude != null,
             )
@@ -488,23 +499,12 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
       // Present the sheet immediately; cached slots stay visible during refresh.
       unawaited(_loadScheduleOptions());
       if (!mounted) return;
-      DateTime? selectedDay;
-      if (_isPreorder) {
-        selectedDay = await showModalBottomSheet<DateTime>(
-          context: context,
-          sheetAnimationStyle: BulkaMotion.sheetStyle(context),
-          isScrollControlled: true,
-          backgroundColor: Colors.white,
-          builder: (sheetContext) => _liveScheduleSheet(calendar: true),
-        );
-        if (!mounted || selectedDay == null) return;
-      }
       final selected = await showModalBottomSheet<_PickupSlot>(
         context: context,
         sheetAnimationStyle: BulkaMotion.sheetStyle(context),
         isScrollControlled: true,
-        backgroundColor: Colors.white,
-        builder: (sheetContext) => _liveScheduleSheet(day: selectedDay),
+        backgroundColor: _storefrontBackground,
+        builder: (sheetContext) => _liveScheduleSheet(),
       );
       if (mounted && selected != null) {
         final current = _scheduleOptions.value
@@ -650,7 +650,6 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
         useBonuses: submittedUseBonuses,
         bonusSpent: submittedBonusSpent,
         deliveryQuoteToken: _deliveryQuoteToken,
-        preorderFulfillmentType: _isPreorder ? 'pickup' : null,
         branch: _usesDelivery ? null : _branch,
         branchId: _usesDelivery ? null : _branchId,
         scheduledAt: _usesDelivery ? null : _scheduledSlot!.value,
@@ -679,6 +678,10 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
       // that same idempotent checkout until payment is terminal.
       setState(() => _pickupPhotoLocked = true);
       final outcome = await widget.onSubmit(details);
+      if (!mounted) return;
+      if (outcome != FortePaymentOutcome.pending && ModalRoute.of(context)?.isCurrent == true) {
+        await _showPaymentDot(context, outcome, details.expectedTotal?.round());
+      }
       if (mounted && outcome == FortePaymentOutcome.paid) {
         final prefs = await SharedPreferences.getInstance();
         await Future.wait([
@@ -701,7 +704,7 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
           // Keep the id while Forte is still pending so a retry resumes the
           // same idempotent operation. A terminal failure clears the pending
           // record and is the only safe point to issue a new checkout id.
-          if (outcome == FortePaymentOutcome.failed) {
+          if (outcome == FortePaymentOutcome.failed || outcome == FortePaymentOutcome.closed) {
             _checkoutId = _newCheckoutId();
             unawaited(
               Future.wait([
@@ -712,14 +715,25 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
             );
           }
         });
+        if ((outcome == FortePaymentOutcome.closed || outcome == FortePaymentOutcome.pending) &&
+            ModalRoute.of(context)?.isCurrent == true && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(bulkaSnackBar(content: Text(localizeErrorMessage(error))));
+      final stockRejection = _checkoutCartRejection(error);
+      if (stockRejection == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          bulkaSnackBar(content: Text(localizeErrorMessage(error))),
+        );
+      }
       setState(() {
         _isSubmitting = false;
+        if (stockRejection != null) {
+          _quoteError = stockRejection.message;
+          _quoteValid = false;
+        }
         if (error is ApiException &&
             error.code == 'PERSONAL_ACCOUNT_INSUFFICIENT') {
           _accountRefreshRevision++;
@@ -763,3 +777,4 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
   @override
   Widget build(BuildContext context) => _buildCheckoutScreen(context);
 }
+

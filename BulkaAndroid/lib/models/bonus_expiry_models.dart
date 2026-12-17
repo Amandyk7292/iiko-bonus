@@ -42,6 +42,17 @@ class BonusExpirySummary {
         .fold(0.0, (sum, bucket) => sum + bucket.amount);
   }
 
+  List<MapEntry<DateTime, double>> upcomingDays(DateTime now) {
+    final totals = <DateTime, double>{};
+    for (final bucket in buckets) {
+      if (!bucket.expiresAt.isAfter(now) || bucket.amount <= 0) continue;
+      final kz = bucket.expiresAt.toUtc().add(const Duration(hours: 5));
+      final date = DateTime.utc(kz.year, kz.month, kz.day);
+      totals[date] = (totals[date] ?? 0) + bucket.amount;
+    }
+    return totals.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+  }
+
   factory BonusExpirySummary.fromJson(Map<String, dynamic> json) =>
       BonusExpirySummary(
         currentBalance: _asDouble(json['currentBalance']),

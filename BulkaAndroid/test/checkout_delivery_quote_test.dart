@@ -34,6 +34,7 @@ class _DeliveryQuoteApi extends BulkaApiClient {
   final requestedAddresses = <String>[];
   bool directoryFails = false;
   String? quoteError;
+  ApiException? quoteFailure;
   Completer<Map<String, dynamic>>? pending;
 
   @override
@@ -87,6 +88,7 @@ class _DeliveryQuoteApi extends BulkaApiClient {
     DeliveryAddress? deliveryAddress,
     String? promoCode,
     bool useBonuses = false,
+    bool promotionPreview = false,
   }) async {
     expect(orderType, 'delivery');
     expect(scheduledAt, isNull);
@@ -94,6 +96,7 @@ class _DeliveryQuoteApi extends BulkaApiClient {
     expect(branchId, isNull);
     final address = deliveryAddress!;
     requestedAddresses.add(address.id);
+    if (quoteFailure case final error?) throw error;
     if (quoteError != null) {
       throw ApiException(
         quoteError!,
@@ -120,6 +123,7 @@ Future<_DeliveryQuoteApi> _open(
   WidgetTester tester, {
   _DeliveryQuoteApi? client,
   bool withAddress = true,
+  bool closeFlow = false,
 }) async {
   appLanguageNotifier.value = 'ru';
   tester.view.physicalSize = const Size(430, 1500);
@@ -141,6 +145,7 @@ Future<_DeliveryQuoteApi> _open(
     MaterialApp(
       theme: buildBulkaTheme(),
       home: buildCheckoutScreenForTest(
+        closeFlow: closeFlow,
         api: api,
         total: 180,
         cartItems: const [
@@ -168,15 +173,44 @@ Future<void> _chooseWork(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('delivery sheet uses checkout 16 with fee and no pickup slot', (
+    tester,
+  ) async {
+    await _open(tester, closeFlow: true);
+    expect(find.text('pickup_sheet_title'.tr), findsOneWidget);
+    expect(find.text('pickup_sheet_time'.tr), findsNothing);
+    expect(find.text('checkout_delivery_fee'.tr), findsOneWidget);
+    expect(find.text('680 ₸'), findsOneWidget);
+  });
   testWidgets(
     'delivery immediately quotes address with goods and delivery fee',
     (tester) async {
       final api = await _open(tester);
       expect(api.requestedAddresses, ['home']);
+      expect(find.text('Выберите время доставки'), findsNothing);
+      expect(find.textContaining('Доставим как можно скорее'), findsNothing);
       expect(find.text('680 ₸'), findsOneWidget);
       expect(tester.widget<GradientButton>(_submit).onPressed, isNotNull);
     },
   );
+
+  testWidgets('delivery quote displays the product rejected by the server', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      client: _DeliveryQuoteApi()
+        ..quoteFailure = ApiException(
+          'Недостаточно товара «Булочка». Доступно: 1',
+          statusCode: 400,
+        ),
+    );
+    expect(
+      find.text('Недостаточно товара «Булочка». Доступно: 1.'),
+      findsOneWidget,
+    );
+    expect(tester.widget<GradientButton>(_submit).onPressed, isNull);
+  });
 
   testWidgets('a failed local directory cannot prevent the server quote', (
     tester,

@@ -33,7 +33,7 @@ List<YandexTrackingPoint> orderTrackingPoints(
         label: 'order_map_recipient'.tr,
         address: [
           if (address.title.isNotEmpty) address.title,
-          address.location.fullAddress,
+          localDeliveryLine(address.location.fullAddress),
           if (address.house.isNotEmpty) '${'house_label'.tr} ${address.house}',
           if ((address.entrance ?? '').isNotEmpty)
             '${'entrance_label'.tr} ${address.entrance}',

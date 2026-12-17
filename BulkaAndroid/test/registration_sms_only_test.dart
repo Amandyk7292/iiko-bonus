@@ -1,5 +1,6 @@
 import 'package:bulka_bonus/main.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pinput/pinput.dart';
 
@@ -102,24 +103,30 @@ void main() {
       expect(find.text('otp_sms_delivery_note'.tr), findsOneWidget);
       await _requestCode(tester);
       _expectNoWhatsApp();
-      expect(find.text('code_sent_sms'.tr), findsOneWidget);
+      expect(find.text('auth_sms_code_notice'.tr), findsOneWidget);
       final otp = find.byKey(const ValueKey('auth-otp-field'));
       expect(tester.widget<Pinput>(otp).length, 6);
+      final input = tester.state(otp) as AutofillClient;
+      expect(
+        input.textInputConfiguration.autofillConfiguration.autofillHints,
+        contains(AutofillHints.oneTimeCode),
+      );
       final rect = tester.getRect(otp);
       expect(rect.left, greaterThanOrEqualTo(0));
       expect(rect.right, lessThanOrEqualTo(320));
-      final resend = find.byKey(const ValueKey('otp-resend-button'));
-      expect(tester.widget<TextButton>(resend).onPressed, isNull);
-      await tester.pump(const Duration(seconds: 2));
-      await tester.ensureVisible(resend);
-      await tester.tap(resend);
-      await tester.pumpAndSettle();
-      expect(sends, 2);
+      expect(find.byKey(const ValueKey('otp-resend-button')), findsNothing);
+      expect(find.text('auth_continue_registration'.tr), findsNothing);
+      expect(sends, 1);
       await tester.ensureVisible(otp);
       await tester.enterText(otp, '1234');
       await tester.pump(const Duration(milliseconds: 300));
       expect(codes, isEmpty);
-      await tester.enterText(otp, '123456');
+      input.autofill(
+        const TextEditingValue(
+          text: '123456',
+          selection: TextSelection.collapsed(offset: 6),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(codes, ['123456']);
       _expectNoWhatsApp();
@@ -170,7 +177,7 @@ void main() {
       await _requestCode(tester);
       _expectNoChannelOptions();
       expect(find.byKey(const ValueKey('auth-otp-field')), findsNothing);
-      expect(find.text('code_sent_sms'.tr), findsNothing);
+      expect(find.text('auth_sms_code_notice'.tr), findsNothing);
       expect(find.text('auth_registration_verify_title'.tr), findsNothing);
       expect(
         find.text(entry.value.error ?? 'error_send_code'.tr),
@@ -189,7 +196,7 @@ void main() {
   }
 
   testWidgets(
-    'a legacy resend clears the old SMS step and allows a safe retry',
+    'returning to the number allows retry without reopening WhatsApp',
     (tester) async {
       var sends = 0;
       await _openRegistration(
@@ -201,15 +208,13 @@ void main() {
         verify: (_, _) async => null,
       );
       await _requestCode(tester);
-      expect(find.text('code_sent_sms'.tr), findsOneWidget);
-      await tester.pump(const Duration(seconds: 2));
-      final resend = find.byKey(const ValueKey('otp-resend-button'));
-      await tester.ensureVisible(resend);
-      await tester.tap(resend);
+      expect(find.text('auth_sms_code_notice'.tr), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('otp-change-phone')));
       await tester.pumpAndSettle();
+      await _requestCode(tester);
       expect(sends, 2);
       expect(find.byKey(const ValueKey('auth-otp-field')), findsNothing);
-      expect(find.text('code_sent_sms'.tr), findsNothing);
+      expect(find.text('auth_sms_code_notice'.tr), findsNothing);
       expect(find.text('error_send_code'.tr), findsOneWidget);
       _expectNoChannelOptions();
       final button = find.byType(FilledButton);
@@ -217,7 +222,7 @@ void main() {
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(sends, 3);
-      expect(find.text('code_sent_sms'.tr), findsOneWidget);
+      expect(find.text('auth_sms_code_notice'.tr), findsOneWidget);
       _expectNoWhatsApp();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

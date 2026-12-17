@@ -34,33 +34,40 @@ extension _CheckoutScreenStatePreferences on _CheckoutScreenState {
     final prefs = await SharedPreferences.getInstance();
     // PendingForteOperationStore resolves payment ids before this route opens.
     // A local timestamp must never retire an unresolved server operation.
-    final savedBranch = prefs.getString('selected_bakery_location') ?? '';
-    final savedType = _orderTypeFromWire(
-      prefs.getString('selected_order_type'),
-    );
+    final savedMode = prefs.getString('selected_order_type');
+    final savedType = _orderTypeFromWire(savedMode);
+    final isLegacyPreorder = savedMode == 'preorder';
+    final savedBranch =
+        prefs.getString(
+          isLegacyPreorder
+              ? 'selected_bakery_location_pickup'
+              : 'selected_bakery_location',
+        ) ??
+        '';
     DeliveryAddress? address;
-    try {
-      address = await AddressRepository(api: widget.api).loadSelectedAddress();
-    } catch (_) {
-      address = null;
-    }
-    List<BakeryLocation> locations = const [];
-    var locationsLoaded = false;
-    try {
-      locations = await widget.api.getFulfillmentLocations();
-      locationsLoaded = true;
-    } catch (_) {
-      // Checkout remains usable for pickup while branch availability retries.
+    if (savedType == _OrderType.delivery) {
+      try {
+        address = await AddressRepository(
+          api: widget.api,
+        ).loadSelectedAddress(preferCached: true);
+      } catch (_) {
+        address = null;
+      }
     }
     final savedScheduledAt = prefs.getString(
       _draftKey('checkout_scheduled_at'),
     );
-    final parsedScheduledAt = DateTime.tryParse(savedScheduledAt ?? '');
+    final parsedScheduledAt = isLegacyPreorder
+        ? null
+        : DateTime.tryParse(savedScheduledAt ?? '');
     // Only reuse a request after its payment status and cart identity have
     // been resolved by the caller. A recent id alone may be an old purchase.
     final preferredCheckoutId = widget.initialCheckoutId;
     if (!mounted) return;
-    _promoController.text = prefs.getString(_draftKey('checkout_promo')) ?? '';
+    _promoController.text =
+        widget.initialPromoCode ??
+        prefs.getString(_draftKey('checkout_promo')) ??
+        '';
     _appliedPromoCode = _promoController.text.trim();
     _commentController.text =
         prefs.getString(_draftKey('checkout_comment')) ?? '';
@@ -73,20 +80,34 @@ extension _CheckoutScreenStatePreferences on _CheckoutScreenState {
         _checkoutId = preferredCheckoutId;
       }
       _branch = savedBranch;
-      _branchId = prefs.getString('selected_bakery_location_id');
+      _branchId = prefs.getString(
+        isLegacyPreorder
+            ? 'selected_bakery_location_id_pickup'
+            : 'selected_bakery_location_id',
+      );
       _orderType = savedType;
       _deliveryAddress = address;
       _scheduledSlot = null;
+      if (widget.closeFlow) _preferencesReady = true;
+    });
+    if (_usesDelivery && !_reuseCartDeliveryQuote()) unawaited(_refreshQuote());
+    List<BakeryLocation> locations = const [];
+    var locationsLoaded = false;
+    try {
+      locations = await widget.api.getFulfillmentLocations();
+      locationsLoaded = true;
+    } catch (_) {
+      // Checkout remains usable for pickup while branch availability retries.
+    }
+    if (!mounted) return;
+    _updateCheckoutState(() {
       _locations = locations;
       _deliveryAvailable = locations.any(
         (location) => location.active && location.deliveryEnabled,
       );
       _deliveryAvailabilityChecked = locationsLoaded;
     });
-    if (_usesDelivery) {
-      // Delivery is ASAP; its branch and time are resolved by the quote.
-      unawaited(_refreshQuote());
-    } else {
+    if (!_usesDelivery) {
       unawaited(_loadScheduleOptions());
       if (parsedScheduledAt != null) {
         await _restoreScheduledSlot(parsedScheduledAt);

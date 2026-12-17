@@ -3,7 +3,7 @@ part of '../main.dart';
 const _bulkaYellow = Color(0xFFFFB300);
 const _bulkaGlassGradient = BulkaButtonSurface.goldGradient;
 const _bulkaBrown = Color(0xFF532814);
-const _milkyBackground = Color(0xFFFFFFFF);
+const _milkyBackground = _storefrontBackground;
 const _storefrontBackground = Color(0xFFF7F3EC);
 const _customerNavigationDivider = Color(0xFFE8DDCE);
 const _lightCard = Color(0xFFFFFFFF);
@@ -158,19 +158,8 @@ abstract final class BulkaTouch {
 
 abstract final class BulkaLayout {
   static const appBarSideSlot = 56.0;
-  static const floatingNavBarHeight = 88.0;
-  static const compactNavBarHeight = 70.0;
-  static const floatingNavBarHorizontalPadding = 10.0;
-  static const floatingNavBarTopPadding = 6.0;
-  static const floatingNavBarBottomPadding = 8.0;
-  static const navItemHeight = 74.0;
-  static const compactNavItemHeight = 64.0;
-  static const centerNavIconSize = 50.0;
-  static const navIconSize = 31.0;
+  static const floatingNavBarHeight = 66.0;
   static const navContentGap = 10.0;
-
-  static bool compactNavigation(BuildContext context) =>
-      MediaQuery.sizeOf(context).height < 500;
 
   /// Gives two-line, dynamically scaled page titles enough vertical room
   /// without shrinking the user's requested text size.
@@ -178,14 +167,6 @@ abstract final class BulkaLayout {
     final scale = MediaQuery.textScalerOf(context).scale(1);
     if (scale <= 1.1) return 64;
     return (72 * scale).clamp(72, 144).toDouble();
-  }
-
-  static double navigationBarHeight(BuildContext context) {
-    final base = compactNavigation(context)
-        ? compactNavBarHeight
-        : floatingNavBarHeight;
-    final scale = MediaQuery.textScalerOf(context).scale(1);
-    return base + max(0, scale - 1) * 44;
   }
 
   static double safeBottomInset(BuildContext context) {
@@ -198,7 +179,7 @@ abstract final class BulkaLayout {
 
   static double bottomNavigationExtent(BuildContext context) {
     return max(
-      navigationBarHeight(context) + safeBottomInset(context),
+      floatingNavBarHeight + safeBottomInset(context),
       MediaQuery.paddingOf(context).bottom,
     );
   }
@@ -244,7 +225,7 @@ class BulkaThemeColors extends ThemeExtension<BulkaThemeColors> {
     brandBrown: Color(0xFF6D3317),
     brandGold: _bulkaYellow,
     goldSoft: Color(0xFFDEC588),
-    surfaceCream: Colors.white,
+    surfaceCream: _storefrontBackground,
     mutedText: Color(0xFF69564D),
     cardBorder: Color(0xFFEADBBE),
     priceGold: Color(0xFFC8902E),
@@ -356,7 +337,7 @@ ThemeData buildBulkaTheme() {
       surfaceContainerHighest: _lightCardHighlight,
       error: _errorRed,
     ),
-    scaffoldBackgroundColor: _milkyBackground,
+    scaffoldBackgroundColor: _storefrontBackground,
     cardTheme: CardThemeData(
       color: _lightCard,
       surfaceTintColor: Colors.transparent,
@@ -490,7 +471,7 @@ ThemeData buildBulkaTheme() {
     appBarTheme: const AppBarTheme(
       centerTitle: true,
       elevation: 0,
-      backgroundColor: Colors.transparent,
+      backgroundColor: _storefrontBackground,
       foregroundColor: _textDark,
       surfaceTintColor: Colors.transparent,
       titleTextStyle: _bulkaPageTitleTextStyle,
@@ -554,9 +535,9 @@ ThemeData buildBulkaTheme() {
       ),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: _storefrontBackground,
       surfaceTintColor: Colors.transparent,
-      modalBackgroundColor: Colors.white,
+      modalBackgroundColor: _storefrontBackground,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(

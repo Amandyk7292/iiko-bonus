@@ -106,8 +106,8 @@ Future<void> _ready(WidgetTester tester) async {
 }
 
 void _cleanList() {
-  expect(find.text('VISA •••• 3803'), findsOneWidget);
-  expect(find.text('Добавить новую карту'), findsOneWidget);
+  expect(find.text('••••  ••••  ••••  3803'), findsOneWidget);
+  expect(find.text('Добавить карту'), findsOneWidget);
   expect(find.text('Продолжить добавление карты'), findsNothing);
   expect(find.text('Проверить статус'), findsNothing);
   expect(find.text('Проверяем карту'), findsNothing);
@@ -115,11 +115,19 @@ void _cleanList() {
   expect(find.byType(CircularProgressIndicator), findsNothing);
 }
 
-Future<void> _close(WidgetTester tester) async {
+Future<void> _close(
+  WidgetTester tester, {
+  String? result = 'Вы закрыли окно',
+}) async {
   await tester.tap(find.byTooltip('Закрыть'));
   await _ready(tester);
   await tester.pumpAndSettle();
   expect(find.byType(Dialog), findsNothing);
+  if (result != null) {
+    expect(find.text(result), findsOneWidget);
+    await tester.tap(find.byType(BackButton).first);
+    await _ready(tester);
+  }
 }
 
 void main() {
@@ -136,13 +144,13 @@ void main() {
     await tester.pumpWidget(_host(api));
     await _ready(tester);
     _cleanList();
-    await tester.tap(find.text('Добавить новую карту'));
+    await tester.tap(find.text('Добавить карту'));
     await _ready(tester);
     await _close(tester);
     _cleanList();
     expect(api.cancelledIds, ['setup-1']);
     expect(await PendingCardSetupStore.load(api), isNull);
-    await tester.tap(find.text('Добавить новую карту'));
+    await tester.tap(find.text('Добавить карту'));
     await _ready(tester);
     expect(api.creates, 2);
     expect(api.resumes, 0);
@@ -163,26 +171,38 @@ void main() {
     api.statusRequest = bank.future;
     await tester.pumpWidget(_host(api));
     await _ready(tester);
-    await tester.tap(find.text('Добавить новую карту'));
+    await tester.tap(find.text('Добавить карту'));
     await _ready(tester);
     api.cancelError = ApiException('offline');
-    await _close(tester);
+    await _close(tester, result: 'Статус неизвестен');
     _cleanList();
     expect(await PendingCardSetupStore.load(api), 'setup-1');
     expect(
       await PendingCardSetupStore.isCancellationRequested(api, 'setup-1'),
       isTrue,
     );
-    await tester.tap(find.text('Добавить новую карту'));
+    await tester.tap(find.text('Добавить карту'));
     await _ready(tester);
     expect(api.creates, 1);
     expect(api.resumes, 0);
+    expect(find.text('Статус неизвестен'), findsOneWidget);
     api.cancelError = null;
-    await tester.tap(find.text('Добавить новую карту'));
+    api.cardSaved = true;
+    bank.complete({'paymentStatus': 'paid', 'cardSaved': true});
+    await tester.tap(find.text('Проверить ещё раз'));
+    await _ready(tester);
+    expect(find.text('Карта сохранена'), findsOneWidget);
+    expect(api.creates, 1);
+    expect(await PendingCardSetupStore.load(api), isNull);
+    expect(find.text('К моим картам'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    await _ready(tester);
+    api.cardSaved = false;
+    api.statusRequest = null;
+    await tester.tap(find.text('Добавить карту'));
     await _ready(tester);
     expect(api.creates, 2);
     await _close(tester);
-    bank.complete({'paymentStatus': 'pending'});
     await _ready(tester);
     await tester.pumpWidget(const SizedBox.shrink());
     api.dispose();
@@ -199,7 +219,7 @@ void main() {
     expect(api.resumes, 0);
     expect(api.creates, 0);
     expect(await PendingCardSetupStore.load(api), isNull);
-    await tester.tap(find.text('Добавить новую карту'));
+    await tester.tap(find.text('Добавить карту'));
     await _ready(tester);
     expect(api.creates, 1);
     await _close(tester);
@@ -261,7 +281,7 @@ void main() {
     await tester.pump(const Duration(seconds: 9));
     await _ready(tester);
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.text('Добавить новую карту'), findsOneWidget);
+    expect(find.text('Добавить карту'), findsOneWidget);
     expect(
       find.text('Не удалось загрузить сохранённые карты.'),
       findsOneWidget,
@@ -271,10 +291,10 @@ void main() {
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
         .onRefresh();
     await _ready(tester);
-    expect(find.text('VISA •••• 3803'), findsOneWidget);
+    expect(find.text('••••  ••••  ••••  3803'), findsOneWidget);
     response.complete([]);
     await _ready(tester);
-    expect(find.text('VISA •••• 3803'), findsOneWidget);
+    expect(find.text('••••  ••••  ••••  3803'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     api.dispose();
   });
@@ -296,6 +316,40 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     api.dispose();
   });
+  testWidgets(
+    'cancel deletion, then recover a failed removal without losing the card',
+    (tester) async {
+      final deletion = Completer<void>();
+      final api = _RecoveryApi()..removal = deletion;
+      await tester.pumpWidget(_host(api));
+      await _ready(tester);
+      for (final confirm in [false, true]) {
+        await tester.tap(
+          find.byKey(const ValueKey('saved-card-options-existing-card')),
+        );
+        await _ready(tester);
+        await tester.tap(find.text('Удалить карту'));
+        await _ready(tester);
+        if (!confirm) {
+          await tester.tap(find.widgetWithText(TextButton, 'cancel_btn'.tr));
+          await _ready(tester);
+          _cleanList();
+        } else {
+          await tester.tap(find.widgetWithText(TextButton, 'Удалить'));
+          await _ready(tester);
+          expect(find.text('Карта удалена'), findsNothing);
+          deletion.completeError(ApiException('offline'));
+          await _ready(tester);
+          expect(find.text('Удаление не подтверждено'), findsOneWidget);
+          await tester.tap(find.byType(BackButton).first);
+          await _ready(tester);
+          _cleanList();
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      api.dispose();
+    },
+  );
   testWidgets('late verified setup refresh waits for saved-card deletion', (
     tester,
   ) async {
@@ -307,13 +361,15 @@ void main() {
     await PendingCardSetupStore.save(api, 'setup-one');
     await tester.pumpWidget(_host(api));
     await _ready(tester);
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(
+      find.byKey(const ValueKey('saved-card-options-existing-card')),
+    );
     await _ready(tester);
     await tester.tap(find.text('Удалить карту'));
     await _ready(tester);
     await tester.tap(find.widgetWithText(TextButton, 'Удалить'));
     await _ready(tester);
-    expect(find.text('VISA •••• 3803'), findsNothing);
+    expect(find.text('••••  ••••  ••••  3803'), findsNothing);
     verification.complete({
       'success': true,
       'operationId': 'setup-one',
@@ -323,11 +379,16 @@ void main() {
     });
     await _ready(tester);
     expect(api.methodLoads, 1);
-    expect(find.text('VISA •••• 3803'), findsNothing);
+    expect(find.text('••••  ••••  ••••  3803'), findsNothing);
+    expect(find.text('Карта удалена'), findsNothing);
     deletion.complete();
     await _ready(tester);
+    expect(find.text('Карта удалена'), findsOneWidget);
+    expect(find.text('К моим картам'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    await _ready(tester);
     expect(api.methodLoads, 2);
-    expect(find.text('VISA •••• 3803'), findsNothing);
+    expect(find.text('••••  ••••  ••••  3803'), findsNothing);
     expect(await PendingCardSetupStore.load(api), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     api.dispose();
@@ -376,7 +437,7 @@ void main() {
       await _ready(tester);
       expect(onReturn, isNotNull);
       if (route == 'header') {
-        await _close(tester);
+        await _close(tester, result: null);
         onReturn!(
           Uri.parse(
             'https://bulka.com.kz/profile?payment=forte&setup=$id&status=cancelled',

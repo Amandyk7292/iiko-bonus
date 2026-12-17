@@ -93,6 +93,7 @@ class _CheckoutApi extends BulkaApiClient {
     DeliveryAddress? deliveryAddress,
     String? promoCode,
     bool useBonuses = false,
+    bool promotionPreview = false,
   }) async {
     requests.add(promoCode);
     return pending?.future ?? quote(discount: promoCode == 'SALE' ? 120 : 0);

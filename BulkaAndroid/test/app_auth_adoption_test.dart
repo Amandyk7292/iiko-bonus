@@ -179,10 +179,11 @@ void main() {
           await tester.pump(const Duration(seconds: 1));
           await tester.pumpAndSettle();
           final originalShell = tester.widget<MainShell>(
-            find.byType(MainShell),
+            find.byType(MainShell, skipOffstage: false),
           );
-          final routeA = originalShell.onRequireAuth!();
+          unawaited(originalShell.onRequireAuth!());
           await tester.pumpAndSettle();
+          expect(find.byType(LoginScreen), findsOneWidget);
           final screenA = tester.widget<LoginScreen>(find.byType(LoginScreen));
           final loginA = screenA.onLogin('+77011111111', 'fixture-password-A');
           await tester.pump();
@@ -193,7 +194,7 @@ void main() {
           // The visible close control remains enabled during the pending login.
           screenA.onClose!();
           await tester.pumpAndSettle();
-          expect(await routeA, isFalse);
+          expect(find.byType(LoginScreen), findsNothing);
           final shellBeforeB = tester.widget<MainShell>(find.byType(MainShell));
           final routeB = shellBeforeB.onRequireAuth!();
           await tester.pumpAndSettle();
@@ -206,7 +207,8 @@ void main() {
               : screenB.onLogin(newPhone, 'fixture-password-B');
           var bFinished = false;
           loginB.then((_) => bFinished = true);
-          for (var tick = 0; tick < 50 && !bFinished; tick++) {
+          // Allow the 1240 ms login result and 760 ms exit, plus route frames.
+          for (var tick = 0; tick < 150 && !bFinished; tick++) {
             await tester.pump(const Duration(milliseconds: 20));
           }
           expect(
@@ -326,8 +328,10 @@ void main() {
           await tester.pumpAndSettle();
           await tester.pump(const Duration(seconds: 1));
           await tester.pumpAndSettle();
-          final shell = tester.widget<MainShell>(find.byType(MainShell));
-          final firstRoute = shell.onRequireAuth!();
+          final shell = tester.widget<MainShell>(
+            find.byType(MainShell, skipOffstage: false),
+          );
+          unawaited(shell.onRequireAuth!());
           await tester.pumpAndSettle();
           final firstScreen = tester.widget<LoginScreen>(
             find.byType(LoginScreen),
@@ -342,7 +346,7 @@ void main() {
           expect(loyaltyReads, pendingStage == 'loyalty' ? 1 : 0);
           firstScreen.onClose!();
           await tester.pumpAndSettle();
-          expect(await firstRoute, isFalse);
+          expect(find.byType(LoginScreen), findsNothing);
           final secondRoute = tester
               .widget<MainShell>(find.byType(MainShell))
               .onRequireAuth!();

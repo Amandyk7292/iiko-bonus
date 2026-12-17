@@ -2,7 +2,7 @@ part of '../main.dart';
 
 class _CheckoutCardPicker extends StatelessWidget {
   const _CheckoutCardPicker({
-    required this.methods,
+    this.lines=false, required this.methods,
     required this.selectedId,
     this.includePaymentMethods = false,
     this.personalAccount,
@@ -18,6 +18,7 @@ class _CheckoutCardPicker extends StatelessWidget {
   });
 
   final List<Map<String, dynamic>> methods;
+  final bool lines;
   final String? selectedId;
   final bool includePaymentMethods;
   final Map<String, dynamic>? personalAccount;
@@ -33,6 +34,7 @@ class _CheckoutCardPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if(lines)return _PaymentLines(this);
     final colors = context.bulkaColors;
     return Padding(
       padding: EdgeInsets.only(bottom: BulkaLayout.safeBottomInset(context)),

@@ -9,6 +9,30 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  test('profile bank returns select exactly one validated destination', () {
+    const id = '117615f9-b35f-4eb4-9f6d-777f2236bb25';
+    const base = 'https://bulka.com.kz/profile?payment=forte';
+    for (final key in ['setup', 'topup']) {
+      for (final status in ['cancelled', 'completed', 'closed', 'returned']) {
+        expect(
+          isProfileBankReturn(Uri.parse('$base&$key=$id&status=$status')),
+          isTrue,
+        );
+      }
+    }
+    for (final url in [
+      'https://bulka.com.kz/profile',
+      'https://bulka.com.kz/orders?payment=forte&order=$id',
+      'https://example.org/profile?payment=forte&topup=$id',
+      '$base&topup=invalid',
+      '$base&setup=$id&topup=$id',
+      '$base&setup=$id&setup=$id',
+      '$base&setup=$id&TOPUP=$id',
+    ]) {
+      expect(isProfileBankReturn(Uri.parse(url)), isFalse, reason: url);
+    }
+  });
+
   test('recognizes a genuine cancelled Forte return URL', () {
     final notice = paymentReturnNoticeFromUri(
       Uri.parse(

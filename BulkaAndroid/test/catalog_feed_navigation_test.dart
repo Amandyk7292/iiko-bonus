@@ -12,6 +12,96 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'helpers/selected_bakery_locations.dart';
 
 void main() {
+  testWidgets('cards rise and reappear on reverse scroll', (tester) async {
+    await _pumpFeed(tester, offsets: <int>[], productsPerCategory: 20);
+    final scroll = _position(tester);
+    double alpha(int i) => tester
+        .widget<Opacity>(find.byKey(ValueKey('scroll-rise-p-0-$i')))
+        .opacity;
+    expect(alpha(0), 1);
+    scroll.jumpTo(450);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 45));
+    expect(alpha(6), greaterThan(0));
+    expect(alpha(7), 0);
+    await tester.pump(const Duration(milliseconds: 550));
+    expect(alpha(7), 1);
+    scroll.jumpTo(0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(alpha(0), inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(alpha(0), 1);
+  });
+
+  testWidgets('first tap selects a remote category before pages arrive', (
+    tester,
+  ) async {
+    final offsets = <int>[];
+    await _pumpFeed(
+      tester,
+      size: const Size(800, 650),
+      productsPerCategory: 20,
+      offsets: offsets,
+    );
+    expect(offsets, [0]);
+    final chip = find.byKey(ValueKey('catalog-category-chip-${_category(3)}'));
+
+    await tester.tap(chip);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(_selected(tester, 3), isTrue);
+    expect(offsets, [0, 20, 40, 60]);
+    expect(_image(3, 0), findsNothing);
+    for (int i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    expect(_selected(tester, 3), isTrue);
+    expect(_image(3, 0), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('rapid category taps settle on the last section', (tester) async {
+    await _pumpFeed(tester);
+    for (final i in [1, 0, 1, 0, 1]) {
+      final chip = find.byKey(
+        ValueKey('catalog-category-chip-${_category(i)}'),
+      );
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 65));
+    }
+    await tester.pumpAndSettle();
+    expect(_selected(tester, 1), isTrue);
+    expect(_image(1, 0), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('available hits lead each category ahead of regular products', (
+    tester,
+  ) async {
+    await _pumpFeed(tester, productsPerCategory: 4, hitProducts: true);
+
+    for (final category in [0, 1]) {
+      if (category > 0) {
+        await _tapCategory(tester, category);
+      }
+      final hit = _image(category, 2);
+      final regular = _image(category, 1);
+      final stoppedHit = _image(category, 0);
+      expect(tester.getTopLeft(hit).dy, tester.getTopLeft(regular).dy);
+      expect(
+        tester.getTopLeft(hit).dx,
+        lessThan(tester.getTopLeft(regular).dx),
+      );
+      expect(
+        tester.getTopLeft(stoppedHit).dy,
+        greaterThan(tester.getTopLeft(regular).dy),
+      );
+    }
+  });
+
   for (final scenario in [
     (size: const Size(320, 720), scale: 1.0, photo: true),
     (size: const Size(375, 812), scale: 2.0, photo: true),
@@ -272,7 +362,9 @@ Future<CartProvider> _pumpFeed(
   Size size = const Size(390, 844),
   double textScale = 1,
   int productsPerCategory = 24,
+  List<int>? offsets,
   bool richProducts = false,
+  bool hitProducts = false,
   bool productImages = false,
   Uri? initialUri,
 }) async {
@@ -288,11 +380,19 @@ Future<CartProvider> _pumpFeed(
     if (request.url.path == '/api/guest/locations') {
       return selectedBakeryLocationsResponse();
     }
+    final offset = int.parse(request.url.queryParameters['offset'] ?? '0');
+    if (offsets != null && request.url.path == '/api/guest/menu') {
+      offsets.add(offset);
+      if (offset > 0)
+        await Future<void>.delayed(const Duration(milliseconds: 650));
+    }
     return http.Response(
       jsonEncode(
         request.url.path == '/api/guest/menu'
             ? {
                 'success': true,
+                if (offsets != null)
+                  'page': {'snapshot': 'abc', 'total': 200, 'offset': offset},
                 'categories': [
                   for (var c = 0; c < 10; c++)
                     {'id': 'c-$c', 'name': _category(c)},
@@ -300,34 +400,42 @@ Future<CartProvider> _pumpFeed(
                 'products': [
                   for (var c = 0; c < 10; c++)
                     for (var p = 0; p < productsPerCategory; p++)
-                      {
-                        'id': 'p-$c-$p',
-                        'categoryId': 'c-$c',
-                        'name':
-                            'Товар ${c.toString().padLeft(2, '0')}-${p.toString().padLeft(2, '0')}'
-                            '${richProducts ? ' со сливочным маслом и начинкой из ягод' : ''}',
-                        'price': 500 + p,
-                        'imageUrl': productImages
-                            ? 'https://example.com/product.png'
-                            : '',
-                        'onlineOrderable': true,
-                        if (richProducts) ...{
-                          'unit': p.isEven ? 'кг' : 'шт.',
-                          'quantityStep': p.isEven ? 0.25 : 1,
-                          'inStockCount': 10,
-                          'weightGrams': 200 + p,
-                          'badges': [
-                            {
-                              'id': 'portrait',
-                              'label': 'Менің таңдауым',
-                              'imageUrl': 'https://example.com/sticker.png',
-                            },
-                            {'id': 'hit', 'label': 'Хит'},
-                            {'id': 'new', 'label': 'Новинка'},
-                            {'id': 'fresh', 'label': 'Свежая выпечка'},
-                          ],
+                      if (offsets == null || c == offset ~/ 20)
+                        {
+                          'id': 'p-$c-$p',
+                          'categoryId': 'c-$c',
+                          'name':
+                              'Товар ${c.toString().padLeft(2, '0')}-${p.toString().padLeft(2, '0')}'
+                              '${richProducts ? ' со сливочным маслом и начинкой из ягод' : ''}',
+                          'price': 500 + p,
+                          'imageUrl': productImages
+                              ? 'https://example.com/product.png'
+                              : '',
+                          'onlineOrderable': true,
+                          if (hitProducts) ...{
+                            'inStopList': p == 0,
+                            if (p.isEven)
+                              'badges': [
+                                {'label': 'Хит'},
+                              ],
+                          },
+                          if (richProducts) ...{
+                            'unit': p.isEven ? 'кг' : 'шт.',
+                            'quantityStep': p.isEven ? 0.25 : 1,
+                            'inStockCount': 10,
+                            'weightGrams': 200 + p,
+                            'badges': [
+                              {
+                                'id': 'portrait',
+                                'label': 'Менің таңдауым',
+                                'imageUrl': 'https://example.com/sticker.png',
+                              },
+                              {'id': 'hit', 'label': 'Хит'},
+                              {'id': 'new', 'label': 'Новинка'},
+                              {'id': 'fresh', 'label': 'Свежая выпечка'},
+                            ],
+                          },
                         },
-                      },
                 ],
               }
             : {'success': true},
@@ -350,7 +458,7 @@ Future<CartProvider> _pumpFeed(
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           textScaler: TextScaler.linear(textScale),
-          disableAnimations: true,
+          disableAnimations: offsets == null,
         ),
         child: child!,
       ),
@@ -364,6 +472,12 @@ Future<CartProvider> _pumpFeed(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (offsets == null) {
+    await tester.pumpAndSettle();
+  } else {
+    for (int i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+  }
   return cart;
 }

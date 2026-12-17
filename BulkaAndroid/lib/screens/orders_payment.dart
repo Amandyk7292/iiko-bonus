@@ -4,6 +4,7 @@ extension _OrdersPayment on _OrdersScreenState {
   Future<FortePaymentOutcome> _createOrder(
     CartProvider cart,
     _CheckoutDetails details,
+    void Function(String?, bool) record,
   ) async {
     if (cart.items.isEmpty) return FortePaymentOutcome.failed;
     final cartRevision = cart.checkoutRevision;
@@ -16,7 +17,6 @@ extension _OrdersPayment on _OrdersScreenState {
       expectedTotal: details.expectedTotal,
       cartItems: items,
       orderType: details.orderType.wireValue,
-      preorderFulfillmentType: details.preorderFulfillmentType,
       branch: details.branch,
       branchId: details.branchId,
       scheduledAt: details.scheduledAt,
@@ -35,6 +35,8 @@ extension _OrdersPayment on _OrdersScreenState {
     if (operationId.isEmpty) {
       throw ApiException('checkout_operation_missing'.tr);
     }
+    final orderId = result['orderId']?.toString();
+    record(orderId, false);
     final status = _asString(result['paymentStatus']).toLowerCase();
     if (status == 'paid') {
       // Clear the purchased cart before retiring its recovery record. A crash
@@ -51,10 +53,7 @@ extension _OrdersPayment on _OrdersScreenState {
         widget.api,
         expectedCheckoutId: details.checkoutId,
       );
-      throw ApiException(
-        'forte_payment_session_closed'.tr,
-        code: 'PAYMENT_SESSION_CLOSED',
-      );
+      return FortePaymentOutcome.failed;
     }
     final forteRedirectUrl = (result['redirectUrl'] ?? '').toString();
     if (forteRedirectUrl.isEmpty) {
@@ -80,6 +79,7 @@ extension _OrdersPayment on _OrdersScreenState {
         ),
       ),
     );
+    record(orderId, paymentResult?.closedCart == true);
     if (paymentResult?.paid == true) {
       if (cart.checkoutRevision == cartRevision) await cart.clearAndWait();
       await PendingForteOperationStore.clear(
@@ -94,6 +94,7 @@ extension _OrdersPayment on _OrdersScreenState {
 extension _CheckoutPaymentOptions on _CheckoutScreenState {
   Widget _buildPaymentOptions() => _CheckoutSavedCardsPanel(
     compact: true,
+    pickupRow: _pickupSheet,
     busy: _isSubmitting,
     onBusyChanged: (busy) {
       if (!mounted || _isManagingPaymentMethod == busy) return;
@@ -169,3 +170,4 @@ extension _CheckoutPaymentOptions on _CheckoutScreenState {
     if (mounted) _updateCheckoutState(() => _accountRefreshRevision++);
   }
 }
+

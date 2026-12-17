@@ -108,7 +108,7 @@ extension _CheckoutScheduleState on _CheckoutScreenState {
       slots = await widget.api.getFulfillmentSlots(
         branchId: location.id,
         orderType: type.wireValue,
-        days: type == _OrderType.preorder ? 3 : 1,
+        days: 1,
         productIds: widget.cartItems
             .map((item) => _asString(item['id']))
             .toList(),
@@ -159,7 +159,7 @@ extension _CheckoutScheduleState on _CheckoutScreenState {
     return current != null;
   }
 
-  Widget _liveScheduleSheet({DateTime? day, bool calendar = false}) {
+  Widget _liveScheduleSheet() {
     return ValueListenableBuilder<List<_PickupSlot>?>(
       valueListenable: _scheduleOptions,
       builder: (context, options, _) {
@@ -169,11 +169,7 @@ extension _CheckoutScheduleState on _CheckoutScreenState {
             child: CircularProgressIndicator(),
           );
         }
-        final slots = day == null
-            ? options
-            : options
-                  .where((slot) => DateUtils.isSameDay(slot.startsAt, day))
-                  .toList();
+        final slots = options;
         if (slots.isEmpty) {
           return SafeArea(
             child: Padding(
@@ -185,12 +181,7 @@ extension _CheckoutScheduleState on _CheckoutScreenState {
         // Calendar days and wheel selection must be rebuilt when hours change.
         return KeyedSubtree(
           key: ObjectKey(options),
-          child: calendar
-              ? _PreorderCalendarSheet(
-                  slots: slots,
-                  selected: _scheduledSlot?.startsAt,
-                )
-              : _CheckoutTimeSheet(
+          child: _CheckoutTimeSheet(lines:_pickupSheet,
                   slots: slots,
                   selectedValue: _scheduledSlot?.value,
                 ),

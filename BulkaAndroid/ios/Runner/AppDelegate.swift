@@ -29,14 +29,36 @@ struct BulkaOrderActivityAttributes: ActivityAttributes {
   private var referralDeviceChannel: FlutterMethodChannel?
   private var walkingRewardsChannel: FlutterMethodChannel?
   private let walkingRewardsBridge = WalkingRewardsBridge()
+  private let walkingBackground = WalkingBackgroundRefresh()
   private var activityTokenTasks: [String: Task<Void, Never>] = [:]
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    walkingBackground.register()
     GeneratedPluginRegistrant.register(with: self)
     if let controller = window?.rootViewController as? FlutterViewController {
+      if !UIAccessibility.isReduceMotionEnabled, let window = window {
+        let cover = BulkaOpeningView(frame: window.bounds)
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        window.addSubview(cover)
+        let channel = FlutterMethodChannel(name: "com.bulka.bonus/launch", binaryMessenger: controller.binaryMessenger)
+        channel.setMethodCallHandler { [weak cover] call, result in
+          guard let cover = cover else { result(false); return }
+          switch call.method {
+          case "active": result(true)
+          case "release": cover.releaseWhenReady { result(nil) }
+          default: result(FlutterMethodNotImplemented)
+          }
+        }
+        DispatchQueue.main.async { cover.open() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak cover] in
+          cover?.removeFromSuperview()
+          channel.setMethodCallHandler(nil)
+        }
+      }
+      walkingBackground.attach(to: controller)
       let walkingChannel = FlutterMethodChannel(name: "com.bulka.bonus/walking_rewards", binaryMessenger: controller.binaryMessenger)
       walkingChannel.setMethodCallHandler { [weak self] call, result in
         self?.walkingRewardsBridge.handle(call, result: result)
@@ -272,5 +294,66 @@ struct BulkaOrderActivityAttributes: ActivityAttributes {
       let entitlements = profile["Entitlements"] as? [String: Any]
     else { return "production" }
     return entitlements["aps-environment"] as? String == "development" ? "sandbox" : "production"
+  }
+}
+
+
+private final class BulkaOpeningView: UIView {
+  private let gold = UIImageView(image: UIImage(named: "wrap_gold"))
+  private let logo = UIImageView(image: UIImage(named: "wrap_logo"))
+  private let upper = UIImageView(image: UIImage(named: "wrap_top"))
+  private let lower = UIImageView(image: UIImage(named: "wrap_bottom"))
+  private var opened = false
+  private var pending: (() -> Void)?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    backgroundColor = UIColor(red: 1, green: 0.76, blue: 0.22, alpha: 1)
+    for layer in [gold, logo, upper, lower] { addSubview(layer) }
+    lower.transform = CGAffineTransform(rotationAngle: .pi)
+    logo.contentMode = .scaleAspectFit
+  }
+  required init?(coder: NSCoder) { fatalError("Programmatic view") }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let w = bounds.width, h = bounds.height
+    let width = min(340, w * 0.595)
+    gold.frame = bounds
+    logo.frame = CGRect(x: (w-width)/2, y: (h-width*0.48)*0.435, width: width, height: width*0.48)
+    upper.bounds = CGRect(x: 0, y: 0, width: w, height: h*0.54)
+    lower.bounds = upper.bounds
+    upper.center = CGPoint(x: w/2, y: h*0.27)
+    lower.center = CGPoint(x: w/2, y: h*0.73)
+  }
+
+  func open() {
+    layoutIfNeeded()
+    let dy = bounds.height * 0.42
+    UIView.animate(withDuration: 0.8, delay: 0, options: [.curveEaseInOut], animations: {
+      self.upper.transform = CGAffineTransform(translationX: 0, y: -dy)
+      self.lower.transform = CGAffineTransform(translationX: 0, y: dy).rotated(by: .pi)
+    }, completion: { _ in
+      self.opened = true
+      if self.pending == nil {
+        let pulse = CABasicAnimation(keyPath: "transform.scale")
+        pulse.fromValue = 1
+        pulse.toValue = 1.045
+        pulse.duration = 0.55
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        self.logo.layer.add(pulse, forKey: "loading")
+      }
+      self.pending?()
+      self.pending = nil
+    })
+  }
+
+  func releaseWhenReady(_ completion: @escaping () -> Void) {
+    let finish = { [weak self] in
+      self?.removeFromSuperview()
+      completion()
+    }
+    if opened { finish() } else { pending = finish }
   }
 }

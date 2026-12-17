@@ -152,24 +152,25 @@ class _StaffReportState extends State<StaffReport> {
               icon: const Icon(Icons.view_column_outlined),
               label: Text(staffText('Поля', 'Өрістер', 'Fields')),
             ),
-            PopupMenuButton<String>(
+            BulkaActionMenu(
               tooltip: staffText('Сортировка', 'Сұрыптау', 'Sort'),
               onSelected: (value) => setState(() {
                 _sort = value;
                 _page = 0;
               }),
-              itemBuilder: (_) => [
+              icon: Icons.arrow_downward,
+              caption: _sort.isEmpty
+                  ? staffText('Сортировка', 'Сұрыптау', 'Sort')
+                  : label(_sort),
+              actions: [
                 for (final field in fields)
-                  PopupMenuItem(value: field, child: Text(label(field))),
+                  BulkaMenuAction(
+                    field,
+                    label(field),
+                    Icons.view_column_outlined,
+                    selected: field == _sort,
+                  ),
               ],
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  _sort.isEmpty
-                      ? staffText('Сортировка', 'Сұрыптау', 'Sort')
-                      : label(_sort),
-                ),
-              ),
             ),
             IconButton(
               tooltip: staffText(

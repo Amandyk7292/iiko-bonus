@@ -1,5 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'customer_session_hint.dart';
+
 class PendingReferral {
   static const key = 'pendingReferralCodeV1';
 
@@ -27,7 +29,7 @@ class PendingReferral {
     if (code == null) return;
     final prefs = await SharedPreferences.getInstance();
     // Do not carry a logged-in customer's invitation over to another account.
-    if (prefs.getString('phone') != null || prefs.getString(key) != null) {
+    if (hasCustomerSessionHint(prefs) || prefs.getString(key) != null) {
       return;
     }
     await prefs.setString(key, code);

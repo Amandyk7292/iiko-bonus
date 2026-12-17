@@ -21,6 +21,19 @@ const _customer = Customer(
   emailVerified: true,
 );
 
+BonusTransaction _entry(int i) => BonusTransaction(id:'$i',customerId:'audit-customer',type:'deposit',amount:i.toDouble(),timestamp:'2026-12-15T10:00:00Z');
+
+class _Pages extends _Api {
+  final calls = <String>[];
+  @override
+  Future<({List<BonusTransaction> items,bool hasMore})> getOlderBonuses(BonusTransaction cursor) async {
+    calls.add(cursor.id);
+    if(calls.length==1) throw StateError('offline');
+    if(calls.length==2) return (items:[for(int i=20;i<=39;i++) _entry(i)],hasMore:true);
+    return (items:[_entry(40)],hasMore:false);
+  }
+}
+
 class _Api extends BulkaApiClient {
   Completer<void>? profileSave;
   final savedNames = <String?>[];
@@ -561,6 +574,73 @@ void main() {
       },
     );
   }
+
+  for (final device in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('QR wallet only for $device', (tester) async {
+      final api = _Api();
+      await tester.pumpWidget(_app(Scaffold(body:QrDialog(api:api,customer:_customer,heroTag:'audit'))));
+      await tester.pump(const Duration(milliseconds:300));
+      expect(find.textContaining('Apple Wallet'),device==TargetPlatform.iOS?findsOneWidget:findsNothing);
+      expect(find.textContaining('Google Wallet'),device==TargetPlatform.android?findsOneWidget:findsNothing);
+      final button = tester.widget<TextButton>(find.ancestor(
+        of: find.textContaining('Wallet'),
+        matching: find.byWidgetPredicate((widget) => widget is TextButton),
+      ));
+      expect(button.style!.backgroundColor!.resolve({}), const Color(0xfffffcf6));
+      expect(button.style!.foregroundColor!.resolve({}), const Color(0xff51270f));
+      expect(button.style!.iconColor!.resolve({}), const Color(0xff51270f));
+      expect(find.text('Bulka'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      api.dispose();
+    }, variant: TargetPlatformVariant.only(device));
+  }
+  testWidgets('QR history pages retry and stop at last entry', (tester) async {
+    _viewport(tester,size:const Size(390,800));
+    final api=_Pages();
+    await tester.pumpWidget(_app(Scaffold(body:QrDialog(api:api,customer:_customer,heroTag:'audit',transactions:[for(int i=1;i<=20;i++) _entry(i)]))));
+    await tester.pumpAndSettle();
+    expect(api.calls,isEmpty);
+    Future<void> bottom() async {
+      for(int i=0;i<5;i++){
+        await tester.drag(find.byType(ListView),const Offset(0,-650));
+        await tester.pump(const Duration(milliseconds:400));
+      }
+      await tester.pumpAndSettle();
+    }
+    await bottom();
+    expect(api.calls,['20']);
+    await tester.tap(find.text('Повторить'));
+    await tester.pumpAndSettle();
+    await bottom();
+    expect(api.calls,['20','20','39']);
+    expect(find.text('+40 Б'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox());
+    api.dispose();
+  });
+
+  testWidgets('QR guest history separates steps, purchases and referrals', (tester) async {
+    _viewport(tester,size:const Size(320,700));
+    final api=_Api();
+    await tester.pumpWidget(_app(Scaffold(body:QrDialog(api:api,customer:_customer,heroTag:'audit',transactions:[
+    for(final id in ['WALKING-2026-12-14-demo','REFERRAL-demo:owner','123','LENTA-POST-demo','LENTA-demo'])
+      BonusTransaction(id:id,customerId:'audit-customer',type:'deposit',orderId:id,amount:200,timestamp:'2026-12-15T10:00:00Z'),
+    ])),scale:1));
+    await tester.pump(const Duration(milliseconds:300));
+    await tester.drag(find.byType(ListView),const Offset(0,-650));
+    await tester.pumpAndSettle();
+    expect(find.text('За пост с покупкой'),findsOneWidget);
+    expect(find.text('За лайк на пост'),findsOneWidget);
+    final walkingIcon=find.byKey(const ValueKey('guest-walking-icon'));
+    expect(walkingIcon,findsOneWidget);
+    final loc=MaterialLocalizations.of(tester.element(walkingIcon));
+    expect(find.text(loc.formatMediumDate(DateTime(2026,12,14))),findsOneWidget);
+    expect(find.byIcon(Icons.person_add_alt),findsOneWidget);
+    expect(find.byIcon(Icons.shopping_bag_outlined),findsOneWidget);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox());
+    api.dispose();
+  });
 
   testWidgets('QR failure and retry fit landscape with large text', (
     tester,

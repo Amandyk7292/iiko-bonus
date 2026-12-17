@@ -75,7 +75,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final action = find.text('Использовать адрес');
+    final action = find.text('Уточнить адрес');
     expect(action, findsOneWidget);
     expect(tester.getBottomRight(action).dy, lessThan(700));
     expect(tester.takeException(), isNull);
@@ -99,8 +99,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Город доставки'), findsOneWidget);
-    expect(find.text('Актау'), findsOneWidget);
+    expect(find.byKey(const ValueKey('delivery-address-city')), findsOneWidget);
+    expect(find.text('Актау'), findsWidgets);
     expect(find.text('Астана'), findsNothing);
     await tester.enterText(
       find.byKey(const ValueKey('delivery-address-search')),
@@ -113,7 +113,7 @@ void main() {
 
     await tester.tap(find.text('19-й микрорайон, Актау'));
     await tester.pumpAndSettle();
-    expect(find.text('Использовать адрес'), findsOneWidget);
-    expect(find.text('19-й микрорайон, Актау'), findsNothing);
+    expect(find.text('Уточнить адрес'), findsOneWidget);
+    expect(find.byType(ListTile), findsNothing);
   });
 }

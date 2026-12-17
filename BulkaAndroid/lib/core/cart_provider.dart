@@ -25,6 +25,7 @@ class CartItem {
   final int price;
   final int basePrice;
   final String imageUrl;
+  final int? weightGrams;
   final bool isStopListed;
   final Map<String, dynamic>? configuration;
   final List<Map<String, dynamic>> modifiers;
@@ -43,6 +44,7 @@ class CartItem {
     required this.price,
     int? basePrice,
     required this.imageUrl,
+    this.weightGrams,
     this.isStopListed = false,
     this.configuration,
     this.modifiers = const [],
@@ -61,6 +63,7 @@ class CartItem {
     'price': price,
     'basePrice': basePrice,
     'imageUrl': imageUrl,
+    if (weightGrams != null) 'weightGrams': weightGrams,
     'isStopListed': isStopListed,
     'quantity': quantity,
     'quantityStep': quantityStep,
@@ -83,6 +86,7 @@ class CartItem {
     price: (json['price'] as num?)?.toInt() ?? 0,
     basePrice: (json['basePrice'] as num?)?.toInt(),
     imageUrl: json['imageUrl']?.toString() ?? '',
+    weightGrams: (json['weightGrams'] as num?)?.round(),
     isStopListed: json['isStopListed'] == true,
     configuration: json['configuration'] is Map
         ? Map<String, dynamic>.from(json['configuration'])
@@ -107,6 +111,7 @@ class CartProductSnapshot {
     required this.name,
     required this.price,
     required this.imageUrl,
+    this.weightGrams,
     required this.isStopListed,
     this.quantityStep = 1,
     this.unit = 'шт.',
@@ -116,6 +121,7 @@ class CartProductSnapshot {
   final String name;
   final int price;
   final String imageUrl;
+  final int? weightGrams;
   final bool isStopListed;
   final num quantityStep;
   final String unit;
@@ -140,6 +146,7 @@ class CartProvider extends ChangeNotifier {
   final Map<String, CartItem> _items = {};
   final Completer<void> _restoreCompleter = Completer<void>();
   Map<String, CartProductSnapshot>? _latestMenu;
+  bool _partialMenu = false;
   bool _restored = false;
   String _checkoutRevision = _newRevision();
   Future<void> _pendingSave = Future<void>.value();
@@ -183,6 +190,7 @@ class CartProvider extends ChangeNotifier {
     price: item.price,
     basePrice: item.basePrice,
     imageUrl: item.imageUrl,
+    weightGrams: item.weightGrams,
     isStopListed: item.isStopListed,
     configuration: item.configuration == null
         ? null
@@ -210,6 +218,7 @@ class CartProvider extends ChangeNotifier {
     required int basePrice,
     required int unitPrice,
     required String imageUrl,
+    int? weightGrams,
     Map<String, dynamic>? configuration,
     List<Map<String, dynamic>> modifiers = const [],
     num quantity = 1,
@@ -238,6 +247,7 @@ class CartProvider extends ChangeNotifier {
         price: unitPrice,
         basePrice: basePrice,
         imageUrl: imageUrl,
+        weightGrams: weightGrams,
         configuration: configuration,
         modifiers: modifiers,
         quantity: requested,
@@ -253,6 +263,7 @@ class CartProvider extends ChangeNotifier {
     required String name,
     required int price,
     required String imageUrl,
+    int? weightGrams,
     bool isStopListed = false,
     num quantityStep = 1,
     String unit = 'шт.',
@@ -281,6 +292,7 @@ class CartProvider extends ChangeNotifier {
         name: name,
         price: price,
         imageUrl: imageUrl,
+        weightGrams: weightGrams,
         isStopListed: isStopListed,
         quantity: requested.clamp(quantityStep, maxItemQuantity),
         quantityStep: quantityStep,
@@ -382,7 +394,11 @@ class CartProvider extends ChangeNotifier {
     _changedByCustomer();
   }
 
-  void reconcileMenu(Iterable<CartProductSnapshot> products) {
+  void reconcileMenu(
+    Iterable<CartProductSnapshot> products, {
+    bool partial = false,
+  }) {
+    _partialMenu = partial;
     _latestMenu = {for (final product in products) product.id: product};
     if (!_applyLatestMenu()) return;
     notifyListeners();
@@ -396,6 +412,7 @@ class CartProvider extends ChangeNotifier {
     for (final entry in _items.entries.toList()) {
       final current = entry.value;
       final latest = menu[current.id];
+      if (latest == null && _partialMenu) continue;
       if (latest != null &&
           ((current.quantityStep < 1) != (latest.quantityStep < 1) ||
               !_validProductQuantity(current.quantity, latest.quantityStep))) {
@@ -413,6 +430,7 @@ class CartProvider extends ChangeNotifier {
               price: current.price,
               basePrice: current.basePrice,
               imageUrl: current.imageUrl,
+              weightGrams: current.weightGrams,
               isStopListed: true,
               quantity: current.quantity,
               quantityStep: current.quantityStep,
@@ -427,6 +445,7 @@ class CartProvider extends ChangeNotifier {
               price: latest.price + (current.price - current.basePrice),
               basePrice: latest.price,
               imageUrl: latest.imageUrl,
+              weightGrams: latest.weightGrams,
               isStopListed: latest.isStopListed,
               quantity: current.quantity,
               quantityStep: latest.quantityStep,
@@ -437,6 +456,7 @@ class CartProvider extends ChangeNotifier {
       if (current.name != next.name ||
           current.price != next.price ||
           current.imageUrl != next.imageUrl ||
+          current.weightGrams != next.weightGrams ||
           current.isStopListed != next.isStopListed ||
           current.quantityStep != next.quantityStep ||
           current.unit != next.unit) {

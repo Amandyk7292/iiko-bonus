@@ -63,7 +63,7 @@ void main() {
     },
   );
 
-  testWidgets('navigation highlight moves continuously for 420ms', (
+  testWidgets('navigation highlight moves continuously for 260ms', (
     tester,
   ) async {
     final cart = CartProvider();
@@ -97,9 +97,32 @@ void main() {
     expect(middle, greaterThan(before));
     expect(middle, lessThan(end));
     expect(
-      tester.widget<AnimatedPositioned>(marker).duration,
-      const Duration(milliseconds: 420),
+      tester.widget<AnimatedPositionedDirectional>(marker).duration,
+      const Duration(milliseconds: 260),
     );
+    for (final index in [1, 2, 3, 0]) {
+      final origin = tester.getCenter(marker).dx;
+      await tester.tap(find.byKey(ValueKey('nav-$index')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 130));
+      final halfway = tester.getCenter(marker).dx;
+      await tester.pumpAndSettle();
+      final destination = tester
+          .getCenter(find.byKey(ValueKey('nav-$index')))
+          .dx;
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('nav-2'))).dx,
+        closeTo(tester.getCenter(find.byType(FloatingNavBar)).dx, 0.01),
+      );
+      final progress = Curves.easeInOutCubic.transform(0.5);
+      expect(
+        halfway,
+        closeTo(origin + (destination - origin) * progress, 0.01),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(marker).dx, closeTo(destination, 0.01));
+    }
+
     await tester.pumpWidget(const SizedBox.shrink());
     cart.dispose();
   });

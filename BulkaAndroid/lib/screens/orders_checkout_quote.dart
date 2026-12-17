@@ -1,6 +1,50 @@
 part of '../main.dart';
 
 extension _CheckoutQuoteState on _CheckoutScreenState {
+  bool _reuseCartDeliveryQuote() {
+    final quote = widget.initialCartQuote;
+    if (quote == null ||
+        !_usesDelivery ||
+        quote.sessionScope != widget.api.sessionCacheScope ||
+        quote.promoCode != _appliedPromoCode ||
+        DateTime.now().difference(quote.receivedAt) >=
+            const Duration(seconds: 25) ||
+        !_sameJsonValue(
+          quote.deliveryAddress?.toOrderPayload(),
+          _deliveryAddress?.toOrderPayload(),
+        ) ||
+        _asString(quote.raw['deliveryQuoteToken']).isEmpty)
+      return false;
+    final expiry = DateTime.tryParse(
+      _asString(quote.raw['deliveryQuoteExpiresAt']),
+    );
+    if (expiry != null &&
+        !expiry.isAfter(DateTime.now().add(const Duration(seconds: 10)))) {
+      return false;
+    }
+    _updateCheckoutState(() {
+      _discount = quote.discount;
+      _bonusAvailable = quote.bonusAvailable;
+      _quotedSubtotal = quote.subtotal;
+      _quotedDeliveryFee = quote.deliveryFee;
+      _bonusMaximum = quote.bonusMaximum;
+      _bonusSpent = 0;
+      _quotedTotal = quote.total;
+      _recalculateBonusSelection();
+      _deliveryQuoteToken = _asString(quote.raw['deliveryQuoteToken']);
+      _deliveryAvailable = true;
+      _deliveryAvailabilityChecked = true;
+      _quoteValid = true;
+      _lastQuotedKey = _currentQuoteKey;
+    });
+    _quoteFreshness?.cancel();
+    _quoteFreshness = Timer(
+      const Duration(seconds: 25) - DateTime.now().difference(quote.receivedAt),
+      () {},
+    );
+    return true;
+  }
+
   bool get _hasUnappliedPromo =>
       _promoController.text.trim() != _appliedPromoCode;
 
@@ -99,8 +143,8 @@ extension _CheckoutQuoteState on _CheckoutScreenState {
     try {
       final quote = await widget.api.quoteForteOrder(
         cartItems: widget.cartItems,
+        useBonuses: _useBonuses,
         orderType: _orderType.wireValue,
-        preorderFulfillmentType: _isPreorder ? 'pickup' : null,
         branch: _usesDelivery ? null : _branch,
         branchId: _usesDelivery ? null : _branchId,
         scheduledAt: _usesDelivery ? null : _scheduledSlot?.value,
@@ -114,14 +158,9 @@ extension _CheckoutQuoteState on _CheckoutScreenState {
         _discount = (quote['discount'] as num?)?.round() ?? 0;
         _bonusAvailable = (quote['bonusAvailable'] as num?)?.floor();
         final subtotal = (quote['subtotal'] as num?)?.round() ?? widget.total;
-        final merchandiseMaximum = max(0, ((subtotal - _discount) / 2).floor());
-        _bonusMaximum = max(
-          0,
-          min(
-            (quote['bonusMaximum'] as num?)?.floor() ?? 0,
-            min(_bonusAvailable ?? 0, merchandiseMaximum),
-          ),
-        );
+        _quotedSubtotal = subtotal;
+        _quotedDeliveryFee = (quote['deliveryFee'] as num?)?.round();
+        _bonusMaximum = _quoteBonusMaximum(quote, widget.total);
         _bonusSpent = (quote['bonusSpent'] as num?)?.floor() ?? 0;
         _quotedTotal = (quote['total'] as num?)?.round();
         _recalculateBonusSelection();
@@ -141,7 +180,15 @@ extension _CheckoutQuoteState on _CheckoutScreenState {
     } catch (error) {
       if (mounted && revision == _quoteRevision && key == _currentQuoteKey) {
         _updateCheckoutState(() {
-          _quoteError = localizeErrorMessage(error);
+          _quoteError =
+              _promoRejection(error) ??
+              _checkoutCartRejection(error)?.message ??
+              localizeErrorMessage(
+                error,
+                fallbackKey: _usesDelivery
+                    ? 'checkout_delivery_estimate_unavailable'
+                    : 'cart_quote_failed',
+              );
           _quoteValid = false;
         });
       }
@@ -186,4 +233,63 @@ extension _CheckoutQuoteState on _CheckoutScreenState {
     }
     await _refreshQuote(showFeedback: true);
   }
+}
+
+class _CartStockRejection {
+  const _CartStockRejection({this.productName, this.quantity});
+
+  final String? productName;
+  final String? quantity;
+
+  bool get outOfStock => quantity == null || num.tryParse(quantity!) == 0;
+
+  String get message {
+    final name = productName;
+    if (name == null) return 'checkout_cart_product_removed'.tr;
+    final product = localizeCatalogName(name);
+    final available = quantity;
+    return available == null
+        ? 'checkout_cart_product_unavailable'.trArgs({'product': product})
+        : 'checkout_cart_product_quantity'.trArgs({
+            'product': product,
+            'quantity': available,
+          });
+  }
+
+  String? productIdIn(Iterable<CartItem> items) {
+    final name = productName;
+    if (name == null) return null;
+    String key(String value) =>
+        _catalogCopyKey(_catalogCopies[_catalogCopyKey(value)]?['ru'] ?? value);
+    final rejected = key(name);
+    return items
+        .where((item) => key(item.name) == rejected)
+        .map((item) => item.id)
+        .toSet()
+        .singleOrNull;
+  }
+}
+
+_CartStockRejection? _checkoutCartRejection(Object error) {
+  if (error is! ApiException ||
+      (error.statusCode != null && error.statusCode != 400)) {
+    return null;
+  }
+  final message = error.message.trim();
+  if (message == 'Один из товаров больше недоступен. Обновите корзину.') {
+    return const _CartStockRejection();
+  }
+  final unavailable = RegExp(
+    r'^«(.+)» сейчас недоступен\.?$',
+  ).firstMatch(message);
+  if (unavailable != null) {
+    return _CartStockRejection(productName: unavailable[1]);
+  }
+  final stock = RegExp(
+    r'^Недостаточно товара «(.+)»\. Доступно: (\d+(?:\.\d+)?)\.?$',
+  ).firstMatch(message);
+  if (stock != null) {
+    return _CartStockRejection(productName: stock[1], quantity: stock[2]);
+  }
+  return null;
 }

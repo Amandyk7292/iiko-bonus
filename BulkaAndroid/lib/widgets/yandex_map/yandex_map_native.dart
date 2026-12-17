@@ -19,6 +19,8 @@ class YandexMapView extends StatefulWidget {
     required this.unavailableLabel,
     this.cityLabel,
     this.onCityTap,
+    this.onLocateTap,
+    this.viewerLocation,
     this.onBranchTap,
     this.directoryMode = false,
     this.trackingPoints = const [],
@@ -41,6 +43,8 @@ class YandexMapView extends StatefulWidget {
   final bool interactive;
   final String? cityLabel;
   final VoidCallback? onCityTap;
+  final VoidCallback? onLocateTap;
+  final LatLng? viewerLocation;
   final bool directoryMode;
   final List<YandexTrackingPoint> trackingPoints;
   final String language;
@@ -51,12 +55,31 @@ class YandexMapView extends StatefulWidget {
 }
 
 class _YandexMapViewState extends State<YandexMapView> {
-  static final _trackingGestures = <Factory<OneSequenceGestureRecognizer>>{
+  static const _directoryBackground = Color(0xFFF5EEE2);
+  static final _mapGestures = <Factory<OneSequenceGestureRecognizer>>{
     Factory<EagerGestureRecognizer>(EagerGestureRecognizer.new),
   };
 
   WebViewController? _webController;
   bool _ready = false;
+
+  Uri get _uri {
+    final mode = widget.trackingPoints.isNotEmpty
+        ? 'tracking'
+        : widget.directoryMode
+        ? 'directory'
+        : 'customer';
+    return Uri.parse(yandexMapUrl).replace(
+      queryParameters: {
+        'lang': widget.language,
+        'mode': mode,
+        if (mode == 'directory') 'prepare': '1',
+      },
+    );
+  }
+
+  Color get _background =>
+      widget.directoryMode ? _directoryBackground : Colors.white;
 
   @override
   void initState() {
@@ -64,28 +87,21 @@ class _YandexMapViewState extends State<YandexMapView> {
     try {
       _webController = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setBackgroundColor(Colors.white)
+        ..setBackgroundColor(_background)
         ..addJavaScriptChannel(
           'BulkaMap',
           onMessageReceived: (message) => _receive(message.message),
         )
         ..setNavigationDelegate(
           NavigationDelegate(
+            onPageStarted: (_) => _ready = false,
             onNavigationRequest: (request) =>
                 request.url.startsWith(yandexMapUrl)
                 ? NavigationDecision.navigate
                 : NavigationDecision.prevent,
           ),
         )
-        ..loadRequest(
-          Uri.parse(
-            '$yandexMapUrl?lang=${widget.language}&mode=${widget.trackingPoints.isNotEmpty
-                ? 'tracking'
-                : widget.directoryMode
-                ? 'directory'
-                : 'customer'}',
-          ),
-        );
+        ..loadRequest(_uri);
     } catch (_) {
       _webController = null;
     }
@@ -95,18 +111,14 @@ class _YandexMapViewState extends State<YandexMapView> {
   @override
   void didUpdateWidget(covariant YandexMapView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.directoryMode != widget.directoryMode) {
+      _webController?.setBackgroundColor(_background);
+    }
     if (oldWidget.language != widget.language ||
-        oldWidget.directoryMode != widget.directoryMode) {
+        oldWidget.directoryMode != widget.directoryMode ||
+        oldWidget.trackingPoints.isEmpty != widget.trackingPoints.isEmpty) {
       _ready = false;
-      _webController?.loadRequest(
-        Uri.parse(
-          '$yandexMapUrl?lang=${widget.language}&mode=${widget.trackingPoints.isNotEmpty
-              ? 'tracking'
-              : widget.directoryMode
-              ? 'directory'
-              : 'customer'}',
-        ),
-      );
+      _webController?.loadRequest(_uri);
     }
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_sendCommand);
@@ -124,6 +136,7 @@ class _YandexMapViewState extends State<YandexMapView> {
       _sendState();
     }
     if (payload['type'] == 'city') widget.onCityTap?.call();
+    if (payload['type'] == 'locate') widget.onLocateTap?.call();
     if (payload['type'] == 'branch' && payload['id'] is String) {
       widget.onBranchTap?.call(payload['id'] as String);
     }
@@ -147,6 +160,13 @@ class _YandexMapViewState extends State<YandexMapView> {
   Map<String, Object?> _statePayload() => {
     'type': 'state',
     'cityLabel': widget.cityLabel,
+    if (widget.directoryMode) ...{
+      'showLocate': widget.onLocateTap != null,
+      'viewerLocation': widget.viewerLocation == null
+          ? null
+          : [widget.viewerLocation!.latitude, widget.viewerLocation!.longitude],
+      'reduceMotion': MediaQuery.maybeOf(context)?.disableAnimations ?? false,
+    },
     'mode': widget.trackingPoints.isNotEmpty
         ? 'tracking'
         : widget.directoryMode
@@ -200,19 +220,22 @@ class _YandexMapViewState extends State<YandexMapView> {
     if (controller != null) {
       return Semantics(
         label: widget.semanticLabel,
-        child: WebViewWidget(
-          controller: controller,
-          // Keep drags and both fingers of a pinch inside the tracking map.
-          gestureRecognizers:
-              widget.interactive && widget.trackingPoints.isNotEmpty
-              ? _trackingGestures
-              : const {},
+        child: IgnorePointer(
+          ignoring: widget.directoryMode && !widget.interactive,
+          child: WebViewWidget(
+            controller: controller,
+            gestureRecognizers:
+                widget.interactive &&
+                    (widget.directoryMode || widget.trackingPoints.isNotEmpty)
+                ? _mapGestures
+                : const {},
+          ),
         ),
       );
     }
     return Material(
       key: const ValueKey('yandex-map-fallback'),
-      color: Colors.white,
+      color: _background,
       child: Column(
         children: [
           if (widget.cityLabel != null)

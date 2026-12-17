@@ -49,7 +49,7 @@ class ProfileApi extends BulkaApiClient {
 void main() {
   for (final scale in [1.0, 1.8]) {
     testWidgets(
-      'auth controls stay separated and profile shows language above account, text $scale',
+      'auth controls stay separated and profile shows settings above account, text $scale',
       (tester) async {
         appLanguageNotifier.value = 'ru';
         SharedPreferences.setMockInitialValues({});
@@ -99,12 +99,12 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final phone = find.byKey(const ValueKey('auth-method-phone'));
-        final password = find.byKey(const ValueKey('auth-method-password'));
-        expect(
-          tester.getTopLeft(password).dx - tester.getTopRight(phone).dx,
-          greaterThanOrEqualTo(8),
+        final methodLink = find.byKey(const ValueKey('auth-method-password'));
+        await tester.ensureVisible(methodLink);
+        final phone = tester.getRect(
+          find.byKey(const ValueKey('auth-phone-field')),
         );
+        expect(tester.getRect(methodLink).top, greaterThan(phone.bottom));
         expect(tester.takeException(), isNull);
         await screenshot(tester, boundary, 'login-$scale');
         await tester.ensureVisible(find.text('Создать аккаунт'));
@@ -134,20 +134,18 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final language = find.ancestor(
-          of: find.byIcon(Icons.language_rounded),
-          matching: find.byWidgetPredicate((widget) => widget is TextButton),
+        final settings = find.ancestor(
+          of: find.byIcon(Icons.settings_outlined),
+          matching: find.byWidgetPredicate((widget) => widget is IconButton),
         );
         final account = find.text('Амандык');
         expect(
-          tester.getBottomLeft(language).dy,
+          tester.getBottomLeft(settings).dy,
           lessThan(tester.getTopLeft(account).dy),
         );
-        final languageButton = tester.widget<TextButton>(language);
-        expect(languageButton.style?.side?.resolve({}), isNull);
         expect(find.byIcon(Icons.qr_code_2_rounded), findsNothing);
         await screenshot(tester, boundary, 'profile-$scale');
-        await tester.tap(language);
+        await tester.tap(settings);
         await tester.pumpAndSettle();
         expect(find.text('Қазақша'), findsOneWidget);
         Navigator.of(tester.element(find.text('Қазақша'))).pop();
@@ -156,8 +154,8 @@ void main() {
         await tester.ensureVisible(invite);
         await tester.tap(invite);
         await tester.pumpAndSettle();
-        expect(find.text('Бонусы вам и другу'), findsOneWidget);
-        const gift = AssetImage('assets/brand/referral_gift.webp');
+        expect(find.text('Отправить приглашение'), findsOneWidget);
+        const gift = AssetImage('assets/brand/referral_buns.webp');
         final artwork = find.byWidgetPredicate(
           (widget) => widget is Image && widget.image == gift,
         );

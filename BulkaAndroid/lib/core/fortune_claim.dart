@@ -110,28 +110,6 @@ String fortuneText(String key) => switch (AppLang.current) {
           'terminal': 'Бұл сыйлық енді қолжетімсіз.',
         }[key] ??
         key,
-  'en' =>
-    const {
-          'title': 'My prizes',
-          'copy': 'Copy code',
-          'empty': 'Your prizes will appear here',
-          'emptyHint': 'Scan the QR at a bakery and attach your receipt.',
-          'claiming': 'Saving your prize…',
-          'claimError': 'Could not save your prize. Please retry.',
-          'loadError': 'Could not load prizes.',
-          'retry': 'Retry',
-          'credited': 'Bonuses credited',
-          'redeem': 'Collect {amount} bonuses',
-          'redeemError': 'Could not credit bonuses. Please retry.',
-          'claimed': 'Your prize is in your account',
-          'active': 'Show at the checkout',
-          'expired': 'Expired',
-          'redeemed': 'Collected',
-          'expiry': 'Collect by',
-          'code': 'Collection code',
-          'terminal': 'This prize is no longer available.',
-        }[key] ??
-        key,
   _ =>
     const {
           'title': 'Мои призы',

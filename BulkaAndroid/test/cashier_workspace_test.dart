@@ -110,14 +110,9 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(
-      find.descendant(
-        of: badge('cashier-preorders-count'),
-        matching: find.text('2'),
-      ),
-      findsOneWidget,
-    );
-    api.counters = {'newOrders': 0, 'preparing': 4, 'preorders': 0};
+    expect(badge('cashier-preorders-count'), findsNothing);
+    expect(find.text('Предзаказы'), findsNothing);
+    api.counters = {'newOrders': 0, 'preparing': 4};
     api.feed.add({'type': 'order.updated', 'id': 'accepted'});
     await tester.pumpAndSettle();
     expect(
@@ -127,13 +122,8 @@ void main() {
       ),
       findsNothing,
     );
-    expect(
-      find.descendant(
-        of: badge('cashier-preorders-count'),
-        matching: find.byType(Badge),
-      ),
-      findsNothing,
-    );
+    expect(badge('cashier-preorders-count'), findsNothing);
+    expect(find.text('Предзаказы'), findsNothing);
     expect(
       find.descendant(
         of: badge('cashier-kitchen-count'),
@@ -231,7 +221,7 @@ void main() {
   });
 
   testWidgets(
-    'verified staff profile removes guest prompt and places admin entry below language',
+    'verified staff profile removes guest prompt and places admin action above language',
     (tester) async {
       final session = StaffAccountSession(readPortalCookie: () async => null)
         ..user = {'username': 'admin', 'role': 'admin'};
@@ -254,8 +244,8 @@ void main() {
       expect(find.text('Войти по номеру телефона'), findsNothing);
       final languageY = tester.getTopLeft(find.text('Выберите язык')).dy;
       final portalY = tester.getTopLeft(find.text('Админ панель')).dy;
-      expect(portalY, greaterThan(languageY));
-      expect(portalY - languageY, lessThan(90));
+      expect(portalY, lessThan(languageY));
+      expect(find.widgetWithText(FilledButton, 'Админ панель'), findsOneWidget);
       await tester.tap(find.text('Админ панель'));
       await tester.pump();
       expect(opened, 1);

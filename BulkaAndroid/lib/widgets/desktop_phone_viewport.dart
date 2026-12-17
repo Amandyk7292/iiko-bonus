@@ -35,135 +35,174 @@ class BulkaDesktopPhoneViewport extends StatelessWidget {
       key: const ValueKey('bulka-desktop-backdrop'),
       child: CustomPaint(
         painter: const _BulkaDesktopBackdropPainter(),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (browserSize.width >= 1180)
-              Positioned(
-                left: 36,
-                top: 0,
-                bottom: 0,
-                width: (browserSize.width - 540) / 2,
-                child: IgnorePointer(
-                  child: Center(
-                    child: Opacity(
-                      opacity: 0.11,
-                      child: Image.asset(
-                        'assets/brand/bulka_logo.png',
-                        width: 230,
-                        fit: BoxFit.contain,
-                        excludeFromSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final frameWidth = min(
+                constraints.maxWidth,
+                _phoneFrameSize.width,
+              );
+              final frameHeight = min(
+                constraints.maxHeight,
+                _phoneFrameSize.height,
+              );
+              final contentSize = Size(
+                max(0, frameWidth - 16),
+                max(0, frameHeight - 24),
+              );
+              final phoneMediaQuery = browserMediaQuery.copyWith(
+                size: contentSize,
+                padding: phoneSafeArea,
+                viewPadding: phoneSafeArea,
+                viewInsets: EdgeInsets.zero,
+                systemGestureInsets: EdgeInsets.zero,
+                displayFeatures: const [],
+              );
+              return Center(
+                child: Semantics(
+                  container: true,
+                  child: SizedBox(
+                    key: const ValueKey('bulka-desktop-phone-frame'),
+                    width: frameWidth,
+                    height: frameHeight,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(42),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x4529111B),
+                            blurRadius: 36,
+                            offset: Offset(0, 16),
+                          ),
+                          BoxShadow(
+                            color: Color(0x2429111B),
+                            blurRadius: 7,
+                            offset: Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: CustomPaint(
+                        painter: const _BurgundyPhoneFramePainter(),
+                        child: Stack(
+                          children: [
+                            Positioned(
+                              left: 8,
+                              top: 16,
+                              right: 8,
+                              bottom: 8,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(34),
+                                child: SizedBox(
+                                  key: const ValueKey(
+                                    'bulka-desktop-phone-content',
+                                  ),
+                                  width: contentSize.width,
+                                  height: contentSize.height,
+                                  child: MediaQuery(
+                                    data: phoneMediaQuery,
+                                    child: child,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            Positioned.fill(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final frameWidth = min(
-                      constraints.maxWidth,
-                      _phoneFrameSize.width,
-                    );
-                    final frameHeight = min(
-                      constraints.maxHeight,
-                      _phoneFrameSize.height,
-                    );
-                    final contentSize = Size(
-                      max(0, frameWidth - 16),
-                      max(0, frameHeight - 24),
-                    );
-                    final phoneMediaQuery = browserMediaQuery.copyWith(
-                      size: contentSize,
-                      padding: phoneSafeArea,
-                      viewPadding: phoneSafeArea,
-                      viewInsets: EdgeInsets.zero,
-                      systemGestureInsets: EdgeInsets.zero,
-                      displayFeatures: const [],
-                    );
-                    return Center(
-                      child: Semantics(
-                        container: true,
-                        child: SizedBox(
-                          key: const ValueKey('bulka-desktop-phone-frame'),
-                          width: frameWidth,
-                          height: frameHeight,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF2B170F),
-                              borderRadius: BorderRadius.circular(42),
-                              border: Border.all(
-                                color: const Color(0xFFB58A55),
-                                width: 1,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x382B170F),
-                                  blurRadius: 42,
-                                  offset: Offset(0, 18),
-                                ),
-                                BoxShadow(
-                                  color: Color(0x14FFFFFF),
-                                  blurRadius: 2,
-                                  spreadRadius: 1,
-                                  offset: Offset(0, -1),
-                                ),
-                              ],
-                            ),
-                            child: Stack(
-                              children: [
-                                Positioned(
-                                  top: 6,
-                                  left: 0,
-                                  right: 0,
-                                  child: Center(
-                                    child: Container(
-                                      width: 54,
-                                      height: 4,
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF806454),
-                                        borderRadius: BorderRadius.circular(99),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  left: 8,
-                                  top: 16,
-                                  right: 8,
-                                  bottom: 8,
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(34),
-                                    child: SizedBox(
-                                      key: const ValueKey(
-                                        'bulka-desktop-phone-content',
-                                      ),
-                                      width: contentSize.width,
-                                      height: contentSize.height,
-                                      child: MediaQuery(
-                                        data: phoneMediaQuery,
-                                        child: child,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
+}
+
+class _BurgundyPhoneFramePainter extends CustomPainter {
+  const _BurgundyPhoneFramePainter();
+
+  static const _metal = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      Color(0xFFD49AAA),
+      Color(0xFF8F435A),
+      Color(0xFF542335),
+      Color(0xFF9C5369),
+      Color(0xFF3B1825),
+    ],
+    stops: [0, .23, .52, .77, 1],
+  );
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 16 || size.height <= 24) return;
+    final bounds = Offset.zero & size;
+    final edge = Paint()..shader = _metal.createShader(bounds);
+    final bezel = RRect.fromRectAndRadius(
+      bounds.deflate(4.5),
+      const Radius.circular(38),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(bounds, const Radius.circular(42)),
+      edge,
+    );
+    canvas.drawRRect(bezel, Paint()..color = const Color(0xFF180F14));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(bounds.deflate(.6), const Radius.circular(41)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0x567B344A),
+    );
+    canvas.drawRRect(
+      bezel,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .8
+        ..color = const Color(0xFFD494A5),
+    );
+
+    for (final y in [size.height * .1, size.height * .89]) {
+      final antenna = Paint()
+        ..color = const Color(0x70412032)
+        ..strokeWidth = 1.6;
+      canvas.drawLine(Offset(.4, y), Offset(4.3, y), antenna);
+      canvas.drawLine(
+        Offset(size.width - 4.3, y),
+        Offset(size.width - .4, y),
+        antenna,
+      );
+    }
+
+    void sideButton(double x, double y, double height) {
+      final button = Rect.fromLTWH(x, y, 4.5, height);
+      final rim = RRect.fromRectAndRadius(button, const Radius.circular(2));
+      canvas.drawRRect(
+        rim.shift(const Offset(0, 1.2)),
+        Paint()..color = const Color(0x75351320),
+      );
+      canvas.drawRRect(
+        rim,
+        Paint()
+          ..shader = const LinearGradient(
+            colors: [Color(0xFFBB7589), Color(0xFF662F42), Color(0xFF431E2C)],
+          ).createShader(button),
+      );
+    }
+
+    sideButton(-2.8, size.height * .127, 19);
+    sideButton(-2.8, size.height * .173, 28);
+    sideButton(-2.8, size.height * .224, 28);
+    sideButton(size.width - 1.7, size.height * .196, 47);
+    sideButton(size.width - 1.7, size.height * .342, 31);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BurgundyPhoneFramePainter oldDelegate) => false;
 }
 
 class _BulkaDesktopBackdropPainter extends CustomPainter {

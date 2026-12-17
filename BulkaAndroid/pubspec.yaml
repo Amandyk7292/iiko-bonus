@@ -14,7 +14,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.13+56
+version: 1.0.14+57
 
 environment:
   sdk: ^3.10.4
@@ -32,6 +32,7 @@ dependencies:
     sdk: flutter
 
   http: ^1.6.0
+  crypto: ^3.0.7
   mime: ^2.0.0
   http_parser: ^4.1.2
   qr_flutter: ^4.1.0
@@ -69,6 +70,8 @@ dependencies:
   file_selector: ^1.1.0
   pdf: ^3.12.0
   video_player: ^2.11.1
+  local_auth: 3.0.0
+  cryptography: 2.7.0
 
 dev_dependencies:
   integration_test:
@@ -181,8 +184,8 @@ flutter:
 flutter_native_splash:
   # Android resources share this PNG in drawable-nodpi, without density scaling.
   # Android 12 keeps the transparent system icon and uses the artwork in Flutter.
-  background_image: assets/brand/bulka-launch.png
-  background_image_dark: assets/brand/bulka-launch.png
+  background_image: assets/brand/wrapper-start.png
+  background_image_dark: assets/brand/wrapper-start.png
   web: false
   android_12:
-    color: "#FFB329"
+    color: "#782B0E"

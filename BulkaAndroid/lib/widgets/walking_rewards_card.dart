@@ -32,6 +32,25 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
   ScrollPosition? _scrollPosition;
   bool _viewportCheckScheduled = false;
   String? _sessionScope;
+  WalkingProgress? _orbit;
+
+  Future<void> _celebrate(
+    WalkingProgress earned,
+    String scope,
+    bool Function() current,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = 'walking_orbit_${digests.sha256.convert(utf8.encode(scope))}';
+      if (!current() || !_canRefresh || prefs.getString(key) == earned.date)
+        return;
+      if (!BulkaMotion.reduced(context)) setState(() => _orbit = earned);
+      await prefs.setString(key, earned.date);
+    } catch (_) {
+      // The celebration must not affect credit or balance refresh.
+    }
+  }
+
   int _revision = 0;
 
   bool get _canRefresh =>
@@ -73,6 +92,7 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.api, widget.api) ||
         _sessionScope != widget.api.sessionCacheScope) {
+      _orbit = null;
       _sessionScope = widget.api.sessionCacheScope;
       _revision++;
       _supported = false;
@@ -310,6 +330,12 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
       if (isCurrent() &&
           progress?.rewarded == true &&
           (previous?.date != progress?.date || previous?.rewarded != true)) {
+        if (progress != null &&
+            progress.steps >= 10000 &&
+            progress.creditedAmount > 0 &&
+            session != null) {
+          unawaited(_celebrate(progress, session, isCurrent));
+        }
         try {
           await widget.onReward();
         } catch (_) {}
@@ -402,14 +428,7 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
       child: DecoratedBox(
         key: const ValueKey('walking-rewards-card'),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              colors.surfaceCream,
-              Color.lerp(colors.surfaceCream, colors.brandGold, 0.07)!,
-            ],
-          ),
+          color: colors.surfaceCream,
           borderRadius: BorderRadius.circular(BulkaRadii.card),
           border: Border.all(
             color: colors.cardBorder,
@@ -421,293 +440,207 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
           padding: const EdgeInsets.all(20),
           child: ValueListenableBuilder<WalkingProgress?>(
             valueListenable: widget.api.walkingProgress,
-            builder: (context, progress, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            builder: (context, progress, _) => Stack(
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 8,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      _walkingText('Сегодня', 'Бүгін'),
-                      style: TextStyle(
-                        color: colors.mutedText,
-                        fontFamily: _headingFont,
-                        fontSize: BulkaTypeScale.bodySmall,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.brandGold.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(BulkaRadii.pill),
-                      ),
-                      child: Text.rich(
-                        TextSpan(
-                          text:
-                              '+${_walkingNumber(progress?.rewardAmount ?? 200)} ',
-                          style: const TextStyle(fontFamily: _headingFont),
-                          children: [
-                            TextSpan(
-                              text: _walkingText('бонусов', 'бонус'),
-                              style: const TextStyle(
-                                fontFamily: _descriptionFont,
-                              ),
+                    _WalkingSegments(progress: progress),
+                    const SizedBox(height: 12),
+                    Divider(height: 1, color: colors.cardBorder),
+                    if (_consent &&
+                        (progress?.rewarded == true ||
+                            progress?.deviceRewarded == true)) ...[
+                      const SizedBox(height: 16),
+                      Semantics(
+                        liveRegion: true,
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colors.success.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(
+                              BulkaRadii.control,
                             ),
-                          ],
-                        ),
-                        style: TextStyle(
-                          color: colors.brandBrown,
-                          fontSize: BulkaTypeScale.bodySmall,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.check_circle,
+                                color: colors.success,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  progress?.rewarded == true
+                                      ? _walkingText(
+                                          '${_walkingNumber(progress!.creditedAmount)} бонусов начислено',
+                                          '${_walkingNumber(progress.creditedAmount)} бонус есептелді',
+                                        )
+                                      : _walkingText(
+                                          'Награда на этом телефоне уже получена сегодня',
+                                          'Бұл телефонда бүгінгі сыйақы алынды',
+                                        ),
+                                  style: TextStyle(
+                                    color: colors.success,
+                                    fontSize: BulkaTypeScale.bodySmall,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final scale = MediaQuery.textScalerOf(context).scale(1);
-                    final stacked = constraints.maxWidth < 290 || scale > 1.3;
-                    final diameter = stacked
-                        ? min(constraints.maxWidth, 168.0 * max(1, scale))
-                        : 148.0;
-                    final ring = _WalkingProgressRing(
-                      progress: _consent ? progress : null,
-                      diameter: diameter,
-                    );
-                    final description = Column(
-                      crossAxisAlignment: stacked
-                          ? CrossAxisAlignment.center
-                          : CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _walkingText(
-                            'Шаги за бонусы',
-                            'Қадамдар үшін бонустар',
-                          ),
-                          textAlign: stacked
-                              ? TextAlign.center
-                              : TextAlign.start,
-                          style: TextStyle(
-                            color: colors.brandBrown,
-                            fontFamily: _headingFont,
-                            fontSize: BulkaTypeScale.title,
-                            height: 1.15,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _walkingText(
-                            '10 000 шагов в день',
-                            'Күніне 10 000 қадам',
-                          ),
-                          textAlign: stacked
-                              ? TextAlign.center
-                              : TextAlign.start,
+                    ],
+                    if (_failed) ...[
+                      const SizedBox(height: 12),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _permission
+                              ? _walkingText(
+                                  WalkingRewardsNative.isAndroid
+                                      ? 'Разрешите доступ к шагам в настройках телефона'
+                                      : 'Разрешите «Движение и фитнес» в настройках iPhone',
+                                  WalkingRewardsNative.isAndroid
+                                      ? 'Телефон баптауларында қадамдарға рұқсат беріңіз'
+                                      : 'iPhone баптауларында «Қозғалыс және фитнес» рұқсатын беріңіз',
+                                )
+                              : _failureMessage ??
+                                    _walkingText(
+                                      'Не удалось обновить шаги. Обновим автоматически.',
+                                      'Қадамдар жаңартылмады. Автоматты жаңартылады.',
+                                    ),
                           style: TextStyle(
                             color: colors.mutedText,
                             fontSize: BulkaTypeScale.bodySmall,
                             height: 1.4,
                           ),
                         ),
-                      ],
-                    );
-                    if (stacked) {
-                      return Column(
-                        children: [
-                          ring,
-                          const SizedBox(height: 16),
-                          description,
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        ring,
-                        const SizedBox(width: 20),
-                        Expanded(child: description),
-                      ],
-                    );
-                  },
-                ),
-                if (_consent &&
-                    (progress?.rewarded == true ||
-                        progress?.deviceRewarded == true)) ...[
-                  const SizedBox(height: 16),
-                  Semantics(
-                    liveRegion: true,
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: colors.success.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(BulkaRadii.control),
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.check_circle,
-                            color: colors.success,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              progress?.rewarded == true
-                                  ? _walkingText(
-                                      '${_walkingNumber(progress!.creditedAmount)} бонусов начислено',
-                                      '${_walkingNumber(progress.creditedAmount)} бонус есептелді',
-                                    )
-                                  : _walkingText(
-                                      'Награда на этом телефоне уже получена сегодня',
-                                      'Бұл телефонда бүгінгі сыйақы алынды',
-                                    ),
-                              style: TextStyle(
-                                color: colors.success,
-                                fontSize: BulkaTypeScale.bodySmall,
-                                height: 1.35,
-                              ),
-                            ),
-                          ),
-                        ],
+                    ],
+                    const SizedBox(height: 12),
+                    if (_requiresPlayServicesUpdate) ...[
+                      Text(
+                        _walkingText(
+                          'Обновите сервисы Google Play для шагомера',
+                          'Қадам санағышы үшін Google Play қызметтерін жаңартыңыз',
+                        ),
+                        style: TextStyle(
+                          color: colors.mutedText,
+                          fontSize: BulkaTypeScale.bodySmall,
+                        ),
                       ),
-                    ),
-                  ),
-                ],
-                if (_failed) ...[
-                  const SizedBox(height: 12),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      _permission
-                          ? _walkingText(
-                              WalkingRewardsNative.isAndroid
-                                  ? 'Разрешите доступ к шагам в настройках телефона'
-                                  : 'Разрешите «Движение и фитнес» в настройках iPhone',
-                              WalkingRewardsNative.isAndroid
-                                  ? 'Телефон баптауларында қадамдарға рұқсат беріңіз'
-                                  : 'iPhone баптауларында «Қозғалыс және фитнес» рұқсатын беріңіз',
-                            )
-                          : _failureMessage ??
-                                _walkingText(
-                                  'Не удалось обновить шаги. Обновим автоматически.',
-                                  'Қадамдар жаңартылмады. Автоматты жаңартылады.',
-                                ),
-                      style: TextStyle(
-                        color: colors.mutedText,
-                        fontSize: BulkaTypeScale.bodySmall,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                if (_requiresPlayServicesUpdate) ...[
-                  Text(
-                    _walkingText(
-                      'Обновите сервисы Google Play для шагомера',
-                      'Қадам санағышы үшін Google Play қызметтерін жаңартыңыз',
-                    ),
-                    style: TextStyle(
-                      color: colors.mutedText,
-                      fontSize: BulkaTypeScale.bodySmall,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: WalkingRewardsNative.openSettings,
-                    child: Text(
-                      _walkingText(
-                        'Обновить сервисы Google Play',
-                        'Google Play қызметтерін жаңарту',
-                      ),
-                    ),
-                  ),
-                ] else if (!_consent)
-                  FilledButton(
-                    onPressed: _busy ? null : _connect,
-                    child: Text(
-                      _walkingText(
-                        'Подключить шагомер',
-                        'Қадам санағышын қосу',
-                      ),
-                    ),
-                  )
-                else if (_permission)
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    children: [
                       TextButton(
                         onPressed: WalkingRewardsNative.openSettings,
                         child: Text(
-                          _walkingText('Открыть настройки', 'Баптауларды ашу'),
-                        ),
-                      ),
-                      if (WalkingRewardsNative.isAndroid)
-                        FilledButton(
-                          onPressed: _busy ? null : _connect,
-                          child: Text(
-                            _walkingText(
-                              'Подключить шагомер',
-                              'Қадам санағышын қосу',
-                            ),
+                          _walkingText(
+                            'Обновить сервисы Google Play',
+                            'Google Play қызметтерін жаңарту',
                           ),
                         ),
-                    ],
-                  ),
-                if (_consent)
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final caption = Text(
-                        _busy
-                            ? _walkingText(
-                                'Обновляем шаги…',
-                                'Қадамдар жаңартылуда…',
-                              )
-                            : _walkingText(
-                                'Шаги обновляются автоматически',
-                                'Қадамдар автоматты жаңартылады',
-                              ),
-                        style: TextStyle(
-                          color: colors.mutedText,
-                          fontSize: BulkaTypeScale.caption,
-                          height: 1.4,
+                      ),
+                    ] else if (!_consent)
+                      FilledButton(
+                        onPressed: _busy ? null : _connect,
+                        child: Text(
+                          _walkingText(
+                            'Подключить шагомер',
+                            'Қадам санағышын қосу',
+                          ),
                         ),
-                      );
-                      final disconnect = TextButton(
-                        onPressed:
-                            _disconnecting ||
-                                (_busy && !WalkingRewardsNative.isAndroid)
-                            ? null
-                            : _disconnect,
-                        child: Text(_walkingText('Отключить', 'Өшіру')),
-                      );
-                      if (MediaQuery.textScalerOf(context).scale(1) > 1.3) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            caption,
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: disconnect,
-                            ),
-                          ],
-                        );
-                      }
-                      return Row(
+                      )
+                    else if (_permission)
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
                         children: [
-                          Expanded(child: caption),
-                          const SizedBox(width: 8),
-                          disconnect,
+                          TextButton(
+                            onPressed: WalkingRewardsNative.openSettings,
+                            child: Text(
+                              _walkingText(
+                                'Открыть настройки',
+                                'Баптауларды ашу',
+                              ),
+                            ),
+                          ),
+                          if (WalkingRewardsNative.isAndroid)
+                            FilledButton(
+                              onPressed: _busy ? null : _connect,
+                              child: Text(
+                                _walkingText(
+                                  'Подключить шагомер',
+                                  'Қадам санағышын қосу',
+                                ),
+                              ),
+                            ),
                         ],
-                      );
-                    },
+                      ),
+                    if (_consent)
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final caption = Text(
+                            _busy
+                                ? _walkingText(
+                                    'Обновляем шаги…',
+                                    'Қадамдар жаңартылуда…',
+                                  )
+                                : _walkingText(
+                                    'Шаги обновляются автоматически',
+                                    'Қадамдар автоматты жаңартылады',
+                                  ),
+                            style: TextStyle(
+                              color: colors.mutedText,
+                              fontSize: BulkaTypeScale.caption,
+                              height: 1.4,
+                            ),
+                          );
+                          final disconnect = TextButton(
+                            onPressed:
+                                _disconnecting ||
+                                    (_busy && !WalkingRewardsNative.isAndroid)
+                                ? null
+                                : _disconnect,
+                            child: Text(_walkingText('Отключить', 'Өшіру')),
+                          );
+                          if (MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                caption,
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: disconnect,
+                                ),
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(child: caption),
+                              const SizedBox(width: 8),
+                              disconnect,
+                            ],
+                          );
+                        },
+                      ),
+                  ],
+                ),
+                if (_orbit != null &&
+                    _consent &&
+                    progress?.rewarded == true &&
+                    progress?.date == _orbit!.date)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: _RewardOrbit(
+                        amount: _orbit!.creditedAmount,
+                        finished: () {
+                          if (mounted) setState(() => _orbit = null);
+                        },
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -723,69 +656,251 @@ String _walkingNumber(int steps) => steps.toString().replaceAllMapped(
   (_) => ' ',
 );
 
-class _WalkingProgressRing extends StatelessWidget {
-  const _WalkingProgressRing({required this.progress, required this.diameter});
+class _WalkingSegments extends StatelessWidget {
+  const _WalkingSegments({required this.progress});
   final WalkingProgress? progress;
-  final double diameter;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
     final steps = progress?.steps;
-    return Semantics(
-      label: _walkingText('Шаги сегодня', 'Бүгінгі қадамдар'),
-      value: steps == null
-          ? _walkingText('Пока нет данных', 'Деректер әлі жоқ')
-          : '${_walkingNumber(steps)} / 10 000',
-      excludeSemantics: true,
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey(('walking-progress-animation', progress?.date)),
-        tween: Tween(
-          begin: (steps ?? 0).toDouble(),
-          end: (steps ?? 0).toDouble(),
-        ),
-        duration: BulkaMotion.duration(context, BulkaMotion.standard),
-        curve: BulkaMotion.standardCurve,
-        builder: (context, displayed, _) => SizedBox.square(
-          dimension: diameter,
-          child: CustomPaint(
-            key: const ValueKey('walking-progress-ring'),
-            painter: _WalkingRingPainter(
-              progress: (displayed / 10000).clamp(0.0, 1.0),
-              track: colors.brandGold.withValues(alpha: 0.13),
-              start: colors.brandGold,
-              end: colors.priceGold,
-            ),
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Image.asset(
-                      'assets/brand/pedometer.webp',
-                      width: 30,
-                      height: 24,
-                      fit: BoxFit.contain,
-                      excludeFromSemantics: true,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      steps == null ? '—' : _walkingNumber(displayed.round()),
-                      key: const ValueKey('walking-step-count'),
-                      style: TextStyle(
-                        color: colors.brandBrown,
-                        fontFamily: _headingFont,
-                        fontSize: BulkaTypeScale.titleLarge,
-                        height: 1.1,
+    final reward = _walkingNumber(progress?.rewardAmount ?? 200);
+    final body = TextStyle(color: colors.mutedText, fontSize: 12);
+    final bold = TextStyle(color: colors.brandBrown, fontFamily: _headingFont);
+    Widget pair(Widget left, Widget right) => Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 6,
+      runSpacing: 6,
+      children: [left, right],
+    );
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(('walking-progress-animation', progress?.date)),
+      tween: Tween(begin: 0.0, end: (steps ?? 0).toDouble()),
+      duration: BulkaMotion.duration(
+        context,
+        const Duration(milliseconds: 650),
+      ),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, _) {
+        final count = value.round();
+        final remaining = (10000 - count).clamp(0, 10000).toInt();
+        final percent = (count / 100).floor().clamp(0, 100);
+        final sweep = BulkaMotion.duration(
+          context,
+          const Duration(milliseconds: 1550),
+        );
+        Widget segments(double phase) {
+          // Sweep once across the filled portion, including partial segments.
+          final beam = -4 + phase * (8 + (steps ?? 0).clamp(0, 10000) / 500);
+          return Row(
+            key: const ValueKey('walking-segments'),
+            children: List.generate(
+              10,
+              (i) => Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: ColoredBox(
+                      color: colors.brandBrown.withValues(alpha: .08),
+                      child: FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: (value / 1000 - i)
+                            .clamp(0.0, 1.0)
+                            .toDouble(),
+                        child: Container(
+                          height: 21,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment(beam - 2 * i - 1.4, -.65),
+                              end: Alignment(beam - 2 * i + 1.4, .65),
+                              colors: [
+                                colors.brandGold,
+                                const Color(0xfffff6c8),
+                                colors.brandGold,
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '/ 10 000',
-                      style: TextStyle(
-                        color: colors.mutedText,
-                        fontSize: BulkaTypeScale.caption,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            pair(
+              Text(
+                _walkingText('Шаги сегодня', 'Бүгінгі қадамдар'),
+                style: bold.copyWith(fontSize: 16),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.brandGold.withValues(alpha: .22),
+                  borderRadius: BorderRadius.circular(30),
+                ),
+                child: Text(
+                  _walkingText('+$reward бонусов', '+$reward бонус'),
+                  style: bold.copyWith(fontSize: 12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            pair(
+              Text(
+                steps == null ? '—' : _walkingNumber(count),
+                key: const ValueKey('walking-step-count'),
+                style: bold.copyWith(fontSize: 34),
+              ),
+              Text(
+                _walkingText('/ 10 000 шагов', '/ 10 000 қадам'),
+                style: body,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (sweep == Duration.zero || (steps ?? 0) == 0)
+              segments(1)
+            else
+              TweenAnimationBuilder<double>(
+                key: ValueKey(('walking-glint', steps)),
+                tween: Tween(begin: 0.0, end: 1.0),
+                duration: sweep,
+                builder: (context, phase, _) => segments(phase),
+              ),
+            const SizedBox(height: 8),
+            pair(
+              Text(
+                steps == null
+                    ? _walkingText('Пока нет данных', 'Деректер әлі жоқ')
+                    : remaining == 0
+                    ? _walkingText('Цель достигнута', 'Мақсат орындалды')
+                    : _walkingText(
+                        'До цели · ${_walkingNumber(remaining)}',
+                        'Тағы ${_walkingNumber(remaining)} қадам',
+                      ),
+                style: body,
+              ),
+              Text(steps == null ? '' : '$percent%', style: bold),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _RewardOrbit extends StatelessWidget {
+  const _RewardOrbit({required this.amount, required this.finished});
+  final int amount;
+  final VoidCallback finished;
+
+  Widget coin(double size) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      border: Border.all(color: const Color(0xffffe08a), width: size * .055),
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xffffb000), Color(0xfffff4a7), Color(0xffffbd09)],
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: const Color(0xffcf7806),
+          offset: Offset(0, size * .06),
+        ),
+      ],
+    ),
+    child: Text(
+      'Б',
+      textScaler: TextScaler.noScaling,
+      style: TextStyle(
+        fontSize: size * .56,
+        fontFamily: _headingFont,
+        color: const Color(0xffa55200),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    key: const ValueKey('walking-reward-orbit'),
+    tween: Tween(begin: 0.0, end: 2200.0),
+    duration: BulkaMotion.duration(context, const Duration(milliseconds: 2200)),
+    onEnd: finished,
+    builder: (context, ms, _) {
+      double unit(double v) => v.clamp(0.0, 1.0).toDouble();
+      final t = unit((ms - 210) / 1110);
+      final radius = 116 * (1 - t * t);
+      final reveal = Curves.easeOutBack.transform(unit((ms - 850) / 490));
+      return Opacity(
+        opacity: unit(ms / 210) * unit((2200 - ms) / 270),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: context.bulkaColors.surfaceCream,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: 264,
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: 112,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          for (int i = 0; i < 7; i++)
+                            Transform.translate(
+                              offset: Offset(
+                                radius * cos(t * 5 + 2 * pi * i / 7),
+                                radius * .41 * sin(t * 5 + 2 * pi * i / 7),
+                              ),
+                              child: Transform.scale(
+                                scale: unit(t * 9) * (1 - pow(t, 5).toDouble()),
+                                child: coin(22),
+                              ),
+                            ),
+                          Transform.scale(scale: reveal, child: coin(64)),
+                        ],
+                      ),
+                    ),
+                    Opacity(
+                      opacity: unit((ms - 520) / 330),
+                      child: Column(
+                        children: [
+                          Text(
+                            _walkingText('+$amount бонусов', '+$amount бонус'),
+                            style: TextStyle(
+                              fontFamily: _headingFont,
+                              fontSize: 26,
+                              color: context.bulkaColors.brandBrown,
+                            ),
+                          ),
+                          Text(
+                            _walkingText(
+                              'Бонусы начислены',
+                              'Бонустар есептелді',
+                            ),
+                            style: TextStyle(
+                              color: context.bulkaColors.brandBrown,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -794,45 +909,7 @@ class _WalkingProgressRing extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _WalkingRingPainter extends CustomPainter {
-  const _WalkingRingPainter({
-    required this.progress,
-    required this.track,
-    required this.start,
-    required this.end,
-  });
-  final double progress;
-  final Color track;
-  final Color start;
-  final Color end;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bounds = (Offset.zero & size).deflate(5);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 8
-      ..strokeCap = StrokeCap.round;
-    canvas.drawOval(bounds, paint..color = track);
-    if (progress > 0) {
-      paint.color = Colors.white;
-      paint.shader = SweepGradient(
-        colors: [start, end],
-        transform: const GradientRotation(-pi / 2),
-      ).createShader(bounds);
-      canvas.drawArc(bounds, -pi / 2, 2 * pi * progress, false, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_WalkingRingPainter oldDelegate) =>
-      progress != oldDelegate.progress ||
-      track != oldDelegate.track ||
-      start != oldDelegate.start ||
-      end != oldDelegate.end;
+      );
+    },
+  );
 }

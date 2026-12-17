@@ -76,7 +76,7 @@ extension FamilyApi on BulkaApiClient {
   }
 }
 
-String _familyError(Object error) {
+String _familyError(Object error, {bool inviting = false}) {
   if (error is ApiException) {
     final key = const {
       'INVALID_CREDENTIALS': 'invalidCredentials',
@@ -87,6 +87,7 @@ String _familyError(Object error) {
       'FAMILY_OWN_FAMILY': 'ownFamily',
       'FAMILY_EXPIRED': 'inviteExpired',
       'FAMILY_CONFLICT': 'loginTaken',
+      'FAMILY_CHILD_LIMIT': 'childLimit',
       'FAMILY_SELF': 'inviteSelf',
       'FAMILY_LIMIT': 'limitSpent',
       'FAMILY_BLOCKED': 'accessBlocked',
@@ -100,5 +101,26 @@ String _familyError(Object error) {
     }[error.code];
     if (key != null) return _familyText(key);
   }
-  return _userError(error, 'error_network');
+  if (!inviting) return _userError(error, 'error_network');
+  if (error is ApiException) {
+    if (error.code == 'SESSION_IDENTITY_CHANGED')
+      return 'error_session_changed'.tr;
+    if (error.statusCode == 401 || error.code == 'CUSTOMER_SESSION_INVALID') {
+      return _familyText('sessionExpired');
+    }
+    if (error.code == 'INVALID_PHONE') return _familyText('invalidPhone');
+    if (error.statusCode == 429) return _familyText('tooManyRequests');
+    if (error.statusCode == 400 || error.statusCode == 422) {
+      return _familyText('invalidData');
+    }
+  }
+  if (error is TimeoutException ||
+      error is http.ClientException ||
+      (error is ApiException &&
+          (error.code == 'INVALID_API_RESPONSE' ||
+              error.code == 'SESSION_REFRESH_UNAVAILABLE' ||
+              (error.statusCode ?? 0) >= 500))) {
+    return _familyText('noConfirmation');
+  }
+  return _familyText('unavailable');
 }

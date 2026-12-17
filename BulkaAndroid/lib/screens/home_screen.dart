@@ -12,14 +12,19 @@ class HomeScreen extends StatefulWidget {
     required this.onProfileTap,
     required this.onRequireAuth,
     required this.onOpenCatalog,
+    this.hasStaffSession = false,
+    this.restoringProfile = false,
     this.onOpenNotificationTab,
     this.onOpenOrders,
+    this.onRefreshProfile,
     this.activeOrder,
     super.key,
   });
 
   final BulkaApiClient api;
   final Customer? customer;
+  final bool hasStaffSession;
+  final bool restoringProfile;
   final List<BonusTransaction> transactions;
   final VoidCallback onHistoryTap;
   final VoidCallback onProfileTap;
@@ -27,6 +32,7 @@ class HomeScreen extends StatefulWidget {
   final Future<void> Function(String orderType) onOpenCatalog;
   final ValueChanged<int>? onOpenNotificationTab;
   final Future<void> Function(String? orderId)? onOpenOrders;
+  final Future<void> Function()? onRefreshProfile;
   final CustomerOrder? activeOrder;
 
   @override
@@ -34,6 +40,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final _cardExpanded = ValueNotifier(false);
   List<PromoStory> _stories = const [];
   Set<String> _viewedStoryGroups = const {};
   late final _LiveRefresh _live;
@@ -67,6 +74,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _cardExpanded.dispose();
     _live.dispose();
     super.dispose();
   }
@@ -76,6 +84,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openBakeryLocations(String orderType) async {
     final pageContext = context;
     await _navigationGate.run(() async {
+      if (widget.customer == null && !widget.hasStaffSession) {
+        final authenticated = await widget.onRequireAuth();
+        if (!pageContext.mounted || !authenticated) return;
+      }
       final prefs = await SharedPreferences.getInstance();
       if (!pageContext.mounted) return;
       final currentType = prefs.getString('selected_order_type')?.trim() ?? '';
@@ -163,9 +175,12 @@ class _HomeScreenState extends State<HomeScreen> {
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => NotificationsScreen(
+            transactions: widget.transactions,
+            phone: widget.customer?.phone,
             api: widget.api,
             onRequireAuth: widget.onRequireAuth,
             onOpenTab: widget.onOpenNotificationTab,
+            onRefreshProfile: widget.onRefreshProfile,
             onOpenOrders: widget.onOpenOrders,
           ),
         ),
@@ -181,20 +196,15 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
       BulkaMotion.lightImpact();
-      // A dialog route keeps the current home screen beneath the QR card.  The
-      // former opaque page route painted a black Scaffold over it, so the app
-      // background disappeared completely instead of being softly dimmed.
-      await showDialog<void>(
+      await showModalBottomSheet<void>(
         context: context,
-        animationStyle: BulkaMotion.reduced(context)
-            ? AnimationStyle.noAnimation
-            : null,
-        barrierDismissible: true,
-        barrierLabel: 'close_tooltip'.tr,
-        barrierColor: kIsWeb
-            ? Colors.white.withValues(alpha: 0.72)
-            : _cocoa.withValues(alpha: 0.18),
+        useSafeArea:true,
+        isScrollControlled:true,
+        backgroundColor: Colors.transparent,
+        barrierColor: _cocoa.withValues(alpha:.18),
+        sheetAnimationStyle: BulkaMotion.sheetStyle(context),
         builder: (_) => QrDialog(
+          transactions: widget.transactions,
           api: widget.api,
           customer: customer,
           heroTag: 'qr-${customer.phone}',
@@ -227,15 +237,19 @@ class _HomeScreenState extends State<HomeScreen> {
         bottom: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            return RefreshIndicator(
+            final bottom = MediaQuery.sizeOf(context).width >= 900
+                ? BulkaLayout.safeBottomInset(context) + 12
+                : BulkaLayout.bottomNavigationExtent(context) + 7;
+            final loadingCard = customer == null && widget.restoringProfile && !widget.hasStaffSession;
+            final feed = RefreshIndicator(
               color: _caramel,
-              backgroundColor: Theme.of(context).colorScheme.surface,
+              backgroundColor: _storefrontBackground,
               onRefresh: _loadFeed,
               child: SingleChildScrollView(
                 key: const PageStorageKey('home-scroll'),
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.only(
-                  bottom: BulkaLayout.bottomNavContentInset(context),
+                  bottom: customer == null && !loadingCard ? BulkaLayout.bottomNavContentInset(context) : bottom + 142,
                 ),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
@@ -321,13 +335,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                 borderRadius: BorderRadius.circular(20),
                                 child: AspectRatio(
                                   aspectRatio: 8 / 3,
-                                  child: Image.network(
+                                  child: SushiBanner(url: banner.localizedContentUrl, fallback: Image.network(
                                     banner.localizedContentUrl,
                                     fit: BoxFit.cover,
                                     errorBuilder:
                                         (context, error, stackTrace) =>
                                             const SizedBox.shrink(),
-                                  ),
+                                  )),
                                 ),
                               ),
                             ),
@@ -335,39 +349,60 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _SectionTitle('home_select_order_type'.tr),
-                      ),
-                      const SizedBox(height: 16),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _OrderTypeSection(
-                          onDeliveryTap: () => _openBakeryLocations('delivery'),
-                          onPickupTap: () => _openBakeryLocations('pickup'),
-                          onPreorderTap: () => _openBakeryLocations('preorder'),
+                        child: OrderMotionPair(
+                          child: _OrderTypeSection(
+                            onDeliveryTap: () => _openBakeryLocations('delivery'),
+                            onPickupTap: () => _openBakeryLocations('pickup'),
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 24),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _SectionTitle('home_loyalty_header'.tr),
-                      ),
-                      const SizedBox(height: 16),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: customer == null
-                            ? _GuestLoyaltyCard(onSignIn: widget.onRequireAuth)
-                            : _LoyaltyPanel(
-                                api: widget.api,
-                                customer: customer,
-                                transactions: widget.transactions,
-                                onHistoryTap: widget.onHistoryTap,
-                                onQrTap: _openQr,
-                              ),
-                      ),
+                      if (!widget.hasStaffSession)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                          child: _LentaEntryCard(
+                          onTap: () => _navigationGate.run(() async {
+                            if (widget.customer == null && !await widget.onRequireAuth()) return;
+                            if (!mounted) return;
+                            await Navigator.of(context).push<void>(
+                              MaterialPageRoute(builder: (_) => _LentaScreen(widget.api, widget.customer)),
+                            );
+                            if (mounted) await widget.onRefreshProfile?.call();
+                          }),
+                          ),
+                        ),
+                      if (customer != null && customer.tier == null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16,24,16,0),
+                          child: _PurchaseStamps(widget.transactions),
+                        ),
                     ],
                   ),
                 ),
               ),
+            );
+            if (customer == null && !loadingCard) return feed;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                NotificationListener<ScrollStartNotification>(
+                  onNotification: (event) {
+                    if (event.depth == 0) _cardExpanded.value = false;
+                    return false;
+                  },
+                  child: feed,
+                ),
+                Positioned(
+                  bottom: bottom, left: 12, right: 12,
+                  child: customer == null
+                      ? const Center(child: _QrLoadingChip(key: ValueKey('qr-chip-loading')))
+                      : _PinnedLoyaltyCard(
+                    api: widget.api,
+                    customer: customer,
+                    expanded: _cardExpanded,
+                    open: _openQr,
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -702,147 +737,38 @@ class _IconCircleButton extends StatelessWidget {
   }
 }
 
-class _GuestLoyaltyCard extends StatelessWidget {
-  const _GuestLoyaltyCard({required this.onSignIn});
-
-  final Future<bool> Function() onSignIn;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.bulkaColors;
-    return Semantics(
-      container: true,
-      label: '${'guest_loyalty_heading'.tr}. ${'guest_loyalty_body'.tr}',
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: colors.surfaceCream,
-          borderRadius: BorderRadius.circular(BulkaRadii.card),
-          border: Border.all(
-            color: colors.cardBorder,
-            width: BulkaStrokes.hairline,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: colors.brandGold.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(BulkaRadii.control),
-                  ),
-                  child: Icon(
-                    Icons.account_balance_wallet_outlined,
-                    color: colors.brandBrown,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    'guest_loyalty_heading'.tr,
-                    style: const TextStyle(
-                      fontFamily: _headingFont,
-                      fontSize: BulkaTypeScale.titleSmall,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'guest_loyalty_body'.tr,
-              style: TextStyle(
-                color: colors.mutedText,
-                fontSize: BulkaTypeScale.body,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => unawaited(onSignIn()),
-                icon: const Icon(Icons.login_rounded),
-                label: Text('guest_sign_in'.tr),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _OrderTypeSection extends StatelessWidget {
   const _OrderTypeSection({
     required this.onDeliveryTap,
     required this.onPickupTap,
-    required this.onPreorderTap,
   });
 
   final VoidCallback onDeliveryTap;
   final VoidCallback onPickupTap;
-  final VoidCallback onPreorderTap;
 
   @override
   Widget build(BuildContext context) {
+    final pickup = _OrderTypeCard(
+      title: 'order_pickup'.tr,
+      illustration: _OrderIllustrationKind.pickup,
+      onTap: onPickupTap,
+    );
+    final delivery = _OrderTypeCard(
+      title: 'order_delivery'.tr,
+      illustration: _OrderIllustrationKind.delivery,
+      onTap: onDeliveryTap,
+    );
     if (MediaQuery.textScalerOf(context).scale(1) > 1.3) {
       return Column(
-        children: [
-          _OrderTypeCard(
-            title: 'order_pickup'.tr,
-            illustration: _OrderIllustrationKind.pickup,
-            onTap: onPickupTap,
-          ),
-          const SizedBox(height: 12),
-          _OrderTypeCard(
-            title: 'order_delivery'.tr,
-            illustration: _OrderIllustrationKind.delivery,
-            onTap: onDeliveryTap,
-          ),
-          const SizedBox(height: 12),
-          _OrderTypeCard(
-            title: 'order_preorder'.tr,
-            illustration: _OrderIllustrationKind.preorder,
-            onTap: onPreorderTap,
-          ),
-        ],
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [pickup, const SizedBox(height: 12), delivery],
       );
     }
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            children: [
-              _OrderTypeCard(
-                title: 'order_pickup'.tr,
-                illustration: _OrderIllustrationKind.pickup,
-                onTap: onPickupTap,
-              ),
-              const SizedBox(height: 10),
-              _OrderTypeCard(
-                title: 'order_preorder'.tr,
-                illustration: _OrderIllustrationKind.preorder,
-                onTap: onPreorderTap,
-              ),
-            ],
-          ),
-        ),
+        Expanded(child: pickup),
         const SizedBox(width: 12),
-        Expanded(
-          child: _OrderTypeCard(
-            title: 'order_delivery'.tr,
-            illustration: _OrderIllustrationKind.delivery,
-            tall: true,
-            onTap: onDeliveryTap,
-          ),
-        ),
+        Expanded(child: delivery),
       ],
     );
   }
@@ -853,19 +779,16 @@ class _OrderTypeCard extends StatelessWidget {
     required this.title,
     required this.illustration,
     this.onTap,
-    this.tall = false,
   });
 
   final String title;
   final _OrderIllustrationKind illustration;
   final VoidCallback? onTap;
-  final bool tall;
 
   @override
   Widget build(BuildContext context) {
-    final illustrationWidth = tall ? 230.0 : 128.0;
-    final smallCardHeight =
-        124.0 + max(0.0, MediaQuery.textScalerOf(context).scale(40) - 40);
+    final cardHeight =
+        200.0 + max(0.0, MediaQuery.textScalerOf(context).scale(80) - 80);
     return BulkaPressScale(
       enabled: onTap != null,
       child: Container(
@@ -874,9 +797,7 @@ class _OrderTypeCard extends StatelessWidget {
           boxShadow: BulkaShadows.raisedCard,
         ),
         key: ValueKey('order-card-${illustration.name}'),
-        height: MediaQuery.textScalerOf(context).scale(1) > 1.3
-            ? 80 + MediaQuery.textScalerOf(context).scale(48)
-            : (tall ? smallCardHeight * 2 + 10 : smallCardHeight),
+        height: cardHeight,
         child: Material(
           key: ValueKey('order-card-clip-${illustration.name}'),
           color: Colors.transparent,
@@ -911,18 +832,24 @@ class _OrderTypeCard extends StatelessWidget {
                   clipBehavior: Clip.hardEdge,
                   children: [
                     Positioned(
-                      // Keep small illustrations below two-line localized titles.
-                      right: tall ? -46 : -12,
-                      bottom: tall ? -18 : -32,
-                      child: SizedBox(
-                        key: ValueKey(
-                          'order-illustration-${illustration.name}',
-                        ),
-                        width: illustrationWidth,
-                        height: tall ? 198 : 104,
-                        child: _DeferredOrderIllustration(
-                          assetPath: illustration.assetPath,
-                          fit: BoxFit.contain,
+                      left: 28,
+                      top: 40,
+                      right: 5,
+                      bottom: 8,
+                      child: Align(
+                        alignment: Alignment.bottomRight,
+                        child: SizedBox.square(
+                          key: ValueKey(
+                            'order-illustration-${illustration.name}',
+                          ),
+                          dimension: 150,
+                          child: OrderFigure(
+                            pickup: illustration == _OrderIllustrationKind.pickup,
+                            fallback: _DeferredOrderIllustration(
+                              assetPath: illustration.assetPath,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -930,14 +857,14 @@ class _OrderTypeCard extends StatelessWidget {
                       left: 12,
                       top: 12,
                       right: 10,
-                      child: _OrderCardTitle(title: title, tall: tall),
+                      child: _OrderCardTitle(title: title),
                     ),
                     Positioned(
                       left: 12,
                       bottom: 10,
                       child: Container(
-                        width: 30,
-                        height: 30,
+                        width: 28,
+                        height: 28,
                         decoration: const BoxDecoration(
                           color: Colors.white,
                           shape: BoxShape.circle,
@@ -945,7 +872,7 @@ class _OrderTypeCard extends StatelessWidget {
                         child: const Icon(
                           Icons.chevron_right_rounded,
                           color: Color(0xFF6D3317),
-                          size: 22,
+                          size: 20,
                         ),
                       ),
                     ),
@@ -961,9 +888,8 @@ class _OrderTypeCard extends StatelessWidget {
 }
 
 enum _OrderIllustrationKind {
-  pickup('assets/order/pickup_transparent.png'),
-  preorder('assets/order/preorder_transparent.png'),
-  delivery('assets/order/delivery.webp');
+  pickup('assets/order/pickup-customer.webp'),
+  delivery('assets/order/delivery-courier.webp');
 
   const _OrderIllustrationKind(this.assetPath);
 
@@ -1025,20 +951,366 @@ class _DeferredOrderIllustrationState
 }
 
 class _OrderCardTitle extends StatelessWidget {
-  const _OrderCardTitle({required this.title, required this.tall});
+  const _OrderCardTitle({required this.title});
 
   final String title;
-  final bool tall;
 
   @override
   Widget build(BuildContext context) {
     const style = TextStyle(
       color: Color(0xFF6D3317),
       fontFamily: _descriptionFont,
-      fontSize: BulkaTypeScale.titleSmall,
-      height: 1.08,
-      fontWeight: FontWeight.w500,
+      fontSize: 17,
+      height: 1.15,
+      fontWeight: FontWeight.w600,
     );
     return Text(title, style: style);
   }
+}
+class _LentaEntryCard extends StatelessWidget {
+  const _LentaEntryCard({required this.onTap});
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    key: const ValueKey('home-lenta-card'),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: Material(
+        color: Colors.white,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 106),
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      image: _lentaPrint,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xffffe59c), Color(0xffffbc19)],
+                      ),
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  bottom: 0,
+                  right: 3,
+                  child: _FloatingLentaArt(),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 15, 126, 15),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _st('Bulka\nЛента', 'Bulka\nТаспа'),
+                      style: const TextStyle(
+                        fontSize: 24,
+                        height: 1.16,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.6,
+                        color: _bulkaBrown,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _LentaFeedArt extends CustomPainter {
+  const _LentaFeedArt();
+  @override
+  void paint(Canvas c, Size size) {
+    void box(
+      double x,
+      double y,
+      double w,
+      double h,
+      double radius,
+      List<Color> colors,
+    ) {
+      final rect = Rect.fromLTWH(x, y, w, h);
+      c.drawRRect(
+        RRect.fromRectAndRadius(rect, Radius.circular(radius)),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: colors,
+          ).createShader(rect),
+      );
+    }
+
+    void solid(double x, double y, double w, double h, double r, int color) =>
+        c.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(x, y, w, h),
+            Radius.circular(r),
+          ),
+          Paint()..color = Color(color),
+        );
+    c.save();
+    c.translate(26, 8);
+    c.rotate(.105);
+    box(49, 25, 46, 90, 11, const [
+      Color(0xff44ef99),
+      Color(0xff028a6d),
+      Color(0xff154585),
+    ]);
+    box(73, 26, 21, 86, 10, const [
+      Color(0xff57fad7),
+      Color(0xff017880),
+      Color(0xff152b87),
+    ]);
+    box(4, 1, 71, 120, 10, const [Color(0xff55db93), Color(0xff016952)]);
+    box(0, 0, 72, 120, 9, const [
+      Color(0xff64ffc7),
+      Color(0xff05d68b),
+      Color(0xff009f60),
+      Color(0xff03bc77),
+    ]);
+    for (int i = 0; i < 3; i++) {
+      final y = 7.0 + 35 * i;
+      solid(4, y + 1, 63, 31, 4, 0x55001c31);
+      box(4, y, 63, 30, 4, const [
+        Colors.white,
+        Color(0xffe7e3ea),
+        Color(0xffcdd2d8),
+      ]);
+      solid(16, y + 5, 45, 2.2, 1, 0xff928e96);
+      solid(16, y + 9, 38, 1.9, 1, 0xffb5b1bb);
+      solid(16, y + 13, 31, 1.9, 1, 0xffb5b1bb);
+      solid(41, y + 21, 22, 5, 2, 0xff08b980);
+      c.drawPath(
+        Path()
+          ..moveTo(8, y + 4)
+          ..relativeLineTo(6, 0)
+          ..relativeLineTo(0, 8)
+          ..relativeLineTo(-3, -3)
+          ..relativeLineTo(-3, 3)
+          ..close(),
+        Paint()..color = Color(i == 0 ? 0xff82bc27 : 0xffc8c5cb),
+      );
+    }
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(_LentaFeedArt old) => false;
+}
+
+class _FloatingLentaArt extends StatefulWidget {
+  const _FloatingLentaArt();
+  @override
+  State<_FloatingLentaArt> createState() => _FloatingLentaArtState();
+}
+
+class _FloatingLentaArtState extends State<_FloatingLentaArt>
+    with SingleTickerProviderStateMixin {
+  late final clock = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 5),
+  );
+  ScrollableState? viewport;
+  ScrollPosition? scroll;
+  bool pending = false, enabled = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    scroll?.removeListener(schedule);
+    scroll?.isScrollingNotifier.removeListener(schedule);
+    enabled = TickerMode.of(context) && !BulkaMotion.reduced(context);
+    viewport = Scrollable.maybeOf(context);
+    scroll = viewport?.position;
+    if (enabled) {
+      scroll?.addListener(schedule);
+      scroll?.isScrollingNotifier.addListener(schedule);
+      schedule();
+    } else {
+      clock.stop();
+    }
+  }
+
+  void schedule() {
+    if (pending) return;
+    WidgetsBinding.instance.ensureVisualUpdate();
+    pending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      pending = false;
+      if (!mounted || !enabled) return;
+      final art = context.findRenderObject() as RenderBox?;
+      final view = viewport?.context.findRenderObject();
+      if (art == null || !art.attached || !art.hasSize) return;
+      // Start just before the reactions enter a moving viewport.
+      final margin = scroll?.isScrollingNotifier.value == true ? 48.0 : 0.0;
+      final visible =
+          view is! RenderBox ||
+          (art.localToGlobal(Offset.zero, ancestor: view) & art.size).overlaps(
+            (Offset.zero & view.size).inflate(margin),
+          );
+      if (visible && !clock.isAnimating) {
+        clock.repeat();
+      }
+      if (!visible && clock.isAnimating) {
+        clock.stop();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    scroll?.removeListener(schedule);
+    scroll?.isScrollingNotifier.removeListener(schedule);
+    clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (enabled) schedule();
+    return Stack(
+      children: [
+        const CustomPaint(size: Size(123, 102), painter: _LentaFeedArt()),
+        RepaintBoundary(
+          key: const ValueKey('lenta-floating-reactions'),
+          child: CustomPaint(
+            size: const Size(123, 102),
+            painter: _FloatingReactions(enabled ? clock : null),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FloatingReactions extends CustomPainter {
+  final Animation<double>? phase;
+  _FloatingReactions(this.phase) : super(repaint: phase);
+  @override
+  void paint(Canvas c, Size size) {
+    final t = phase?.value ?? 0.0;
+    final a = 2 * pi * t;
+    void floatAt(double x, double y, int i) {
+      c.save();
+      if (phase == null) return;
+      final q = a + i * 2.1;
+      c.translate(x + 7 * sin(q), y + 8 * sin(2 * q));
+      c.rotate(pi / 18 * cos(q));
+      c.translate(-x, -y);
+    }
+
+    void gloss(Path path, List<Color> colors) {
+      final bounds = path.getBounds();
+      c.drawShadow(path, const Color(0x99572924), 4, false);
+      c.drawPath(
+        path,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-.46, -.55),
+            radius: .91,
+            colors: colors,
+          ).createShader(bounds),
+      );
+      c.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .8
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xbaffffff), Color(0x00ffffff), Color(0x83ffffff)],
+          ).createShader(bounds),
+      );
+    }
+
+    floatAt(22, 73, 0);
+    gloss(
+      Path()
+        ..moveTo(12, 92)
+        ..lineTo(12, 85)
+        ..cubicTo(-2, 73, 10, 55, 23, 58)
+        ..cubicTo(43, 61, 42, 88, 23, 88)
+        ..lineTo(18, 87)
+        ..close(),
+      const [
+        Color(0xffafeaff),
+        Color(0xff45baff),
+        Color(0xff1678dd),
+        Color(0xff86d6ff),
+      ],
+    );
+    for (int i = 0; i < 3; i++) {
+      final u = (t - .09 * i + 1) % 1;
+      final pulse = phase == null || u >= .28
+          ? 0.0
+          : pow(sin(pi * u / .28), 2).toDouble();
+      c.drawCircle(
+        Offset(15.0 + 7 * i, 73 - 2 * pulse),
+        2.1 + .5 * pulse,
+        Paint()..color = Colors.white,
+      );
+    }
+    c.restore();
+    floatAt(27, 33, 1);
+    final flick = sin(5 * a) + .4 * sin(9 * a);
+    gloss(
+      Path()
+        ..moveTo(25, 44)
+        ..cubicTo(11, 41, 23, 28, 24 + 2 * flick, 20 - 2 * flick)
+        ..quadraticBezierTo(24, 27, 30, 31)
+        ..lineTo(32, 26 + flick)
+        ..cubicTo(43, 39, 34, 47, 25, 44)
+        ..close(),
+      const [
+        Color(0xffffdb58),
+        Color(0xffff6815),
+        Color(0xffed1400),
+        Color(0xffff8347),
+      ],
+    );
+    c.restore();
+    floatAt(90, 66, 2);
+    gloss(
+      Path()
+        ..moveTo(78, 88)
+        ..cubicTo(76, 78, 58, 56, 72, 47)
+        ..cubicTo(81, 41, 91, 45, 93, 57)
+        ..cubicTo(111, 48, 122, 68, 109, 78)
+        ..quadraticBezierTo(101, 84, 78, 88)
+        ..close(),
+      const [
+        Color(0xffffb6ce),
+        Color(0xffff598c),
+        Color(0xfff5265b),
+        Color(0xffed1948),
+        Color(0xffff97ba),
+      ],
+    );
+    c.drawArc(
+      const Rect.fromLTWH(69, 47, 19, 20),
+      3.5,
+      1.25,
+      false,
+      Paint()
+        ..color = const Color(0x80ffffff)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round,
+    );
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(_FloatingReactions old) => phase != old.phase;
 }

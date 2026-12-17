@@ -61,8 +61,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Войти по номеру телефона'));
-      await tester.pumpAndSettle();
+      expect(find.byType(LoginScreen), findsOneWidget);
       final passwordTab = find.byKey(const ValueKey('auth-method-password'));
       await tester.ensureVisible(passwordTab);
       await tester.tap(passwordTab);

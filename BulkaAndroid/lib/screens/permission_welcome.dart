@@ -21,11 +21,7 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
   bool _busy = false, _saving = false;
   bool? _notifications, _location;
   String? _error;
-  String _copy(String ru, String kk, String en) => switch (AppLang.current) {
-    'kk' => kk,
-    'en' => en,
-    _ => ru,
-  };
+  String _copy(String ru, String kk) => AppLang.current == 'kk' ? kk : ru;
 
   @override
   void initState() {
@@ -96,7 +92,6 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
           () => _error = _copy(
             'Не удалось открыть запрос. Можно настроить доступ позже.',
             'Сұрауды ашу мүмкін болмады. Рұқсатты кейін баптауға болады.',
-            'Could not open the request. You can set up access later.',
           ),
         );
       }
@@ -123,7 +118,6 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
           () => _error = _copy(
             'Не удалось сохранить. Попробуйте ещё раз.',
             'Сақтау мүмкін болмады. Қайталап көріңіз.',
-            'Could not save. Please try again.',
           ),
         );
       }
@@ -215,7 +209,6 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
                         _copy(
                           'Можно включить позже в настройках телефона.',
                           'Кейін телефон баптауларында қосуға болады.',
-                          'You can enable this later in your phone settings.',
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -226,11 +219,7 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
                                 await Geolocator.openAppSettings();
                               },
                         child: Text(
-                          _copy(
-                            'Открыть настройки',
-                            'Баптауларды ашу',
-                            'Open settings',
-                          ),
+                          _copy('Открыть настройки', 'Баптауларды ашу'),
                         ),
                       ),
                     ] else
@@ -252,7 +241,7 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
                           ),
                         ),
                         child: Text(
-                          _copy('Разрешить', 'Рұқсат беру', 'Allow'),
+                          _copy('Разрешить', 'Рұқсат беру'),
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -280,7 +269,7 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
       home: _completed == null
           ? SplashScreen(text: 'splash_loading'.tr)
           : Scaffold(
-              backgroundColor: Colors.white,
+              backgroundColor: _storefrontBackground,
               body: SafeArea(
                 child: Align(
                   alignment: Alignment.topCenter,
@@ -292,11 +281,7 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            _copy(
-                              'Bulka рядом',
-                              'Bulka әрдайым жақын',
-                              'Bulka, close by',
-                            ),
+                            _copy('Bulka рядом', 'Bulka әрдайым жақын'),
                             key: const ValueKey('permission-welcome-title'),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
@@ -310,7 +295,6 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
                             _copy(
                               'Настройте удобные возможности приложения',
                               'Қолданбаны өзіңізге ыңғайлы етіп баптаңыз',
-                              'Make the app work for you',
                             ),
                             textAlign: TextAlign.center,
                             style: const TextStyle(fontSize: 16, height: 1.5),
@@ -321,12 +305,10 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
                             title: _copy(
                               'Всё о вашем заказе',
                               'Тапсырысыңыз туралы',
-                              'Order updates',
                             ),
                             description: _copy(
                               'Сообщим, когда заказ будет готов, и напомним о бонусах.',
                               'Тапсырыс дайын болғанда хабарлап, бонустар туралы еске саламыз.',
-                              'Know when your order is ready and get reminders about your bonuses.',
                             ),
                             notifications: true,
                             granted: _notifications,
@@ -336,12 +318,10 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
                             title: _copy(
                               'Пекарни рядом',
                               'Жақын наубайханалар',
-                              'Nearby bakeries',
                             ),
                             description: _copy(
                               'Найдём ближайшую пекарню и поможем указать адрес доставки. Только при использовании приложения.',
                               'Жақын наубайхананы тауып, жеткізу мекенжайын таңдауға көмектесеміз. Тек қолданбаны пайдаланғанда.',
-                              'Find a nearby bakery and choose your delivery address. Only while using the app.',
                             ),
                             notifications: false,
                             granted: _location,
@@ -363,11 +343,7 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
                               ),
                             ),
                             child: Text(
-                              _copy(
-                                'Перейти в Bulka',
-                                'Bulka-ға өту',
-                                'Continue to Bulka',
-                              ),
+                              _copy('Перейти в Bulka', 'Bulka-ға өту'),
                               textAlign: TextAlign.center,
                             ),
                           ),
@@ -376,7 +352,6 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
                             _copy(
                               'Можно продолжить и оформить заказ без разрешений.',
                               'Рұқсаттарды өткізіп жіберуге болады. Қолданба оларсыз да жұмыс істейді.',
-                              'Permissions are optional. You can order without them.',
                             ),
                             textAlign: TextAlign.center,
                             style: const TextStyle(fontSize: 13, height: 1.5),

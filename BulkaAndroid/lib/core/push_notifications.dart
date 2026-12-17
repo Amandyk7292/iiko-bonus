@@ -695,71 +695,32 @@ abstract final class PushNotifications {
       if (_opensOrders(message.data)) {
         _orderEventController.add(Map<String, dynamic>.from(message.data));
       }
-      // iOS already shows the foreground system banner configured above.
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) return;
-      final notification = message.notification;
-      final title = notification?.title ?? message.data['title'];
-      final body = notification?.body ?? message.data['body'];
-      final actionable = _isActionable(message.data);
-      if (title != null && title.toString().isNotEmpty) {
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          bulkaSnackBar(
-            behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.all(16),
-            backgroundColor: const Color(0xFF3B2117),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(BulkaRadii.control),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.notifications_active,
-                      color: Color(0xFFFDE5C2),
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        title.toString(),
-                        style: const TextStyle(
-                          fontFamily: _headingFont,
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: BulkaTypeScale.bodySmall,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (body != null && body.toString().isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    body.toString(),
-                    style: const TextStyle(
-                      color: Color(0xFFFDE5C2),
-                      fontSize: BulkaTypeScale.bodySmall,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            duration: const Duration(seconds: 4),
-            action: actionable
-                ? SnackBarAction(
-                    label: 'notification_open_hint'.tr,
-                    textColor: const Color(0xFFFFD36A),
-                    onPressed: () => _openedTargetEventController.add(
-                      Map<String, dynamic>.from(message.data),
-                    ),
-                  )
-                : null,
-          ),
-        );
+      // iOS presents foreground alerts through Firebase. Never overlay the UI.
+      final title = (message.notification?.title ?? message.data['title'] ?? '')
+          .toString()
+          .trim();
+      if (title.isEmpty) return;
+      final body = (message.notification?.body ?? message.data['body'] ?? '')
+          .toString();
+      final id =
+          message.messageId ?? message.data['notificationId']?.toString();
+      final link = message.data['deepLink']?.toString() ?? '/';
+      try {
+        if (kIsWeb) {
+          await system_notice.display(title, body, id, link);
+        } else if (defaultTargetPlatform == TargetPlatform.android) {
+          await const MethodChannel(
+            'com.bulka.bonus/foreground_notice',
+          ).invokeMethod<void>('show', {
+            'title': title,
+            'body': body,
+            'id': id,
+            'link': link,
+            'channel': message.notification?.android?.channelId,
+          });
+        }
+      } catch (error) {
+        debugPrint('System notification unavailable: ${error.runtimeType}');
       }
     });
   }

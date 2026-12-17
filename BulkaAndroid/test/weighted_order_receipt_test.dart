@@ -87,7 +87,7 @@ void main() {
     () {
       final receipt = PaymentReceipt.fromJson(_receiptData(discounted: true));
       expect(paymentReceiptItemRows(receipt), [
-        ['Бауырсак', '0.375 кг', '1490 ₸', '559 ₸'],
+        ['Бауырсак', '0.375 кг', '1 490 ₸', '559 ₸'],
       ]);
       expect(receipt.goodsSubtotal, 559);
       expect(
@@ -176,11 +176,11 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('0.375 кг × 1490 ₸'), findsOneWidget);
-        expect(find.text('0 × 1490 ₸'), findsNothing);
+        expect(find.text('0.375 кг × 1 490 ₸'), findsOneWidget);
+        expect(find.text('0 × 1 490 ₸'), findsNothing);
         expect(find.text('559 ₸'), findsNWidgets(discounted ? 2 : 3));
         if (discounted) {
-          expect(find.text('509 ₸'), findsOneWidget);
+          expect(find.text('509 ₸'), findsNWidgets(2));
           expect(find.text('−100 ₸'), findsOneWidget);
           expect(find.text('−50 ₸'), findsOneWidget);
           expect(find.text('100 ₸'), findsOneWidget);
@@ -199,7 +199,7 @@ void main() {
         expect(paymentReceiptItemRows(receipt).single, [
           'Бауырсак',
           '0.375 кг',
-          '1490 ₸',
+          '1 490 ₸',
           '559 ₸',
         ]);
         final bytes = await buildPaymentReceiptPdf(receipt);

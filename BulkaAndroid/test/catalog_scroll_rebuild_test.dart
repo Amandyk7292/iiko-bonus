@@ -112,7 +112,7 @@ void main() {
   ) async {
     await _pumpCategory(tester);
     final narrowSize = tester.getSize(_productImage(0));
-    expect(narrowSize.width, closeTo((390 - 32 - 14) / 2, 0.01));
+    expect(narrowSize.width, closeTo((390 - 32 - 12) / 2, 0.01));
     expect(_imageTop(tester, 1), closeTo(_imageTop(tester, 0), 0.01));
     expect(_imageTop(tester, 2), greaterThan(_imageTop(tester, 0)));
 
@@ -121,7 +121,7 @@ void main() {
 
     expect(
       tester.getSize(_productImage(0)).width,
-      closeTo((700 - 32 - 28) / 3, 0.01),
+      closeTo((700 - 32 - 24) / 3, 0.01),
     );
     expect(_imageTop(tester, 2), closeTo(_imageTop(tester, 0), 0.01));
     expect(_imageTop(tester, 3), greaterThan(_imageTop(tester, 0)));
@@ -131,7 +131,7 @@ void main() {
 
     expect(
       tester.getSize(_productImage(0)).width,
-      closeTo((1050 - 32 - 42) / 4, 0.01),
+      closeTo((1050 - 32 - 36) / 4, 0.01),
     );
     expect(_imageTop(tester, 3), closeTo(_imageTop(tester, 0), 0.01));
     expect(_imageTop(tester, 4), greaterThan(_imageTop(tester, 0)));

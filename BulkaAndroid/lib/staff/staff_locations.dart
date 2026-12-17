@@ -133,11 +133,6 @@ class _StaffLocationsState extends State<StaffLocations> {
           type: 'bool',
         ),
         StaffField(
-          'preorderEnabled',
-          staffText('Предзаказ', 'Алдын ала тапсырыс', 'Preorder'),
-          type: 'bool',
-        ),
-        StaffField(
           'deliveryEnabled',
           staffText('Доставка', 'Жеткізу', 'Delivery'),
           type: 'bool',
@@ -146,7 +141,6 @@ class _StaffLocationsState extends State<StaffLocations> {
       initial: {
         'active': true,
         'pickupEnabled': true,
-        'preorderEnabled': false,
         'deliveryEnabled': false,
       },
       save: (values) async {
@@ -608,8 +602,6 @@ class _StaffLocationDetailState extends State<StaffLocationDetail> {
               _location['pickupEnabled'] == true ? '✓' : '—',
           staffText('Доставка', 'Жеткізу', 'Delivery'):
               _location['deliveryEnabled'] == true ? '✓' : '—',
-          staffText('Предзаказ', 'Алдын ала тапсырыс', 'Preorder'):
-              _location['preorderEnabled'] == true ? '✓' : '—',
         }),
         if (widget.canEdit) ...[
           OutlinedButton(
@@ -627,11 +619,6 @@ class _StaffLocationDetailState extends State<StaffLocationDetail> {
                     'Доставка',
                     'Жеткізу',
                     'Delivery',
-                  ),
-                  'preorderEnabled': staffText(
-                    'Предзаказ',
-                    'Алдын ала тапсырыс',
-                    'Preorder',
                   ),
                 }.entries)
                   StaffField(field.key, field.value, type: 'bool'),
@@ -666,11 +653,6 @@ class _StaffLocationDetailState extends State<StaffLocationDetail> {
                     'Самовывоз',
                     'Өзімен алып кету',
                     'Pickup',
-                  ),
-                  'preorderSlotCapacity': staffText(
-                    'Предзаказ',
-                    'Алдын ала тапсырыс',
-                    'Preorder',
                   ),
                   'deliverySlotCapacity': staffText(
                     'Доставка',

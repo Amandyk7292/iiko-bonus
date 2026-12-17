@@ -178,23 +178,22 @@ void main() {
     api.dispose();
     cart.dispose();
     live.dispose();
-    expect(
-      added,
-      1,
-      reason: 'Only one configured product is available',
-    );
+    expect(added, 1, reason: 'Only one configured product is available');
   });
   testWidgets('empty-cart suggestions recover after one failed load', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'selected_order_type': 'pickup',
+      'selected_bakery_location_id_pickup': 'branch-a',
+    });
     var reads = 0;
     final client = MockClient((request) async {
       if (request.url.path == '/api/guest/menu') {
         reads++;
         if (reads == 1) return http.Response('{}', 503);
         return http.Response(
-          '{"products":[{"id":"cake","name":"Recovered","price":300,"onlineOrderable":true}]}',
+          '{"success":true,"products":[{"id":"cake","name":"Recovered","price":300,"onlineOrderable":true}]}',
           200,
         );
       }
@@ -223,6 +222,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(reads, 1);
+    expect(
+      find.byKey(const ValueKey('cart-popular-product-cake')),
+      findsNothing,
+    );
     update(() => visible = false);
     await tester.pumpAndSettle();
     await tester.pump(const Duration(minutes: 3));
@@ -255,6 +259,7 @@ void main() {
         branches.add(branch);
         return http.Response(
           jsonEncode({
+            'success': true,
             'products': [
               {
                 'id': branch,
@@ -292,6 +297,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('cart-popular-product-branch-a')),
+      findsOneWidget,
+    );
     update(() => visible = false);
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
@@ -299,6 +308,10 @@ void main() {
     update(() => visible = true);
     await tester.pump();
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('cart-popular-product-branch-a')),
+      findsNothing,
+    );
     final present = find
         .byKey(const ValueKey('cart-popular-product-branch-b'))
         .evaluate()
@@ -315,6 +328,10 @@ void main() {
   testWidgets('bakery chooser clears initial error on background recovery', (
     tester,
   ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
     SharedPreferences.setMockInitialValues({});
     final api = RecoveryLocationApi();
     await tester.pumpWidget(

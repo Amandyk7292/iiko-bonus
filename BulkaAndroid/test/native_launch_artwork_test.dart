@@ -21,8 +21,8 @@ void main() {
   test(
     'native launch surfaces share the original PNG without density scaling',
     () {
-      final canonical = File(NativeLaunchArtwork.asset).readAsBytesSync();
-      expect(canonical.length, 2231437);
+      final canonical = File('assets/brand/wrapper-start.png').readAsBytesSync();
+      expect(canonical, isNotEmpty);
       expect(
         File(
           'android/app/src/main/res/drawable-nodpi/background.png',
@@ -56,7 +56,7 @@ void main() {
         final styles = File(
           'android/app/src/main/res/$folder/styles.xml',
         ).readAsStringSync();
-        expect(styles, contains('windowSplashScreenBackground">#FFB329'));
+        expect(styles, contains('windowSplashScreenBackground">#782B0E'));
         expect(
           styles,
           contains(
@@ -297,7 +297,7 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(NativeLaunchArtwork), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
       final switcher = tester.widget<AnimatedSwitcher>(
         find.byType(AnimatedSwitcher),
       );

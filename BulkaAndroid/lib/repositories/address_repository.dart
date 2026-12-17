@@ -74,7 +74,7 @@ class AddressRepository {
     final selected = adopted[drafts.selectedId];
     if (selected != null) await api.setDefaultCustomerAddress(selected.id);
     final repository = AddressRepository(api: api);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _CustomerDataCache.open(api);
     await repository._cacheAddresses(prefs, remote);
     if (selected != null) {
       await prefs.setString(repository._selectedAddressKey, selected.id);
@@ -84,7 +84,7 @@ class AddressRepository {
 
   Future<List<DeliveryAddress>> loadAddresses() async {
     if (_temporaryGuest) return List<DeliveryAddress>.of(_drafts.addresses);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _CustomerDataCache.open(api);
     if (_syncWithAccount) {
       try {
         final remote = await api!.getCustomerAddresses();
@@ -105,7 +105,7 @@ class AddressRepository {
     return _readCachedAddresses(prefs);
   }
 
-  List<DeliveryAddress> _readCachedAddresses(SharedPreferences prefs) {
+  List<DeliveryAddress> _readCachedAddresses(_CustomerDataCache prefs) {
     final rawItems = prefs.getStringList(_addressesKey) ?? const [];
     final addresses = <DeliveryAddress>[];
     for (final raw in rawItems) {
@@ -124,7 +124,7 @@ class AddressRepository {
   }
 
   Future<void> _cacheAddresses(
-    SharedPreferences prefs,
+    _CustomerDataCache prefs,
     List<DeliveryAddress> addresses,
   ) async {
     await prefs.setStringList(
@@ -135,12 +135,17 @@ class AddressRepository {
 
   Future<String?> loadSelectedAddressId() async {
     if (_temporaryGuest) return _drafts.selectedId;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _CustomerDataCache.open(api);
     return prefs.getString(_selectedAddressKey);
   }
 
-  Future<DeliveryAddress?> loadSelectedAddress() async {
-    final addresses = await loadAddresses();
+  Future<DeliveryAddress?> loadSelectedAddress({
+    bool preferCached = false,
+  }) async {
+    final cached = preferCached && !_temporaryGuest
+        ? _readCachedAddresses(await _CustomerDataCache.open(api))
+        : const <DeliveryAddress>[];
+    final addresses = cached.isEmpty ? await loadAddresses() : cached;
     final selectedId = await loadSelectedAddressId();
     if (addresses.isEmpty) return null;
     for (final address in addresses) {
@@ -160,7 +165,7 @@ class AddressRepository {
       drafts.selectedId = address.id;
       return address;
     }
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _CustomerDataCache.open(api);
     final saved = _syncWithAccount
         ? await api!.createCustomerAddress(address)
         : address;
@@ -180,7 +185,7 @@ class AddressRepository {
       if (index >= 0) drafts.addresses[index] = address;
       return address;
     }
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _CustomerDataCache.open(api);
     final saved = _syncWithAccount
         ? await api!.updateCustomerAddress(address)
         : address;
@@ -196,7 +201,7 @@ class AddressRepository {
       return;
     }
     if (_syncWithAccount) await api!.setDefaultCustomerAddress(id);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _CustomerDataCache.open(api);
     await prefs.setString(_selectedAddressKey, id);
     final cached = _readCachedAddresses(prefs);
     if (cached.any((address) => address.id == id)) {
@@ -222,7 +227,7 @@ class AddressRepository {
       return;
     }
     if (_syncWithAccount) await api!.deleteCustomerAddress(id);
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _CustomerDataCache.open(api);
     final cached = _readCachedAddresses(prefs);
     final remaining = cached.where((item) => item.id != id).toList();
     await _cacheAddresses(prefs, remaining);

@@ -2,6 +2,12 @@ part of '../main.dart';
 
 enum _RepeatCartChoice { cancel, merge, replace }
 
+String? _orderDetailKey(BulkaApiClient api, String? phone) {
+  final scope = api.sessionCacheScope ?? phone;
+  if (!api.isAuthenticated || scope == null || scope == 'session') return null;
+  return 'customer_orders_cache_${scope}_detail';
+}
+
 class CustomerOrdersScreen extends StatefulWidget {
   const CustomerOrdersScreen({
     required this.api,
@@ -31,6 +37,8 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
   bool _refreshInFlight = false;
   final Set<String> _repeatInFlight = {};
   String? _error;
+  bool _partial = false;
+  bool? _closedFilter;
   List<CustomerOrder> _orders = const [];
   CustomerOrder? _activeBefore, _completedBefore;
   bool _moreActive = false, _moreCompleted = false, _loadingMore = false;
@@ -53,6 +61,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
   @override
   void initState() {
     super.initState();
+    if (kIsWeb) clientRouteNotifier.addListener(_restoreDetail);
     _identity = widget.api.sessionCacheScope;
     _paymentReturnNotice = widget.paymentReturnNotice;
     _pendingInitialOrderId = widget.initialOrderId?.trim();
@@ -117,6 +126,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
 
   @override
   void dispose() {
+    if (kIsWeb) clientRouteNotifier.removeListener(_restoreDetail);
     _requestRevision++;
     _pushOrderSubscription?.cancel();
     _ordersLive.dispose();
@@ -128,12 +138,14 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
     final revision = ++_requestRevision;
     final api = widget.api;
     final identity = api.sessionCacheScope;
+    final sessionCache = api._webCustomerDataCache;
     final cacheKey = _cacheKey;
     bool current() =>
         mounted &&
         revision == _requestRevision &&
         api == widget.api &&
-        identity == widget.api.sessionCacheScope;
+        identity == widget.api.sessionCacheScope &&
+        (!kIsWeb || identical(sessionCache, api._webCustomerDataCache));
     _refreshInFlight = true;
     if (!silent) {
       setState(() {
@@ -142,37 +154,57 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
       });
     }
     final cacheRead = _orders.isEmpty && cacheKey != null
-        ? _restoreCache(cacheKey, current)
+        ? _restoreCache(api, cacheKey, current)
         : Future.value(false);
     try {
-      final groups = await Future.wait([
-        api.getCustomerOrders(),
-        api.getCustomerOrders(completed: true),
-      ]);
+      Future<List<CustomerOrder>?> read(bool completed) async {
+        for (int attempt = 0; attempt < 2 && current(); attempt++) {
+          try {
+            return await api.getCustomerOrders(completed: completed);
+          } catch (e) {
+            if (e is ApiException && [401, 403, 429].contains(e.statusCode)) {
+              rethrow;
+            }
+            if (attempt == 0) {
+              await Future<void>.delayed(const Duration(milliseconds: 350));
+            }
+          }
+        }
+        return null;
+      }
+
+      final pages = await Future.wait([read(false), read(true)]);
       if (!current()) return;
+      final partial = pages.contains(null);
+      final groups = pages.map((p) => p ?? const <CustomerOrder>[]).toList();
+      if (partial && groups.every((p) => p.isEmpty)) {
+        throw ApiException('orders_load_error'.tr);
+      }
       final byId = <String, CustomerOrder>{
         if (!_usingOfflineCache)
           for (final order in _orders) order.id: order,
         for (final order in groups.expand((group) => group)) order.id: order,
       };
-      if (!_loadedMoreActive) {
+      if (!_loadedMoreActive && pages[0] != null) {
         _activeBefore = groups[0].lastOrNull;
         _moreActive = groups[0].length == 50;
       }
-      if (!_loadedMoreCompleted) {
+      if (!_loadedMoreCompleted && pages[1] != null) {
         _completedBefore = groups[1].lastOrNull;
         _moreCompleted = groups[1].length == 50;
       }
       final orders = byId.values.toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       setState(() {
+        _partial = partial;
         _orders = orders;
         _loading = false;
         _error = null;
         _usingOfflineCache = false;
       });
       _scheduleInitialOrderOpen();
-      final prefs = await SharedPreferences.getInstance();
+      if (partial) return;
+      final prefs = await _CustomerDataCache.open(api);
       if (current() && cacheKey != null) {
         await prefs.setString(
           cacheKey,
@@ -198,9 +230,13 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
     }
   }
 
-  Future<bool> _restoreCache(String cacheKey, bool Function() current) async {
+  Future<bool> _restoreCache(
+    BulkaApiClient api,
+    String cacheKey,
+    bool Function() current,
+  ) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _CustomerDataCache.open(api);
       final raw = prefs.getString(cacheKey);
       if (raw == null) return false;
       final payload = _asMap(jsonDecode(raw));
@@ -273,6 +309,15 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
     }
   }
 
+  bool _detailOpen = false;
+  void _restoreDetail() {
+    final id = _linkedOrderId(clientRouteNotifier.value);
+    if (_detailOpen || id == null) return;
+    _pendingInitialOrderId = id;
+    _scheduleInitialOrderOpen();
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   void _scheduleInitialOrderOpen() {
     final id = _pendingInitialOrderId;
     if (id == null || id.isEmpty || !mounted) return;
@@ -323,8 +368,12 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
   }
 
   Future<void> _repeatOrder(CustomerOrder order) async {
-    if (_repeatInFlight.contains(order.id)) return;
+    if (order.fulfillmentType == 'preorder' ||
+        _repeatInFlight.contains(order.id)) {
+      return;
+    }
     setState(() => _repeatInFlight.add(order.id));
+    String? bakery;
     try {
       final cart = context.read<CartProvider>();
       await cart.restored;
@@ -358,6 +407,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
         throw ApiException('order_repeat_branch_unavailable'.tr);
       }
       if (!mounted) return;
+      bakery = branch.name.trim();
       final canMerge =
           currentType == order.fulfillmentType && currentBranchId.isNotEmpty;
       var choice = _RepeatCartChoice.replace;
@@ -460,18 +510,12 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
           branch.id,
         ),
       ]);
-      final preorderFulfillmentKey = customerPreferenceKey(
-        'checkout_preorder_fulfillment',
-        widget.api.sessionCacheScope,
+      await prefs.remove(
+        customerPreferenceKey(
+          'checkout_preorder_fulfillment',
+          widget.api.sessionCacheScope,
+        ),
       );
-      if (order.fulfillmentType == 'preorder') {
-        await prefs.setString(
-          preorderFulfillmentKey,
-          order.effectiveFulfillmentType,
-        );
-      } else {
-        await prefs.remove(preorderFulfillmentKey);
-      }
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
@@ -479,9 +523,9 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
       Navigator.of(context).pop();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(bulkaSnackBar(content: Text(localizeErrorMessage(error))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        bulkaSnackBar(content: _repeatFailure(error, order, bakery)),
+      );
     } finally {
       if (mounted) setState(() => _repeatInFlight.remove(order.id));
     }
@@ -494,63 +538,229 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
         mounted &&
         api == widget.api &&
         identity == widget.api.sessionCacheScope;
+    if (_detailOpen) return;
+    _detailOpen = true;
+    final key = kIsWeb ? null : _orderDetailKey(api, widget.cacheScope);
+    if (key != null) {
+      unawaited(SharedPreferences.getInstance().then((prefs) async {
+        if (current() && _detailOpen) await prefs.setString(key, order.id);
+      }));
+    }
     final needsRefresh = refreshOnOpen ?? _usingOfflineCache;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => OrderDetailsScreen(
-          api: api,
-          initialOrder: order,
-          refreshOnOpen: needsRefresh,
-          onRepeat: _repeatOrder,
-          onOrderChanged: (updated) {
-            if (!current()) return;
-            setState(() {
-              _orders = [
-                for (final item in _orders)
-                  if (item.id == updated.id) updated else item,
-              ];
-            });
-          },
+    try {
+      await _pushClientPage(
+        Navigator.of(context),
+        MaterialPageRoute(
+          builder: (_) => OrderDetailsScreen(
+            api: api,
+            initialOrder: order,
+            refreshOnOpen: needsRefresh,
+            onRepeat: _repeatOrder,
+            onOrderChanged: (updated) {
+              if (!current()) return;
+              setState(() {
+                _orders = [
+                  for (final item in _orders)
+                    if (item.id == updated.id) updated else item,
+                ];
+              });
+            },
+          ),
         ),
-      ),
-    );
+        Uri(path: '/orders', queryParameters: {'id': order.id}),
+        parent: Uri(path: '/orders'),
+      );
+    } finally {
+      _detailOpen = false;
+      if (key != null && current()) {
+        final prefs = await SharedPreferences.getInstance();
+        if (current() && !_detailOpen) await prefs.remove(key);
+      }
+    }
     if (current()) _ordersLive.request(immediate: true);
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final barHeight = BulkaLayout.appBarHeight(context);
+    final cream = context.bulkaColors.surfaceCream;
+    const cocoa = Color(0xFF52260F);
+    final filters = <bool?, String>{
+      null: 'catalog_view_all'.tr,
+      false: 'orders_active'.tr,
+      true: 'orders_completed'.tr,
+    };
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: cream,
       appBar: AppBar(
-        toolbarHeight: BulkaLayout.appBarHeight(context),
+        toolbarHeight: barHeight,
         centerTitle: true,
-        backgroundColor: scheme.surface,
-        title: _BulkaPageTitle('orders_title'.tr),
+        foregroundColor: cocoa,
+        backgroundColor: const Color(0xFFFFBC10),
+        flexibleSpace: const SizedBox.expand(child: _AccountPattern()),
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        title: _BulkaPageTitle('orders_title'.tr, color: cocoa),
         actions: const [SizedBox(width: BulkaLayout.appBarSideSlot)],
       ),
-      body: Column(
+      body: Stack(
         children: [
-          if (_refreshInFlight && !_loading)
-            const LinearProgressIndicator(minHeight: 2),
-          if (_usingOfflineCache && !_refreshInFlight)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-              child: _OrderNotice(
-                icon: Icons.wifi_off_rounded,
-                text: 'orders_offline_cache'.tr,
-                color: context.bulkaColors.warning,
+          Positioned(
+            top: -(MediaQuery.paddingOf(context).top + barHeight),
+            left: 0,
+            right: 0,
+            height: MediaQuery.paddingOf(context).top + barHeight + 46,
+            child: const _AccountPattern(),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 22),
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(26),
+              ),
+              child: ColoredBox(
+                color: cream,
+                child: Column(
+                  children: [
+                    if (_orders.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 610),
+                          child: Material(
+                            color: const Color(0xFFFFFEFA),
+                            borderRadius: BorderRadius.circular(19),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final available =
+                                      constraints.maxWidth / filters.length - 8;
+                                  double size = 13;
+                                  for (final label in filters.values) {
+                                    final painter = TextPainter(
+                                      text: TextSpan(
+                                        text: label,
+                                        style: _cashStyle(13, cocoa),
+                                      ),
+                                      textDirection: Directionality.of(context),
+                                      textScaler: MediaQuery.textScalerOf(
+                                        context,
+                                      ),
+                                      maxLines: 1,
+                                    )..layout();
+                                    if (painter.width * size > available * 13)
+                                      size = 13 * available / painter.width;
+                                    painter.dispose();
+                                  }
+                                  return Row(
+                                    children: [
+                                      for (final entry in filters.entries)
+                                        Expanded(
+                                          child: Semantics(
+                                            selected:
+                                                _closedFilter == entry.key,
+                                            button: true,
+                                            child: AnimatedContainer(
+                                              duration: BulkaMotion.duration(
+                                                context,
+                                                BulkaMotion.standard,
+                                              ),
+                                              curve: Curves.easeOut,
+                                              decoration: BoxDecoration(
+                                                color:
+                                                    _closedFilter == entry.key
+                                                    ? const Color(0xFFFFC435)
+                                                    : Colors.transparent,
+                                                borderRadius:
+                                                    BorderRadius.circular(15),
+                                              ),
+                                              child: Material(
+                                                color: Colors.transparent,
+                                                child: InkWell(
+                                                  borderRadius:
+                                                      BorderRadius.circular(15),
+                                                  onTap: () => setState(
+                                                    () => _closedFilter =
+                                                        entry.key,
+                                                  ),
+                                                  child: Container(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                          minHeight: 44,
+                                                        ),
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 4,
+                                                          vertical: 8,
+                                                        ),
+                                                    alignment: Alignment.center,
+                                                    child: FittedBox(
+                                                      fit: BoxFit.scaleDown,
+                                                      child: Text(
+                                                        entry.value,
+                                                        style: _cashStyle(
+                                                          size,
+                                                          cocoa,
+                                                          _closedFilter ==
+                                                                  entry.key
+                                                              ? FontWeight.w700
+                                                              : FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_refreshInFlight && !_loading)
+                      const LinearProgressIndicator(minHeight: 2),
+                    if (_usingOfflineCache && !_refreshInFlight)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+                        child: _OrderNotice(
+                          icon: Icons.wifi_off_rounded,
+                          text: 'orders_offline_cache'.tr,
+                          color: context.bulkaColors.warning,
+                        ),
+                      ),
+                    if (_paymentReturnNotice == PaymentReturnNotice.cancelled)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+                        child: _PaymentCancellationNotice(
+                          onDismiss: () =>
+                              setState(() => _paymentReturnNotice = null),
+                          onBackToCart: () => Navigator.of(context).maybePop(),
+                        ),
+                      ),
+                    if (_partial && !_refreshInFlight && _orders.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: _load,
+                        icon: const Icon(Icons.refresh),
+                        label: Text(
+                          AppLang.current == 'kk'
+                              ? 'Кейбір тапсырыстар жүктелмеді. Қайталау'
+                              : 'Часть заказов не загрузилась. Повторить',
+                        ),
+                      ),
+                    Expanded(child: _buildContent()),
+                  ],
+                ),
               ),
             ),
-          if (_paymentReturnNotice == PaymentReturnNotice.cancelled)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-              child: _PaymentCancellationNotice(
-                onDismiss: () => setState(() => _paymentReturnNotice = null),
-                onBackToCart: () => Navigator.of(context).maybePop(),
-              ),
-            ),
-          Expanded(child: _buildContent()),
+          ),
         ],
       ),
     );
@@ -580,15 +790,56 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
       );
     }
     if (_orders.isEmpty) return const _OrdersEmptyState();
+    // Preserve chronological order across active and completed purchases.
+    final visible =
+        _orders
+            .where((o) => _closedFilter == null || o.isClosed == _closedFilter)
+            .toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final today = DateUtils.dateOnly(DateTime.now());
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    final days = [
+      for (final order in visible)
+        DateUtils.dateOnly(order.createdAt.toLocal()),
+    ];
+    String label(DateTime date) {
+      if (date == today) return 'checkout_today'.tr;
+      if (date == yesterday) return staffText('Вчера', 'Кеше', 'Yesterday');
+      return _historyDay(date);
+    }
+
+    final more =
+        (_closedFilter != true && _moreActive) ||
+        (_closedFilter != false && _moreCompleted);
+    if (visible.isEmpty && !more) {
+      return Center(
+        child: Text(
+          _closedFilter == false
+              ? staffText(
+                  'Нет активных заказов',
+                  'Белсенді тапсырыстар жоқ',
+                  'No active orders',
+                )
+              : staffText(
+                  'Пока нет завершённых покупок',
+                  'Аяқталған сатып алулар жоқ',
+                  'No completed purchases yet',
+                ),
+          textAlign: TextAlign.center,
+          style: _cashStyle(14, context.bulkaColors.mutedText),
+        ),
+      );
+    }
     return RefreshIndicator(
       color: _bulkaYellow,
       onRefresh: _load,
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(18, 20, 18, 32),
-        itemCount: _orders.length + (_moreActive || _moreCompleted ? 1 : 0),
-        separatorBuilder: (_, _) => const SizedBox(height: 14),
-        itemBuilder: (_, index) => index == _orders.length
+        key: ValueKey(_closedFilter),
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 32),
+        itemCount: visible.length + (more ? 1 : 0),
+        separatorBuilder: (_, _) => const SizedBox(height: 9),
+        itemBuilder: (_, index) => index == visible.length
             ? OutlinedButton(
                 onPressed: _loadingMore ? null : _loadMore,
                 child: _loadingMore
@@ -600,107 +851,277 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
                         staffText('Показать ещё', 'Тағы көрсету', 'Show more'),
                       ),
               )
-            : _CustomerOrderCard(
-                order: _orders[index],
-                onRepeat: () => _repeatOrder(_orders[index]),
-                onOpen: () => _openDetails(_orders[index]),
-                repeatLoading: _repeatInFlight.contains(_orders[index].id),
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (index == 0 || days[index] != days[index - 1])
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(3, 0, 0, 5),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          label(days[index]),
+                          style: _cashStyle(15, const Color(0xFF52260F)),
+                        ),
+                      ),
+                    ),
+                  _CustomerOrderCard(
+                    order: visible[index],
+                    onRepeat: () => _repeatOrder(visible[index]),
+                    onOpen: () => _openDetails(visible[index]),
+                    repeatLoading: _repeatInFlight.contains(visible[index].id),
+                  ),
+                ],
               ),
       ),
     );
   }
 }
 
+const _cancelInk = Color(0xFFAD493C);
+const _refundInk = Color(0xFF197352);
+const _waitingInk = Color(0xFF89510D);
+
+bool _hasRefund(CustomerOrder order) =>
+    order.paymentStatus == 'refunded' || order.refundStatus?.isNotEmpty == true;
+
+class _RefundView {
+  const _RefundView(this.order);
+  final CustomerOrder order;
+
+  String get stage =>
+      order.paymentStatus == 'refunded' && order.refundStatus != 'partial'
+      ? 'succeeded'
+      : (order.refundStatus ?? 'processing');
+  bool get sent => stage == 'succeeded' || stage == 'partial';
+  bool get card => order.paymentProvider == 'forte';
+  bool get account => order.paymentProvider == 'personal_account';
+  Color get color => sent
+      ? _refundInk
+      : stage == 'failed'
+      ? _cancelInk
+      : _waitingInk;
+  IconData get icon => switch (stage) {
+    'failed' => Icons.error_outline_rounded,
+    'unknown' => Icons.sync_rounded,
+    _ => sent ? Icons.check_rounded : Icons.hourglass_top_rounded,
+  };
+  String get title => switch (stage) {
+    'partial' => staffText(
+      'Частичный возврат',
+      'Ішінара қайтарым',
+      'Partial refund',
+    ),
+    'succeeded' =>
+      card
+          ? staffText('Возврат на карту', 'Картаға қайтарым', 'Card refund')
+          : account
+          ? staffText(
+              'Возврат на личный счёт',
+              'Жеке шотқа қайтарым',
+              'Account refund',
+            )
+          : 'payment_status_refunded'.tr,
+    'failed' => 'refund_stage_attention'.tr,
+    'unknown' => 'refund_stage_checking'.tr,
+    _ => 'refund_stage_processing'.tr,
+  };
+  String get hint => switch (stage) {
+    'failed' => 'refund_stage_attention_hint'.tr,
+    'unknown' => 'refund_stage_checking_hint'.tr,
+    _ =>
+      sent
+          ? card
+                ? 'orders_card_refund_notice'.tr
+                : 'orders_original_payment_refund_notice'.tr
+          : 'refund_stage_processing_hint'.tr,
+  };
+  int? get amount => sent
+      ? order.refundAmount ?? (stage == 'succeeded' ? order.amount : null)
+      : null;
+}
+
+class _RefundLine extends StatelessWidget {
+  const _RefundLine(this.order);
+  final CustomerOrder order;
+  @override
+  Widget build(BuildContext context) {
+    final view = _RefundView(order);
+    final cancelled = order.orderStatus == 'cancelled';
+    Widget dot(String label, Color color) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+        ),
+        const SizedBox(width: 6),
+        Flexible(child: Text(label, style: _cashStyle(12, color))),
+      ],
+    );
+    return Wrap(
+      spacing: 6,
+      runSpacing: 7,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (cancelled) dot('order_status_cancelled'.tr, _cancelInk),
+        if (_hasRefund(order))
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (cancelled)
+                const Padding(
+                  padding: EdgeInsets.only(right: 6),
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 17,
+                    color: _cancelInk,
+                  ),
+                ),
+              Flexible(child: dot(view.title, view.color)),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
 class _RefundProgressCard extends StatelessWidget {
   const _RefundProgressCard({required this.order});
-
   final CustomerOrder order;
 
   @override
   Widget build(BuildContext context) {
-    final status = order.paymentStatus == 'refunded'
-        ? 'succeeded'
-        : (order.refundStatus ?? 'processing');
-    final (titleKey, hintKey, icon, color) = switch (status) {
-      'succeeded' => (
-        'refund_stage_sent',
-        order.paymentProvider == 'forte'
-            ? 'orders_card_refund_notice'
-            : 'orders_original_payment_refund_notice',
-        Icons.check_circle_rounded,
-        context.bulkaColors.success,
-      ),
-      'unknown' => (
-        'refund_stage_checking',
-        'refund_stage_checking_hint',
-        Icons.sync_rounded,
-        context.bulkaColors.warning,
-      ),
-      'failed' => (
-        'refund_stage_attention',
-        'refund_stage_attention_hint',
-        Icons.error_outline_rounded,
-        _errorRed,
-      ),
-      _ => (
-        'refund_stage_processing',
-        'refund_stage_processing_hint',
-        Icons.hourglass_top_rounded,
-        context.bulkaColors.warning,
-      ),
-    };
-    final title = titleKey.tr;
-    final hint = hintKey.tr;
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      label: '$title. $hint',
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(BulkaRadii.control),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
+    final view = _RefundView(order);
+    final amount = view.amount;
+    final reason = customerOrderCancellationReason(order);
+    final refund = _hasRefund(order);
+    Widget event({
+      required IconData icon,
+      required Color color,
+      required String label,
+      required String hint,
+      bool connect = false,
+      bool cancellation = false,
+    }) {
+      return IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: color),
+            Column(
+              children: [
+                Container(
+                  width: 25,
+                  height: 25,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: color.withValues(alpha: .11),
+                  ),
+                  child: Icon(icon, size: 16, color: color),
+                ),
+                if (connect)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      margin: const EdgeInsets.symmetric(vertical: 2),
+                      color: const Color(0xFFFFCE56),
+                    ),
+                  ),
+              ],
+            ),
             const SizedBox(width: 11),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontFamily: _headingFont,
-                      fontWeight: FontWeight.w700,
+              child: Padding(
+                padding: EdgeInsets.only(top: 2, bottom: connect ? 16 : 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: Text(label, style: _cashStyle(14, _detailInk)),
+                        ),
+                        if (!cancellation && amount != null) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                '${_formatCartMoney(amount)} ₸',
+                                textAlign: TextAlign.right,
+                                style: _cashStyle(16, color),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    hint,
-                    style: TextStyle(
-                      color: context.bulkaColors.mutedText,
-                      fontSize: BulkaTypeScale.bodySmall,
-                    ),
-                  ),
-                  if (status == 'succeeded') ...[
-                    const SizedBox(height: 7),
-                    Text(
-                      '${_formatCartMoney(order.refundAmount ?? order.amount)} ₸',
-                      style: TextStyle(
-                        color: color,
-                        fontFamily: _headingFont,
-                        fontWeight: FontWeight.w700,
+                    if (hint.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          hint,
+                          key: cancellation
+                              ? const ValueKey('order-cancellation-reason')
+                              : null,
+                          style: _cashStyle(
+                            12,
+                            context.bulkaColors.mutedText,
+                            FontWeight.w500,
+                          ),
+                        ),
                       ),
-                    ),
                   ],
-                ],
+                ),
               ),
             ),
+          ],
+        ),
+      );
+    }
+
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: _DetailCard(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (order.orderStatus == 'cancelled')
+              event(
+                icon: Icons.close_rounded,
+                color: _cancelInk,
+                label: staffText(
+                  'Заказ отменён',
+                  'Тапсырыс тоқтатылды',
+                  'Order cancelled',
+                ),
+                hint: reason,
+                connect: refund,
+                cancellation: true,
+              ),
+            if (refund)
+              event(
+                icon: view.icon,
+                color: view.color,
+                label: view.card && view.stage == 'succeeded'
+                    ? staffText(
+                        'Возврат отправлен на карту',
+                        'Қайтарым картаға жіберілді',
+                        'Refund sent to card',
+                      )
+                    : view.title,
+                hint: view.card && view.stage == 'succeeded'
+                    ? staffText(
+                        'Срок зачисления зависит от банка.',
+                        'Ақшаның түсу мерзімі банкке байланысты.',
+                        'Timing depends on your bank.',
+                      )
+                    : view.hint,
+              ),
           ],
         ),
       ),
@@ -868,214 +1289,270 @@ class _CustomerOrderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
-    final images = order.items
-        .map((item) => _asString(item['imageUrl'] ?? item['image_url']))
-        .toList();
-    if (images.isEmpty) images.add('');
-    final date = order.createdAt.toLocal();
+    const cocoa = Color(0xFF52260F);
+    final active = !order.isClosed;
     final type = order.fulfillmentType;
-    final typeColor = type == 'delivery'
-        ? const Color(0xFF286D9E)
-        : type == 'preorder'
-        ? const Color(0xFF8062A8)
-        : const Color(0xFF3B7B60);
-    final address = order.branchAddress?.trim() ?? '';
-    final branch = order.branch.trim();
-    final location = [
-      if (branch.isNotEmpty) branch,
-      if (address.isNotEmpty &&
-          !branch.toLowerCase().contains(address.toLowerCase()))
-        address,
-    ].join('\n');
+    final location = order.purchaseBranchName;
+    final image = order.items
+        .map((item) => _asString(item['imageUrl'] ?? item['image_url']))
+        .where((s) => s.isNotEmpty)
+        .firstOrNull;
+    final date = order.createdAt.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final time = '${two(date.hour)}:${two(date.minute)}';
+    final muted = _cashStyle(12, colors.mutedText, FontWeight.w500);
+    final number = order.number > 0
+        ? Text(
+            '№${order.number}',
+            key: ValueKey('customer-order-number-${order.id}'),
+            semanticsLabel: 'order_details_title'.trArgs({
+              'number': order.number,
+            }),
+            style: _cashStyle(14, cocoa),
+          )
+        : const SizedBox.shrink();
+    final amount = Text(
+      '${_formatCartMoney(order.amount)} ₸',
+      style: _cashStyle(17, cocoa),
+    );
     final paymentIssue = order.paymentStatus != 'paid';
-    return Container(
+    final stage = switch (order.orderStatus) {
+      'accepted' => 1,
+      'preparing' => 2,
+      'ready' => 3,
+      _ => 0,
+    };
+    final track =
+        active &&
+        !paymentIssue &&
+        stage > 0 &&
+        !order.hasDeliveryResolutionInProgress &&
+        !const {'picked_up', 'en_route'}.contains(order.deliveryStatus);
+    final preparing = track && stage == 2;
+    final label = preparing
+        ? staffText('Готовим заказ', 'Дайындалуда', 'Preparing your order')
+        : customerOrderStatusLabel(order);
+    return Material(
       key: ValueKey('customer-order-${order.id}'),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: colors.cardBorder, width: 1),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x09000000),
-            blurRadius: 24,
-            offset: Offset(0, 8),
-          ),
-        ],
+      color: const Color(0xFFFFFEFA),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: active
+            ? const BorderSide(color: Color(0xFFF4D689))
+            : BorderSide.none,
       ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(24),
-        child: InkWell(
-          onTap: onOpen,
-          borderRadius: BorderRadius.circular(24),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(15, 12, 12, 7),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (active) ...[
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        '${_formatCartMoney(order.amount)} ₸',
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          height: 1.15,
+                    Expanded(child: Text(label, style: _cashStyle(18, cocoa))),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 105),
+                      child: number,
+                    ),
+                  ],
+                ),
+                if (track)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final (i, text) in [
+                          'order_status_accepted'.tr,
+                          staffText('Готовим', 'Дайындау', 'Preparing'),
+                          'order_status_ready'.tr,
+                        ].indexed)
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                              ),
+                              child: Column(
+                                children: [
+                                  Container(
+                                    height: 5,
+                                    decoration: BoxDecoration(
+                                      color: i < stage
+                                          ? const Color(0xFFFFBC10)
+                                          : const Color(0xFFF3EBDE),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    text,
+                                    textAlign: TextAlign.center,
+                                    style: _cashStyle(
+                                      11,
+                                      i == stage - 1 ? cocoa : colors.mutedText,
+                                      i == stage - 1
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                const Divider(height: 24, color: Color(0xFFF2E8DE)),
+              ] else ...[
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: SizedBox.square(
+                        dimension: 52,
+                        child: ColoredBox(
+                          color: const Color(0xFFFFF0CE),
+                          child: image == null
+                              ? const Icon(
+                                  Icons.shopping_bag_outlined,
+                                  color: cocoa,
+                                )
+                              : _NetworkImage(
+                                  url: image,
+                                  photo: true,
+                                  fit: BoxFit.cover,
+                                ),
                         ),
                       ),
                     ),
-                    if (order.number > 0) ...[
-                      const SizedBox(width: 12),
-                      Text(
-                        '№${order.number}',
-                        key: ValueKey('customer-order-number-${order.id}'),
-                        semanticsLabel: 'order_details_title'.trArgs({
-                          'number': order.number,
-                        }),
-                        style: TextStyle(
-                          color: colors.brandBrown,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
+                    const SizedBox(width: 10),
                     Expanded(
-                      flex: 5,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}',
-                            style: TextStyle(
-                              color: colors.mutedText,
-                              fontSize: 12,
-                              height: 1.15,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
+                          if (order.number > 0) number,
+                          const SizedBox(height: 4),
+                          Text(time, style: muted),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: FittedBox(fit: BoxFit.scaleDown, child: amount),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (active)
                           Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(Icons.location_on_outlined, size: 14),
-                              const SizedBox(width: 3),
+                              const Icon(
+                                Icons.location_on_outlined,
+                                size: 16,
+                                color: cocoa,
+                              ),
+                              const SizedBox(width: 4),
                               Expanded(
                                 child: Text(
-                                  location.isNotEmpty
-                                      ? location
-                                      : 'orders_branch_unknown'.tr,
-                                  style: TextStyle(
-                                    color: colors.mutedText,
-                                    fontSize: 11,
-                                    height: 1.2,
-                                  ),
+                                  location.isEmpty
+                                      ? 'orders_branch_unknown'.tr
+                                      : location,
+                                  style: _cashStyle(13, cocoa, FontWeight.w500),
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'order_$type'.tr,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: typeColor,
-                              height: 1.15,
+                        if (active) const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 3,
+                          children: [
+                            Text('order_$type'.tr, style: muted),
+                            Text('·', style: muted),
+                            Text(
+                              active
+                                  ? '${_formatCartMoney(order.amount)} ₸'
+                                  : location.isEmpty
+                                  ? 'orders_branch_unknown'.tr
+                                  : location,
+                              style: muted,
                             ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 5,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final count = min(
-                            images.length,
-                            max(1, (constraints.maxWidth / 42).floor()),
-                          );
-                          return Wrap(
-                            spacing: 4,
-                            runSpacing: 4,
-                            children: [
-                              for (final url in images.take(count))
-                                ClipOval(
-                                  child: SizedBox.square(
-                                    dimension: 38,
-                                    child: ColoredBox(
-                                      color: const Color(0xFFF4F3F0),
-                                      child: url.isEmpty
-                                          ? const SizedBox.expand()
-                                          : _NetworkImage(
-                                              url: url,
-                                              photo: true,
-                                              fit: BoxFit.cover,
-                                            ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 4),
+                  ),
+                  if (!active && type != 'preorder')
                     IconButton(
-                      onPressed: repeatLoading ? null : onRepeat,
                       tooltip: 'order_repeat'.tr,
-                      icon: repeatLoading
-                          ? const SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.replay_rounded, size: 26),
+                      onPressed: repeatLoading ? null : onRepeat,
+                      icon: CircleAvatar(
+                        radius: 17,
+                        backgroundColor: const Color(0xFFFFEDBE),
+                        child: repeatLoading
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.replay_rounded,
+                                size: 19,
+                                color: cocoa,
+                              ),
+                      ),
                     ),
+                  if (active)
+                    const Icon(Icons.chevron_right_rounded, color: cocoa),
+                ],
+              ),
+              if (order.orderStatus == 'cancelled' || _hasRefund(order))
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 4),
+                  child: _RefundLine(order),
+                ),
+              if ((paymentIssue && order.paymentStatus != 'refunded') ||
+                  (active &&
+                      order.usesDelivery &&
+                      !order.hasDeliveryResolutionInProgress)) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (order.usesDelivery &&
+                        !order.isClosed &&
+                        !order.hasDeliveryResolutionInProgress)
+                      _OrderStateChip(
+                        icon: Icons.delivery_dining_outlined,
+                        label: 'delivery_status_${order.deliveryStatus}'.tr,
+                        color: colors.brandBrown,
+                      ),
+                    if (paymentIssue && order.paymentStatus != 'refunded')
+                      _OrderStateChip(
+                        icon: Icons.payments_outlined,
+                        label: 'payment_status_${order.paymentStatus}'.tr,
+                        color: _errorRed,
+                      ),
                   ],
                 ),
-                if (!order.isClosed ||
-                    paymentIssue ||
-                    order.orderStatus == 'cancelled') ...[
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      _OrderStateChip(
-                        icon: Icons.shopping_bag_outlined,
-                        label: customerOrderStatusLabel(order),
-                        color: order.orderStatus == 'cancelled'
-                            ? _errorRed
-                            : colors.brandBrown,
-                      ),
-                      if (order.usesDelivery &&
-                          !order.isClosed &&
-                          !order.hasDeliveryResolutionInProgress)
-                        _OrderStateChip(
-                          icon: Icons.delivery_dining_outlined,
-                          label: 'delivery_status_${order.deliveryStatus}'.tr,
-                          color: colors.brandBrown,
-                        ),
-                      if (paymentIssue)
-                        _OrderStateChip(
-                          icon: Icons.payments_outlined,
-                          label: 'payment_status_${order.paymentStatus}'.tr,
-                          color: order.paymentStatus == 'refunded'
-                              ? _successGreen
-                              : _errorRed,
-                        ),
-                    ],
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -1164,4 +1641,102 @@ class _OrderInfoRow extends StatelessWidget {
       ),
     );
   }
+}
+
+Widget _repeatFailure(Object error, CustomerOrder order, String? branch) {
+  final raw = error is ApiException ? error.message.trim() : '';
+  for (final key in [
+    'order_repeat_choose_branch',
+    'order_repeat_branch_unavailable',
+    'order_repeat_empty',
+    'forte_payment_pending_hint',
+    'error_network',
+  ]) {
+    if (raw == key.tr) return Text(key.tr);
+  }
+  if (raw == 'Филиал больше недоступен')
+    return Text('order_repeat_branch_unavailable'.tr);
+  if (raw == 'Заказ не найден')
+    return Text(
+      staffText(
+        'Заказ не найден. Обновите список покупок.',
+        'Тапсырыс табылмады. Сатып алу тізімін жаңартыңыз.',
+        'Order not found. Refresh your purchases.',
+      ),
+    );
+  if (raw == 'В заказе нет доступных позиций')
+    return Text('order_repeat_empty'.tr);
+  final unavailable = RegExp(
+    r'^«(.{1,160})» сейчас недоступен$',
+  ).firstMatch(raw);
+  final stock = RegExp(
+    r'^Недостаточно товара «(.{1,160})»\. Доступно: (\d+(?:\.\d+)?)$',
+  ).firstMatch(raw);
+  if (unavailable != null ||
+      stock != null ||
+      raw == 'Товар недоступен в выбранной точке' ||
+      raw.startsWith('Один из товаров больше недоступен')) {
+    final product = unavailable?.group(1) ?? stock?.group(1);
+    final item =
+        order.items.where((it) => it['name'] == product).firstOrNull ??
+        (order.items.length == 1 ? order.items.first : null);
+    final name = item == null
+        ? product
+        : localizedOrderItemName(item).split('\n').first;
+    final label = name == null || name.isEmpty
+        ? staffText('Одного из товаров', 'Тауарлардың бірі', 'An item')
+        : '«$name»';
+    final place = branch == null || branch.isEmpty
+        ? staffText(
+            'В выбранной пекарне',
+            'Таңдалған наубайханада',
+            'At this bakery',
+          )
+        : '«$branch»';
+    if (stock != null && double.parse(stock.group(2)!) > 0) {
+      final count = stock.group(2);
+      return Text(
+        staffText(
+          '$label — доступно только $count. Выберите меньшее количество в меню.',
+          '$label — тек $count бар. Мәзірден азырақ таңдаңыз.',
+          'Only $count available for $label. Select a smaller quantity.',
+        ),
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          staffText(
+            '$label сейчас нет в продаже',
+            '$label қазір қолжетімсіз',
+            '$label is unavailable',
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          staffText(
+            '$place. Выберите другой товар или смените пекарню.',
+            '$place. Басқа тауарды немесе наубайхананы таңдаңыз.',
+            '$place. Choose another item or bakery.',
+          ),
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF725544),
+          ),
+        ),
+      ],
+    );
+  }
+  final localized = localizeErrorMessage(error);
+  if (localized != 'error_generic'.tr) return Text(localized);
+  return Text(
+    staffText(
+      'Не удалось повторить заказ. Проверьте состав и цены в меню.',
+      'Тапсырысты қайталау мүмкін болмады. Мәзірден құрамы мен бағасын тексеріңіз.',
+      'Could not repeat this order. Check items and prices in the menu.',
+    ),
+  );
 }

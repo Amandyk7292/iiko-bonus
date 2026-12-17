@@ -80,7 +80,7 @@ void main() {
           find.text(localizeCatalogName('Плюшка Московская')),
           findsOneWidget,
         );
-        expect(find.text('1060.30 ₸'), findsOneWidget);
+        expect(find.text('1 060.30 ₸'), findsNWidgets(2));
         expect(find.text('receipt_goods'.tr), findsOneWidget);
         expect(find.text('checkout_delivery_fee'.tr), findsOneWidget);
         expect(find.text('100 ₸'), findsOneWidget);
@@ -183,7 +183,7 @@ void main() {
       expect(find.text('35 ₸'), findsOneWidget);
       expect(find.text('2 471 ₸'), findsOneWidget);
       expect(find.text('2 506 ₸'), findsOneWidget);
-      expect(find.text('3000 ₸'), findsNothing);
+      expect(find.text('3 000 ₸'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

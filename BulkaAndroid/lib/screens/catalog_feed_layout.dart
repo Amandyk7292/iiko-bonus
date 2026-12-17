@@ -20,6 +20,7 @@ class _CatalogFeedLayout {
     required this.showStock,
     required this.grouped,
     required this.formatPrice,
+    required this.cashbackPercent,
   }) {
     columns = textScaler.scale(14) > 20 && width < 620
         ? 1
@@ -34,16 +35,18 @@ class _CatalogFeedLayout {
         groups.entries.toList(),
         categoryOrder: categoryOrder,
       )) {
+        firstRows[group.key] = rows.length + 1;
         categoryOffsets[group.key] = totalExtent;
         _add(
           _CatalogFeedRow(
             category: group.key,
             extent:
-                28 +
+                (rows.isEmpty ? 20 : 28) +
                 _textHeight(
                   group.key,
                   const TextStyle(
-                    fontSize: 20,
+                    fontSize: 22,
+                    letterSpacing: -.75,
                     fontWeight: FontWeight.w700,
                     height: 1.25,
                   ),
@@ -59,23 +62,27 @@ class _CatalogFeedLayout {
     }
   }
 
-  static const spacing = 14.0;
+  static const spacing = 12.0;
   final List<CatalogProduct> products;
   final List<String> categoryOrder;
   final double width;
   final TextScaler textScaler;
   final TextDirection direction;
   final String locale;
+  final int cashbackPercent;
   final bool showStock;
   final bool grouped;
   final String Function(int) formatPrice;
   late final int columns;
   late final double cardWidth;
   final rows = <_CatalogFeedRow>[];
+  final rowOffsets = <double>[];
+  final firstRows = <String, int>{};
   final categoryOffsets = <String, double>{};
   double totalExtent = 0;
 
   void _add(_CatalogFeedRow row) {
+    rowOffsets.add(totalExtent);
     rows.add(row);
     totalExtent += row.extent;
   }
@@ -84,7 +91,7 @@ class _CatalogFeedLayout {
     for (var first = 0; first < items.length; first += columns) {
       final row = items.sublist(first, min(first + columns, items.length));
       final height = row.map(_cardHeight).reduce(max);
-      _add(_CatalogFeedRow(products: row, extent: height + 18));
+      _add(_CatalogFeedRow(products: row, extent: height + spacing));
     }
   }
 
@@ -112,44 +119,31 @@ class _CatalogFeedLayout {
   double _cardHeight(CatalogProduct product) {
     final textWidth = cardWidth - _catalogCardDetailsPadding.horizontal;
     var height =
-        cardWidth + _catalogCardPhotoGap + _catalogCardDetailsPadding.vertical;
+        cardWidth / _catalogPhotoRatio +
+        _catalogCardPhotoGap +
+        _catalogCardDetailsPadding.vertical;
     if (product.badges.any(ProductPhotoSticker.isSticker)) {
       final badgeHeight = _textBadgeHeight(product.badges);
       if (badgeHeight > 0) height += badgeHeight + 6;
     }
+    if (_catalogNet(product.price, cashbackPercent) != null)
+      height += _cashbackHeight(textScaler);
     height += _textHeight(
       '${formatPrice(product.price)} ₸',
-      const TextStyle(
-        fontSize: BulkaTypeScale.titleSmall,
-        fontWeight: FontWeight.w700,
-        height: 1.2,
-      ),
+      _catalogPriceStyle,
       textWidth,
       maxLines: 1,
     );
     height +=
-        5 +
+        6 +
+        11 +
+        _catalogActionHeight +
         _textHeight(
           product.title,
-          const TextStyle(
-            fontSize: BulkaTypeScale.bodySmall,
-            fontWeight: FontWeight.w600,
-            height: 1.18,
-            letterSpacing: -0.2,
-          ),
+          _catalogProductTitleStyle,
           textWidth,
           maxLines: 2,
         );
-    if (product.isStopListed) {
-      height +=
-          _catalogUnavailableSpacing +
-          _textHeight(
-            'catalog_stop_list'.tr,
-            _catalogUnavailableStyle,
-            textWidth,
-            maxLines: 1,
-          );
-    }
     if (showStock && !product.isStopListed && product.inStockCount != null) {
       final pieces = product.unit == 'шт.' || product.unit == 'шт';
       final label =
@@ -191,6 +185,7 @@ class _CatalogFeedLayout {
     var rowsHeight = 0.0, rowWidth = 0.0, rowHeight = 0.0;
     for (final badge
         in badges.where((b) => !ProductPhotoSticker.isSticker(b)).take(3)) {
+      const nonTextWidth = 2 * ProductBadgeChips.horizontalPadding;
       final painter = TextPainter(
         text: TextSpan(
           text: '${badge['label'] ?? ''}',
@@ -200,8 +195,8 @@ class _CatalogFeedLayout {
         textScaler: textScaler,
         maxLines: 1,
         ellipsis: '…',
-      )..layout(maxWidth: max(1, cardWidth - 16));
-      final chipWidth = min(cardWidth, painter.width + 16);
+      )..layout(maxWidth: max(1, cardWidth - nonTextWidth));
+      final chipWidth = min(cardWidth, painter.width + nonTextWidth);
       final chipHeight = painter.height + 8;
       painter.dispose();
       if (rowWidth > 0 && rowWidth + 4 + chipWidth > cardWidth) {
@@ -226,6 +221,7 @@ extension _CatalogFeedView on _CatalogScreenState {
     final direction = Directionality.of(context);
     final cached = _catalogFeedLayout;
     if (cached == null ||
+        cached.cashbackPercent != widget.cashbackPercent ||
         cached.width != width ||
         !listEquals(cached.categoryOrder, _categories) ||
         cached.textScaler != scale ||
@@ -237,6 +233,7 @@ extension _CatalogFeedView on _CatalogScreenState {
       _catalogClampedSelection = null;
       _catalogFeedLayout = _CatalogFeedLayout(
         products: products,
+        cashbackPercent: widget.cashbackPercent,
         categoryOrder: _categories,
         width: width,
         textScaler: scale,
@@ -255,9 +252,9 @@ extension _CatalogFeedView on _CatalogScreenState {
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(
         16,
-        0,
+        feed.grouped ? 12 : 0,
         16,
-        _catalogContentBottomInset(context),
+        _hasMore && !_usingCachedMenu ? 0 : _catalogContentBottomInset(context),
       ),
       sliver: SliverVariedExtentList.builder(
         key: _catalogFeedKey,
@@ -268,7 +265,7 @@ extension _CatalogFeedView on _CatalogScreenState {
           final row = feed.rows[index];
           if (row.category != null) {
             return Padding(
-              padding: const EdgeInsets.only(top: 16, bottom: 12),
+              padding: EdgeInsets.only(top: index == 0 ? 8 : 16, bottom: 12),
               child: Semantics(
                 header: true,
                 child: Text(
@@ -278,10 +275,11 @@ extension _CatalogFeedView on _CatalogScreenState {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: _descriptionFont,
-                    fontSize: 20,
+                    fontSize: 22,
+                    letterSpacing: -.75,
                     fontWeight: FontWeight.w700,
                     height: 1.25,
-                    color: Theme.of(context).colorScheme.onSurface,
+                    color: _catalogInk,
                   ),
                 ),
               ),
@@ -289,7 +287,7 @@ extension _CatalogFeedView on _CatalogScreenState {
           }
           final products = row.products!;
           return Padding(
-            padding: const EdgeInsets.only(bottom: 18),
+            padding: const EdgeInsets.only(bottom: _CatalogFeedLayout.spacing),
             child: Align(
               alignment: Alignment.topCenter,
               child: Row(
@@ -307,9 +305,60 @@ extension _CatalogFeedView on _CatalogScreenState {
                                       (cart) =>
                                           cart.getQuantity(products[column].id),
                                     );
-                                return _buildProductCard(
-                                  products[column],
-                                  quantity,
+                                final product = products[column];
+                                return AnimatedBuilder(
+                                  animation: _tabMotion,
+                                  builder: (context, child) {
+                                    final target = _animateProducts;
+                                    final active =
+                                        !_tabMotion.isCompleted &&
+                                        (target == _catalogAllCategoryKey ||
+                                            target == product.category);
+                                    final start =
+                                        target == _catalogAllCategoryKey
+                                        ? 1
+                                        : feed.firstRows[target] ?? 0;
+                                    final slot =
+                                        ((index - start) * feed.columns +
+                                                column)
+                                            .clamp(0, 5);
+                                    final t = !active
+                                        ? 1.0
+                                        : const Cubic(
+                                            .18,
+                                            .75,
+                                            .25,
+                                            1,
+                                          ).transform(
+                                            ((_tabMotion.value * 490 -
+                                                        slot * 19) /
+                                                    372)
+                                                .clamp(0.0, 1.0),
+                                          );
+                                    return Opacity(
+                                      opacity: t,
+                                      child: Transform.scale(
+                                        scale: .45 + .55 * t,
+                                        child: child,
+                                      ),
+                                    );
+                                  },
+                                  child: _FlightCard(
+                                    key: ValueKey(product.id),
+                                    catalog: this,
+                                    top: feed.rowOffsets[index],
+                                    height:
+                                        row.extent - _CatalogFeedLayout.spacing,
+                                    column: column,
+                                    product: product,
+                                    builder: (confirm, pulse) =>
+                                        _buildProductCard(
+                                          product,
+                                          quantity,
+                                          confirm,
+                                          pulse,
+                                        ),
+                                  ),
                                 );
                               },
                             )

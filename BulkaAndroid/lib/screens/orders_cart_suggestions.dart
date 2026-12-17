@@ -6,113 +6,149 @@ class _CartSuggestion {
     required this.name,
     required this.price,
     required this.imageUrl,
+    this.weightGrams,
+    this.quantityStep = 1,
+    this.unit = 'шт.',
+    this.availableQuantity,
   });
 
   final String id;
   final String name;
   final int price;
   final String imageUrl;
+  final int? weightGrams;
+  final num quantityStep;
+  final String unit;
+  final num? availableQuantity;
+  num get increment => quantityStep < 1 ? max<num>(quantityStep, 0.5) : 1;
 }
 
 class _CartPopularProductCard extends StatelessWidget {
-  const _CartPopularProductCard({required this.product, required this.onTap});
+  const _CartPopularProductCard({
+    required this.product,
+    required this.onTap,
+    this.onAdd,
+  });
 
   final _CartSuggestion product;
   final VoidCallback onTap;
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
     return SizedBox(
       width: 148,
-      child: Semantics(
-        button: true,
-        label: '${product.name}. ${'cart_popular_open'.tr}',
-        child: BulkaPressScale(
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              key: ValueKey('cart-popular-product-${product.id}'),
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(BulkaRadii.card),
-              child: Ink(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(BulkaRadii.card),
-                  border: Border.all(
-                    color: colors.cardBorder,
-                    width: BulkaStrokes.hairline,
-                  ),
-                  boxShadow: BulkaShadows.card,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(BulkaRadii.card),
-                        ),
-                        child: product.imageUrl.trim().isEmpty
-                            ? ColoredBox(
-                                color: colors.disabledSurface,
-                                child: Icon(
-                                  Icons.bakery_dining_outlined,
-                                  color: colors.goldSoft,
-                                  size: 42,
-                                ),
-                              )
-                            : _NetworkImage(
-                                url: product.imageUrl,
-                                photo: true,
-                                fit: BoxFit.cover,
+      key: ValueKey('cart-popular-product-${product.id}'),
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(BulkaRadii.card),
+            border: Border.all(
+              color: colors.cardBorder,
+              width: BulkaStrokes.hairline,
+            ),
+            boxShadow: BulkaShadows.card,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: InkWell(
+                  key: ValueKey('cart-popular-photo-${product.id}'),
+                  onTap: onTap,
+                  child: Semantics(
+                    button: true,
+                    label: '${product.name}. ${'cart_popular_open'.tr}',
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(BulkaRadii.card),
+                      ),
+                      child: product.imageUrl.trim().isEmpty
+                          ? ColoredBox(
+                              color: colors.disabledSurface,
+                              child: Icon(
+                                Icons.bakery_dining_outlined,
+                                color: colors.goldSoft,
+                                size: 42,
                               ),
+                            )
+                          : _NetworkImage(
+                              url: product.imageUrl,
+                              photo: true,
+                              fit: BoxFit.cover,
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 10, 11),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkWell(
+                      key: ValueKey('cart-popular-name-${product.id}'),
+                      onTap: onTap,
+                      child: Text(
+                        product.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _textDark,
+                          fontSize: BulkaTypeScale.bodySmall,
+                          height: 1.18,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 10, 11),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            product.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${_formatCartMoney(product.price)} ₸',
                             style: const TextStyle(
                               color: _textDark,
+                              fontFamily: _headingFont,
                               fontSize: BulkaTypeScale.bodySmall,
-                              height: 1.18,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(height: 5),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '${_formatCartMoney(product.price)} ₸',
-                                  style: const TextStyle(
-                                    color: _textDark,
-                                    fontFamily: _headingFont,
-                                    fontSize: BulkaTypeScale.bodySmall,
-                                    fontWeight: FontWeight.w700,
+                        ),
+                        SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: IconButton(
+                            key: ValueKey('cart-popular-add-${product.id}'),
+                            tooltip: onAdd == null
+                                ? 'cart_popular_open'.tr
+                                : 'catalog_add_to_cart'.tr,
+                            onPressed: onAdd ?? onTap,
+                            style: onAdd == null
+                                ? null
+                                : IconButton.styleFrom(
+                                    backgroundColor: colors.brandGold,
+                                    foregroundColor: _textDark,
+                                    padding: EdgeInsets.zero,
                                   ),
-                                ),
-                              ),
-                              const Icon(
-                                Icons.arrow_forward_rounded,
-                                color: _textDark,
-                                size: 18,
-                              ),
-                            ],
+                            icon: Icon(
+                              onAdd == null
+                                  ? Icons.arrow_forward_rounded
+                                  : Icons.add_rounded,
+                              color: _textDark,
+                              size: 22,
+                            ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),

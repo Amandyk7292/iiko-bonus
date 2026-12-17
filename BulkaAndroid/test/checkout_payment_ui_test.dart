@@ -134,6 +134,7 @@ class _PaymentUiApi extends BulkaApiClient {
     DeliveryAddress? deliveryAddress,
     String? promoCode,
     bool useBonuses = false,
+    bool promotionPreview = false,
   }) async => {
     'success': true,
     'subtotal': 180,
@@ -250,7 +251,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('personal-account-topup')));
     await tester.pumpAndSettle();
     expect(api.topupAmount, 170);
-    await tester.tap(find.text('Вернуться к заказу'));
+    // Successful top-ups return to checkout automatically.
+    await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(find.text('Не хватает 170 ₸'), findsNothing);
     expect(find.text('Личный счёт'), findsOneWidget);
@@ -452,7 +454,7 @@ void main() {
 
       expect(find.byType(PaymentMethodsScreen), findsOneWidget);
       expect(find.text('Сохранённые карты'), findsOneWidget);
-      expect(find.text('Добавить новую карту'), findsOneWidget);
+      expect(find.text('Добавить карту'), findsOneWidget);
       expect(api.cardSetupCalls, 0);
 
       api.updatedCards = [

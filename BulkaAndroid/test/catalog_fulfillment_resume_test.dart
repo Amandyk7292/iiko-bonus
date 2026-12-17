@@ -332,7 +332,10 @@ void main() {
         await tester.tap(
           find.byKey(const ValueKey('catalog-order-type-required-ok')),
         );
-        await tester.pumpAndSettle();
+        // The pickup prompt has a continuously animated radar.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(milliseconds: 600));
         expect(requests, 1);
         expect(cart.itemCount, 0);
 

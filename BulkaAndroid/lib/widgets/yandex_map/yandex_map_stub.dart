@@ -14,6 +14,8 @@ class YandexMapView extends StatelessWidget {
     required this.unavailableLabel,
     this.cityLabel,
     this.onCityTap,
+    this.onLocateTap,
+    this.viewerLocation,
     this.onBranchTap,
     this.directoryMode = false,
     this.trackingPoints = const [],
@@ -36,6 +38,8 @@ class YandexMapView extends StatelessWidget {
   final bool interactive;
   final String? cityLabel;
   final VoidCallback? onCityTap;
+  final VoidCallback? onLocateTap;
+  final LatLng? viewerLocation;
   final bool directoryMode;
   final List<YandexTrackingPoint> trackingPoints;
   final String language;

@@ -54,8 +54,6 @@ String productStorageDurationLabel(ProductStorageCondition condition) {
                   (value % 100 < 12 || value % 100 > 14)
             ? 'few'
             : 'many')
-      : language == 'en' && value == 1
-      ? 'one'
       : 'many';
   return 'catalog_storage_${condition.durationUnit}_$form'.trArgs({
     'count': value,

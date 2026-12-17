@@ -1,6 +1,11 @@
 part of '../main.dart';
 
 const _directoryWeek = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+String _directorySearchKey(String text) => text
+    .toLowerCase()
+    .replaceAll('ё', 'е')
+    .replaceAll(RegExp(r'[^a-zа-яәғқңөұүһі0-9]+'), ' ')
+    .trim();
 
 Uri bakeryDirectionsUri(BakeryLocation branch) {
   const host = '2gis.kz';
@@ -110,9 +115,15 @@ class LocationDirectoryScreen extends StatefulWidget {
 
 class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
   final _map = YandexMapController();
+  final _list = ScrollController();
+  bool _nearby = false;
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+
   List<BakeryLocation> _branches = [];
   String _city = '';
   String _filter = 'all';
+  String _query = '';
   bool _loading = true;
   bool _refreshingLocations = false;
   bool _failed = false;
@@ -120,8 +131,11 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
   DateTime? _locationsCachedAt;
   bool _sheetOpen = false;
   bool _visibleTab = true;
+
   LatLng _center = const LatLng(43.6532, 51.1975);
   double _zoom = 12;
+  LatLng? _viewerLocation;
+  bool _locating = false;
   late final _LiveRefresh _live;
   final _selectedCard = GlobalKey();
   String? _selectedBranchId;
@@ -130,6 +144,9 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
   @override
   void initState() {
     super.initState();
+    _searchFocus.addListener(() {
+      if (mounted) setState(() {});
+    });
     _live = _LiveRefresh(
       widget.api,
       {'locations'},
@@ -155,18 +172,66 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
   void dispose() {
     _live.dispose();
     _clock?.cancel();
+    _search.dispose();
+    _searchFocus.dispose();
+    _list.dispose();
     _map.dispose();
     super.dispose();
   }
 
   List<String> get _cities =>
       _branches.map((b) => b.city).toSet().toList()..sort();
-  List<BakeryLocation> get _visible => orderBakeryLocationsOpenFirst(
-    _branches.where(
-      (b) => b.city == _city && (_filter == 'all' || b.supports(_filter)),
-    ),
-    DateTime.now(),
-  );
+  List<BakeryLocation> get _visible {
+    final terms = _query.isEmpty ? const <String>[] : _query.split(' ');
+    final result = orderBakeryLocationsOpenFirst(
+      _branches.where((branch) {
+        if (branch.city != _city ||
+            (_filter != 'all' && !branch.supports(_filter))) {
+          return false;
+        }
+        if (terms.isEmpty) return true;
+        final searchable = _directorySearchKey(branch.displayLabel);
+        return terms.every(searchable.contains);
+      }),
+      DateTime.now(),
+    );
+    if (_nearby) result.sort((a, b) => _meters(a).compareTo(_meters(b)));
+    return result;
+  }
+
+  void _searchChanged(String value) {
+    setState(() => _query = _directorySearchKey(value));
+    _resetList();
+  }
+
+  void _resetList() {
+    if (_list.hasClients) _list.jumpTo(0);
+  }
+
+  double _meters(BakeryLocation branch) {
+    final here = _viewerLocation;
+    if (here == null || branch.latitude == null || branch.longitude == null)
+      return double.infinity;
+    return Geolocator.distanceBetween(
+      here.latitude,
+      here.longitude,
+      branch.latitude!,
+      branch.longitude!,
+    );
+  }
+
+  String _distanceLabel(double meters) => meters < 1000
+      ? '${meters.round()} м'
+      : "${(meters / 1000).toStringAsFixed(1).replaceAll('.', ',')} км";
+
+  void _sort() {
+    if (_viewerLocation == null) {
+      unawaited(_locateViewer());
+    } else {
+      setState(() => _nearby = !_nearby);
+      _resetList();
+    }
+  }
 
   Future<void> _load({bool silent = false}) async {
     if (_refreshingLocations) return;
@@ -249,7 +314,53 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
       points.map((b) => b.latitude!).reduce((a, b) => a + b) / points.length,
       points.map((b) => b.longitude!).reduce((a, b) => a + b) / points.length,
     );
-    _zoom = points.length == 1 ? 15 : 12;
+    _zoom = points.length == 1 ? 15 : 11;
+  }
+
+  Future<void> _locateViewer() async {
+    if (_locating || !_visibleTab) return;
+    _locating = true;
+    try {
+      if (!kIsWeb) {
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission == LocationPermission.denied ||
+            permission == LocationPermission.deniedForever) {
+          throw PermissionDeniedException('Location permission denied');
+        }
+      }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
+      if (!mounted || !_visibleTab) return;
+      _searchFocus.unfocus();
+      setState(() {
+        _nearby = true;
+        _viewerLocation = LatLng(position.latitude, position.longitude);
+        _center = _viewerLocation!;
+        _zoom = 15;
+        _selectedBranchId = null;
+      });
+      _map.move(_center, _zoom);
+      _resetList();
+    } catch (error) {
+      if (!mounted || !_visibleTab) return;
+      final message = error is PermissionDeniedException
+          ? 'geo_permission'
+          : error is TimeoutException
+          ? 'geo_timeout'
+          : 'geo_failed';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(bulkaSnackBar(content: Text(message.tr)));
+    } finally {
+      _locating = false;
+    }
   }
 
   TextStyle _title(double size) => TextStyle(
@@ -277,39 +388,71 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
       showDragHandle: true,
       backgroundColor: Colors.white,
       builder: (context) => SafeArea(
-        child: Semantics(
-          container: true,
-          label: 'directory_city'.tr,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-            shrinkWrap: true,
-            children: [
-              for (final city in _cities)
-                ListTile(
-                  title: Text(localizeCityName(city), style: _body(17)),
-                  selected: city == _city,
-                  trailing: city == _city
-                      ? const Icon(Icons.check, color: _cocoa)
-                      : null,
-                  onTap: () => Navigator.pop(context, city),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          shrinkWrap: true,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text('directory_city'.tr, style: _title(20))),
+                IconButton(
+                  tooltip: 'close_btn'.tr,
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded),
                 ),
-            ],
-          ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Material(
+              color: context.bulkaColors.surfaceCream,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (final city in _cities)
+                    ListTile(
+                      title: Text(localizeCityName(city), style: _body(16)),
+                      selected: city == _city,
+                      selectedTileColor: _lightCardHighlight,
+                      trailing: city == _city
+                          ? const Icon(Icons.check, color: _cocoa)
+                          : null,
+                      onTap: () => Navigator.pop(context, city),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text('cancel_btn'.tr, style: _body(14)),
+            ),
+          ],
         ),
       ),
     );
     if (!mounted) return;
+    final changed = selected != null && selected != _city;
     setState(() {
       _sheetOpen = false;
-      if (selected != null) {
+      if (changed) {
         _city = selected;
+        _search.clear();
+        _query = '';
+        _filter = 'all';
         _selectedBranchId = null;
         _focusCity();
       }
     });
-    if (selected != null) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('directory_city', selected);
+    if (changed) {
+      _resetList();
+
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('directory_city', selected);
+      } catch (_) {
+        // The current city is available even if preferences are unavailable.
+      }
     }
   }
 
@@ -335,7 +478,11 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
         _zoom = 15;
       }
     });
-    if (fromMap) {
+    if (branch.latitude != null && branch.longitude != null) {
+      _map.move(_center, _zoom);
+    }
+
+    if (fromMap || _list.hasClients) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final card = _selectedCard.currentContext;
         if (!mounted || _selectedBranchId != branch.id || card == null) return;
@@ -353,13 +500,12 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
   Widget _branchCard(BakeryLocation branch, DateTime now) {
     final colors = context.bulkaColors;
     final mapUri = bakeryDirectionsUri(branch);
+    final meters = _meters(branch);
     final selected = branch.id == _selectedBranchId;
     final hours = bakeryHoursToday(branch, now);
-    final border = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(BulkaRadii.control),
-      side: selected
-          ? BorderSide(color: colors.brandBrown, width: 1.5)
-          : BorderSide.none,
+    final decoration = BoxDecoration(
+      color: selected ? _lightCardHighlight : Colors.transparent,
+      borderRadius: BorderRadius.circular(16),
     );
     final status = hours.open == null
         ? hours.label
@@ -367,15 +513,25 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
             (hours.open! ? 'directory_open' : 'directory_closed').tr,
             hours.label,
           ].join(' · ');
-    return Padding(
-      key: selected ? _selectedCard : ValueKey(branch.id),
-      padding: const EdgeInsets.only(bottom: 8),
+    return AnimatedContainer(
+      key: ValueKey(branch.id),
+      decoration: decoration,
+      duration: BulkaMotion.duration(context, BulkaMotion.standard),
       child: Material(
-        color: colors.surfaceCream,
-        shape: border,
+        key: selected ? _selectedCard : null,
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: Row(
           children: [
+            const Padding(
+              padding: EdgeInsets.only(left: 4),
+              child: CircleAvatar(
+                radius: 19,
+                backgroundColor: Color(0xffffefc6),
+                child: Icon(Icons.storefront_outlined, size: 20, color: _cocoa),
+              ),
+            ),
             Expanded(
               child: Semantics(
                 button: true,
@@ -383,7 +539,7 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
                 child: InkWell(
                   onTap: () => _selectBranch(branch),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+                    padding: const EdgeInsets.fromLTRB(12, 13, 6, 13),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -392,10 +548,33 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
                             branch.address != branch.name)
                           Text(
                             branch.address,
-                            style: _body(13, color: colors.mutedText),
+                            style: _body(12, color: colors.mutedText),
                           ),
-                        const SizedBox(height: 2),
-                        Text(status, style: _body(12, color: colors.mutedText)),
+                        const SizedBox(height: 5),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.circle,
+                              size: 8,
+                              color: hours.open == true
+                                  ? const Color(0xff30835a)
+                                  : colors.mutedText,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                status,
+                                style: _body(
+                                  11,
+                                  color: hours.open == true
+                                      ? const Color(0xff267653)
+                                      : colors.mutedText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -403,20 +582,26 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: IconButton(
-                tooltip:
-                    (mapUri.path.contains('/directions/')
-                            ? 'directory_route'
-                            : 'directory_open_2gis')
-                        .tr,
-                style: IconButton.styleFrom(
-                  backgroundColor: colors.brandBrown,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size.square(44),
-                ),
-                onPressed: () => _launch(mapUri),
-                icon: const Icon(Icons.near_me_rounded, size: 20),
+              padding: const EdgeInsets.only(right: 4),
+              child: Column(
+                children: [
+                  IconButton(
+                    tooltip:
+                        (mapUri.path.contains('/directions/')
+                                ? 'directory_route'
+                                : 'directory_open_2gis')
+                            .tr,
+                    style: IconButton.styleFrom(
+                      backgroundColor: const Color(0xffffca3e),
+                      foregroundColor: colors.brandBrown,
+                      minimumSize: const Size.square(44),
+                    ),
+                    onPressed: () => _launch(mapUri),
+                    icon: const Icon(Icons.near_me_outlined, size: 20),
+                  ),
+                  if (meters.isFinite)
+                    Text(_distanceLabel(meters), style: _body(10)),
+                ],
               ),
             ),
           ],
@@ -425,10 +610,178 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
     );
   }
 
+  Widget _searchHeader() {
+    final colors = context.bulkaColors;
+    return Column(
+      children: [
+        if (!_searchFocus.hasFocus || MediaQuery.sizeOf(context).height > 550)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'directory_find_us'.tr,
+                    style: const TextStyle(
+                      fontFamily: _headingFont,
+                      fontSize: 19,
+                      color: _cocoa,
+                    ),
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 135),
+                  child: TextButton(
+                    onPressed: _cities.isEmpty ? null : _chooseCity,
+                    style: TextButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: _cocoa,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            localizeCityName(_city),
+                            overflow: TextOverflow.ellipsis,
+                            style: _title(14),
+                          ),
+                        ),
+                        const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('directory-search'),
+                  controller: _search,
+                  focusNode: _searchFocus,
+                  onChanged: _searchChanged,
+                  onSubmitted: (_) {
+                    final result = _visible;
+                    if (result.length == 1) _selectBranch(result.single);
+                  },
+                  textInputAction: TextInputAction.search,
+                  style: _body(13),
+                  decoration: InputDecoration(
+                    hintText: 'directory_search'.tr,
+                    hintStyle: _body(13, color: colors.mutedText),
+                    isDense: true,
+                    filled: true,
+                    fillColor: Colors.white,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIconConstraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 40,
+                    ),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'catalog_clear_search'.tr,
+                            onPressed: () {
+                              _search.clear();
+                              _searchChanged('');
+                            },
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                          ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 9),
+              IconButton(
+                tooltip: 'directory_sort'.tr,
+                onPressed: _sort,
+                style: IconButton.styleFrom(
+                  backgroundColor: const Color(0xffffca3e),
+                  foregroundColor: _cocoa,
+                  minimumSize: const Size.square(44),
+                ),
+                icon: const Icon(Icons.tune_rounded, size: 20),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 47,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            children: [
+              for (final filter in ['all', 'pickup', 'delivery'])
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text(
+                      (filter == 'all' ? 'directory_all' : 'order_$filter').tr,
+                      style: _body(11, color: _cocoa),
+                    ),
+                    selected: _filter == filter,
+                    showCheckmark: false,
+                    selectedColor: const Color(0xffffca3e),
+                    backgroundColor: Colors.white,
+                    shape: const StadiumBorder(),
+                    side: BorderSide.none,
+                    onSelected: (_) {
+                      setState(() => _filter = filter);
+                      _resetList();
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _directoryMap(List<BakeryLocation> branches) => YandexMapView(
+    key: ValueKey('directory-map-${AppLang.current}'),
+    controller: _map,
+    center: _center,
+    selectedPoint: null,
+    zoom: _zoom,
+    directoryMode: true,
+    cityLabel: null,
+
+    onLocateTap: _locateViewer,
+    viewerLocation: _viewerLocation,
+    language: AppLang.current,
+    interactive: _visibleTab && !_sheetOpen,
+    semanticLabel: 'locations_title'.tr,
+    unavailableLabel: 'locations_error'.tr,
+    onBranchTap: (id) {
+      final branch = branches.where((branch) => branch.id == id).firstOrNull;
+      if (branch != null) _selectBranch(branch, fromMap: true);
+    },
+    branches: [
+      for (final branch in branches)
+        if (branch.latitude != null && branch.longitude != null)
+          YandexMapBranch(
+            id: branch.id,
+            name: branch.name,
+            address: branch.address,
+            selected: branch.id == _selectedBranchId,
+            point: LatLng(branch.latitude!, branch.longitude!),
+          ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_failed || _branches.isEmpty) {
+    if (_failed || (!_loading && _branches.isEmpty)) {
       return _LocationsState(
         icon: Icons.location_off_outlined,
         title: (_failed ? 'locations_error' : 'locations_empty').tr,
@@ -438,144 +791,117 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
     }
     final branches = _visible;
     final now = DateTime.now();
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final colors = context.bulkaColors;
     return ColoredBox(
       color: _storefrontBackground,
       child: SafeArea(
         top: !kIsWeb,
-        bottom: true,
+        bottom: false,
         child: Column(
           children: [
             if (_usingCachedLocations)
               LocationCacheNotice(cachedAt: _locationsCachedAt, onRetry: _load),
+
+            _searchHeader(),
             Expanded(
               child: LayoutBuilder(
-                builder: (context, constraints) => Column(
-                  children: [
-                    SizedBox(
-                      height: max(100.0, constraints.maxHeight * .32) + 64,
-                      child: YandexMapView(
-                        key: ValueKey('directory-map-${AppLang.current}'),
-                        controller: _map,
-                        center: _center,
-                        selectedPoint: null,
-                        zoom: _zoom,
-                        directoryMode: true,
-                        cityLabel: localizeCityName(_city),
-                        onCityTap: _chooseCity,
-                        language: AppLang.current,
-                        interactive: !_sheetOpen,
-                        semanticLabel: 'locations_title'.tr,
-                        unavailableLabel: 'locations_error'.tr,
-                        onCameraChanged: (center, zoom) {
-                          _center = center;
-                          _zoom = zoom;
-                        },
-                        onBranchTap: (id) {
-                          final branch = branches
-                              .where((b) => b.id == id)
-                              .firstOrNull;
-                          if (branch != null) {
-                            _selectBranch(branch, fromMap: true);
-                          }
-                        },
-                        branches: [
-                          for (final branch in branches)
-                            if (branch.latitude != null &&
-                                branch.longitude != null)
-                              YandexMapBranch(
-                                id: branch.id,
-                                name: branch.name,
-                                address: branch.address,
-                                selected: branch.id == _selectedBranchId,
-                                point: LatLng(
-                                  branch.latitude!,
-                                  branch.longitude!,
-                                ),
-                              ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Container(
-                        decoration: const BoxDecoration(
-                          color: _storefrontBackground,
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(28),
+                builder: (context, box) {
+                  final compact = box.maxHeight < 330;
+                  final height = compact
+                      ? 0.0
+                      : (_searchFocus.hasFocus
+                            ? 156.0
+                            : (box.maxHeight * .41).clamp(184.0, 290.0));
+                  return Column(
+                    children: [
+                      if (!compact)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(22),
+                            child: SizedBox(
+                              height: height,
+                              width: double.infinity,
+                              child: _directoryMap(branches),
+                            ),
                           ),
                         ),
-                        child: Column(
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Row(
                           children: [
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              height: 44,
-                              child: ListView(
-                                scrollDirection: Axis.horizontal,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                ),
-                                children: [
-                                  for (final filter in [
-                                    'all',
-                                    'pickup',
-                                    'delivery',
-                                    'preorder',
-                                  ])
-                                    Padding(
-                                      padding: const EdgeInsets.only(right: 8),
-                                      child: ChoiceChip(
-                                        label: Text(
-                                          (filter == 'all'
-                                                  ? 'directory_all'
-                                                  : 'order_$filter')
-                                              .tr,
-                                          style: _body(12),
-                                        ),
-                                        selected: _filter == filter,
-                                        showCheckmark: false,
-                                        selectedColor: _lightCardHighlight,
-                                        backgroundColor: Colors.white,
-                                        side: BorderSide.none,
-                                        onSelected: (_) =>
-                                            setState(() => _filter = filter),
-                                      ),
-                                    ),
-                                ],
+                            Expanded(
+                              child: Text(
+                                (_nearby
+                                        ? 'directory_near'
+                                        : 'directory_bakeries')
+                                    .tr,
+                                style: _title(16),
                               ),
                             ),
-                            Expanded(
-                              child: branches.isEmpty
-                                  ? Center(
-                                      child: Text(
-                                        'directory_filter_empty'.tr,
-                                        style: _body(15),
-                                      ),
-                                    )
-                                  : RefreshIndicator(
-                                      onRefresh: _load,
-                                      child: SingleChildScrollView(
-                                        physics:
-                                            const AlwaysScrollableScrollPhysics(),
-                                        padding: const EdgeInsets.fromLTRB(
-                                          18,
-                                          8,
-                                          18,
-                                          24,
-                                        ),
-                                        child: Column(
-                                          children: [
-                                            for (final branch in branches)
-                                              _branchCard(branch, now),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
+                            TextButton(
+                              onPressed: _sort,
+                              child: Text(
+                                (_nearby
+                                        ? 'directory_first_open'
+                                        : 'directory_distance')
+                                    .tr,
+                                style: _body(11, color: colors.mutedText),
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                      Expanded(
+                        child: RefreshIndicator(
+                          onRefresh: _load,
+                          child: SingleChildScrollView(
+                            controller: _list,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            padding: EdgeInsets.fromLTRB(
+                              12,
+                              0,
+                              12,
+                              24 + bottomInset,
+                            ),
+                            child: _loading
+                                ? const Center(
+                                    child: CircularProgressIndicator(),
+                                  )
+                                : branches.isEmpty
+                                ? Center(
+                                    child: Text(
+                                      (_query.isEmpty
+                                              ? 'directory_filter_empty'
+                                              : 'locations_search_empty')
+                                          .tr,
+                                      style: _body(14),
+                                    ),
+                                  )
+                                : Column(
+                                    children: [
+                                      for (final (index, branch)
+                                          in branches.indexed) ...[
+                                        if (index != 0)
+                                          Divider(
+                                            height: 1,
+                                            color: colors.mutedText.withValues(
+                                              alpha: .14,
+                                            ),
+                                          ),
+                                        _branchCard(branch, now),
+                                      ],
+                                    ],
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ],

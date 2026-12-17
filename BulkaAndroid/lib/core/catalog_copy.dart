@@ -9,7 +9,6 @@ final _catalogCopies = <String, Map<String, String>>{
       _catalogCopyKey(value): Map.fromIterables([
         'ru',
         'kk',
-        'en',
       ], row.trim().split('|')),
 };
 

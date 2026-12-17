@@ -60,13 +60,22 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.white,
+    backgroundColor: _storefrontBackground,
     appBar: AppBar(
-      title: Text('receipt_title'.tr),
-      backgroundColor: Colors.white,
+      centerTitle: true,
+      scrolledUnderElevation: 0,
+      title: Text(
+        'receipt_title'.tr,
+        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+      ),
+      backgroundColor: _storefrontBackground,
       leading: IconButton(
         tooltip: 'close_tooltip'.tr,
-        icon: const Icon(Icons.close_rounded),
+        icon: const CircleAvatar(
+          radius: 17,
+          backgroundColor: Color(0xfffffdfa),
+          child: Icon(Icons.close_rounded, size: 21, color: Color(0xff54270f)),
+        ),
         onPressed: () => Navigator.pop(context),
       ),
     ),
@@ -100,98 +109,211 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            padding: const EdgeInsets.fromLTRB(13, 6, 13, 28),
             children: [
               Center(
-                child: Image.asset(
-                  'assets/brand/bulka_logo.png',
-                  width: 105,
-                  height: 65,
-                  fit: BoxFit.contain,
+                child: CircleAvatar(
+                  radius: 23,
+                  backgroundColor: const Color(0xffffce45),
+                  child: Icon(
+                    receipt.isRefund
+                        ? Icons.replay_rounded
+                        : Icons.check_rounded,
+                    size: 28,
+                    color: const Color(0xff54270f),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                receipt.isRefund ? 'orders_refund'.tr : 'receipt_paid'.tr,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text.rich(
+                    TextSpan(text: receipt.money(receipt.amount)),
+                    style: const TextStyle(
+                      fontSize: 31,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -1,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 20),
-              Text(
-                'order_details_title'.trArgs({'number': receipt.orderNumber}),
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 24),
-              _OrderInfoRow(
-                label: 'receipt_document'.tr,
-                value: receipt.documentNumber,
-              ),
-              _OrderInfoRow(
-                label: 'receipt_date'.tr,
-                value: formatDateTime(receipt.transactionAt),
-              ),
-              if (receipt.isRefund)
-                _OrderInfoRow(
-                  label: 'receipt_payment'.tr,
-                  value: 'orders_refund'.tr,
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                decoration: BoxDecoration(
+                  color: const Color(0xfffffdfa),
+                  borderRadius: BorderRadius.circular(20),
                 ),
-              const Divider(height: 32),
-              if (receipt.items.isEmpty) Text('receipt_empty'.tr),
-              for (final item in receipt.items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        localizedOrderItemName(item),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'order_details_title'.trArgs({
+                        'number': receipt.orderNumber,
+                      }),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
                       ),
-                      const SizedBox(height: 6),
-                      Row(
+                    ),
+                    const SizedBox(height: 5),
+                    DefaultTextStyle(
+                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                        color: const Color(0xff775c4a),
+                        fontSize: 11.5,
+                      ),
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 8,
+                        runSpacing: 4,
                         children: [
-                          Expanded(
-                            child: Text(
-                              '${orderItemQuantityLabel(item)} × ${receipt.money(orderItemUnitPrice(item))}',
+                          Wrap(
+                            spacing: 4,
+                            children: [
+                              Text('receipt_document'.tr),
+                              Text(receipt.documentNumber),
+                            ],
+                          ),
+                          Text(formatDateTime(receipt.transactionAt)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 9),
+                    if (receipt.items.isEmpty) Text('receipt_empty'.tr),
+                    for (final item in receipt.items) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    localizedOrderItemName(item),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${orderItemQuantityLabel(item)} × ${receipt.money(orderItemUnitPrice(item))}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xff775c4a),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: MediaQuery.sizeOf(context).width * .3,
+                              ),
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    receipt.money(orderItemLineTotal(item)),
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1, color: Color(0xffeee6dc)),
+                    ],
+                    const SizedBox(height: 10),
+                    if (receipt.hasDelivery ||
+                        receipt.discount > 0 ||
+                        receipt.bonusSpent > 0)
+                      _OrderInfoRow(
+                        label: 'receipt_goods'.tr,
+                        value: receipt.money(receipt.goodsSubtotal),
+                      ),
+                    if (receipt.bonusSpent > 0)
+                      _OrderInfoRow(
+                        label: 'checkout_bonus_spent'.tr,
+                        value: '−${receipt.money(receipt.bonusSpent)}',
+                      ),
+                    if (receipt.discount > 0)
+                      _OrderInfoRow(
+                        label: 'receipt_discount'.tr,
+                        value: '−${receipt.money(receipt.discount)}',
+                      ),
+                    if (receipt.hasDelivery)
+                      _OrderInfoRow(
+                        label: 'checkout_delivery_fee'.tr,
+                        value: receipt.money(receipt.deliveryFee),
+                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'receipt_total'.tr,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Text(receipt.money(orderItemLineTotal(item))),
-                        ],
+                        ),
+                        Flexible(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                receipt.money(receipt.amount),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 21,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (!receipt.isRefund &&
+                  receipt.paymentLabel != 'receipt_paid'.tr)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 16, 10, 0),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.credit_card_rounded, size: 19),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          receipt.paymentLabel,
+                          style: const TextStyle(fontSize: 13),
+                        ),
                       ),
                     ],
                   ),
                 ),
-              const Divider(height: 24),
-              _OrderInfoRow(
-                label: 'receipt_goods'.tr,
-                value: receipt.money(receipt.goodsSubtotal),
-              ),
-              if (receipt.bonusSpent > 0)
-                _OrderInfoRow(
-                  label: 'checkout_bonus_spent'.tr,
-                  value: '−${receipt.money(receipt.bonusSpent)}',
-                ),
-              if (receipt.discount > 0)
-                _OrderInfoRow(
-                  label: 'receipt_discount'.tr,
-                  value: '−${receipt.money(receipt.discount)}',
-                ),
-              if (receipt.hasDelivery)
-                _OrderInfoRow(
-                  label: 'checkout_delivery_fee'.tr,
-                  value: receipt.money(receipt.deliveryFee),
-                ),
-              _OrderInfoRow(
-                label: 'receipt_total'.tr,
-                value: receipt.money(receipt.amount),
-                strong: true,
-              ),
-              const Divider(height: 32),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.credit_card_rounded),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(receipt.paymentLabel)),
-                ],
-              ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 16),
               Builder(
                 builder: (buttonContext) => FilledButton.icon(
                   onPressed: _sharing

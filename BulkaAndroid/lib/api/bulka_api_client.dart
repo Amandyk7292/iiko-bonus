@@ -74,6 +74,7 @@ class BulkaApiClient {
   String? _refreshToken;
   String? _sessionPhone;
   String? _sessionCacheScope;
+  Map<String, Object> _webCustomerDataCache = {};
   Future<_SessionRefreshResult>? _refreshRequest;
   StreamController<Map<String, dynamic>>? _eventController;
   StreamSubscription<String>? _eventStreamSubscription;
@@ -112,6 +113,10 @@ class BulkaApiClient {
     String? refreshToken,
     String? cacheScope,
   }) {
+    if (kIsWeb &&
+        (_sessionCacheScope != cacheScope || accessToken?.isNotEmpty != true)) {
+      _webCustomerDataCache = {};
+    }
     final changed =
         _accessToken != accessToken ||
         _refreshToken != refreshToken ||
@@ -188,6 +193,22 @@ class BulkaApiClient {
     return ProfileResponse.fromJson(json);
   }
 
+  Future<({List<BonusTransaction> items, bool hasMore})> getOlderBonuses(
+    BonusTransaction cursor,
+  ) async {
+    final json = await _post('/api/guest/bonus-history', {
+      'before': cursor.timestamp,
+      'id': cursor.id,
+    });
+    if (json['success'] != true || json['transactions'] is! List) {
+      throw ApiException('error_network'.tr);
+    }
+    return (
+      items: ProfileResponse.fromJson(json).transactions,
+      hasMore: json['hasMore'] == true,
+    );
+  }
+
   Future<Tier?> getCustomerLoyalty() async {
     if (isFamilyChildSession) return null;
     final json = await _get('/api/customer/loyalty');
@@ -224,6 +245,18 @@ class BulkaApiClient {
     return list.map((item) => City.fromJson(_asMap(item))).toList();
   }
 
+  Future<void> changeOwnPassword(String current, String password) async {
+    final result = await _post('/api/customer/change-password', {
+      'currentPassword': current,
+      'password': password,
+    });
+    if (result['success'] != true)
+      throw ApiException(
+        'Password update failed',
+        code: result['code']?.toString(),
+      );
+  }
+
   Future<ProfileResponse> loginWithPassword({
     required String phone,
     required String password,
@@ -245,6 +278,7 @@ class BulkaApiClient {
         json['whatsappPhone'] ?? json['whatsapp_phone'],
       ),
       deliveryMode: _nullableString(json['deliveryMode']),
+      nextStep: _nullableString(json['next']),
       channel: _nullableString(json['channel']),
       codeLength: json['codeLength'] == 6 ? 6 : 4,
       retryAfterSeconds: json['retryAfterSeconds'] is num
@@ -253,36 +287,74 @@ class BulkaApiClient {
     );
   }
 
+  Future<Map<String, dynamic>> _postSmsRequest(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final proofBody = {...body, 'smsProof': <String, Object>{}};
+    try {
+      return await _post(
+        path,
+        proofBody,
+        timeout: const Duration(seconds: 30),
+        refreshOnUnauthorized: false,
+      );
+    } on ApiException catch (error) {
+      final challenge = error.smsChallenge;
+      if (error.code != 'OTP_SMS_CHALLENGE' || challenge == null) rethrow;
+      final counter = await solveSmsChallenge(challenge);
+      if (counter == null) rethrow;
+      return _post(
+        path,
+        {
+          ...body,
+          'smsProof': {'challenge': challenge, 'counter': counter},
+        },
+        timeout: const Duration(seconds: 30),
+        refreshOnUnauthorized: false,
+      );
+    }
+  }
+
   Future<OtpRequestResult> startPasswordRegistration({
     required String phone,
-    required String password,
+    required String? password,
     required String token,
   }) async {
     final requestBody = <String, dynamic>{
       'phone': phone,
-      'password': password,
+      if (password != null) 'password': password,
       'token': token,
       'otpDeliveryVersion': 2,
     };
     requestBody['channel'] = 'sms';
-    final json = await _post(
-      '/api/auth/register/start',
-      requestBody,
-      timeout: const Duration(seconds: 30),
-    );
+    final json = await _postSmsRequest('/api/auth/register/start', requestBody);
     return _otpRequestResult(json);
+  }
+
+  Future<String> setRegistrationPassword({
+    required String password,
+    required String phoneProof,
+  }) async {
+    final json = await _post(
+      '/api/auth/register/password',
+      {'password': password},
+      bearerToken: phoneProof,
+      refreshOnUnauthorized: false,
+    );
+    return _nullableString(json['registrationToken']) ??
+        (throw ApiException('error_register'.tr));
   }
 
   Future<OtpRequestResult> startPasswordReset({
     required String phone,
     required String token,
   }) async {
-    final json = await _post(
-      '/api/auth/password-reset/start',
-      {'phone': phone, 'token': token, 'otpDeliveryVersion': 2},
-      timeout: const Duration(seconds: 30),
-      refreshOnUnauthorized: false,
-    );
+    final json = await _postSmsRequest('/api/auth/password-reset/start', {
+      'phone': phone,
+      'token': token,
+      'otpDeliveryVersion': 2,
+    });
     return _otpRequestResult(json);
   }
 
@@ -303,11 +375,11 @@ class BulkaApiClient {
     required String phone,
     required String token,
   }) async {
-    final json = await _post('/api/auth/request-otp', {
+    final json = await _postSmsRequest('/api/auth/request-otp', {
       'phone': phone,
       'token': token,
       'otpDeliveryVersion': 2,
-    }, timeout: const Duration(seconds: 30));
+    });
     if (json['success'] != true) {
       throw ApiException(_messageFrom(json, 'error_send_code'.tr));
     }
@@ -325,7 +397,8 @@ class BulkaApiClient {
     final response = ProfileResponse.fromJson(json);
     if (!response.success) {
       throw ApiException(
-        response.message ?? response.error ?? 'error_invalid_code'.tr,
+        response.message ?? response.error ?? 'error_verify_code'.tr,
+        code: _nullableString(json['code']),
       );
     }
     return response;
@@ -361,7 +434,7 @@ class BulkaApiClient {
       'surname': surname,
       'gender': gender,
       'birthdate': birthdate,
-      'email': email,
+      'email': ?email,
       'acceptedLegal': true,
       'legalConsent': {
         'offerVersion': bulkaPublicOfferVersion,
@@ -543,9 +616,17 @@ class BulkaApiClient {
     throw ApiException(_messageFrom(json, 'qr_unavailable'.tr));
   }
 
-  Future<String> createWalletUrl(String phone) async {
+  Future<String> createWalletUrl(
+    String phone, {
+    TargetPlatform? platform,
+  }) async {
     final json = await _post('/api/wallet/token', {});
-    final preferred = preferredWalletPath(json, defaultTargetPlatform);
+    final preferred = preferredWalletPath(
+      json,
+      platform ?? defaultTargetPlatform,
+    );
+    if (platform != null && preferred.isEmpty)
+      throw ApiException('wallet_unavailable'.tr);
     final path = preferred.isNotEmpty ? preferred : _asString(json['url']);
     if (path.isNotEmpty) {
       return path.startsWith('http') ? path : _uri(path).toString();
@@ -574,6 +655,25 @@ class BulkaApiClient {
         .map((item) => AppContactCard.fromJson(_asMap(item)))
         .where((card) => card.id.isNotEmpty)
         .toList(growable: false);
+  }
+
+  Future<({List<AppNotification> items, String? cursor, int? unread})>
+  getNotificationPage({String? cursor}) async {
+    final uri = Uri(
+      path: '/api/customer/notifications',
+      queryParameters: {'limit': '20', if (cursor != null) 'cursor': cursor},
+    );
+    final json = await _get(uri.toString());
+    final rows = json['notifications'];
+    if (json['success'] != true || rows is! List)
+      throw ApiException(_messageFrom(json, 'error_network'.tr));
+    return (
+      items: rows
+          .map((item) => AppNotification.fromJson(_asMap(item)))
+          .toList(),
+      cursor: json['nextCursor'] as String?,
+      unread: (json['unreadCount'] as num?)?.toInt(),
+    );
   }
 
   Future<List<AppNotification>> getNotifications() async {
@@ -639,29 +739,45 @@ class BulkaApiClient {
     return const {};
   }
 
+  Future<int> checkoutBonusBalance() async {
+    final result = await _post(
+      '/api/customer/forte-pay/bonus-balance',
+      const {},
+    );
+    final balance = result['bonusAvailable'];
+    if (result['success'] != true || balance is! num || balance < 0)
+      throw ApiException('cart_quote_failed'.tr);
+    return balance.floor();
+  }
+
   Future<Map<String, dynamic>> quoteForteOrder({
     required List<Map<String, dynamic>> cartItems,
     String? orderType,
     String? branch,
     String? branchId,
     String? scheduledAt,
-    String? preorderFulfillmentType,
     DeliveryAddress? deliveryAddress,
     String? promoCode,
     bool useBonuses = false,
+    bool promotionPreview = false,
   }) async {
-    final json = await _post('/api/customer/forte-pay/quote', {
-      'useBonuses': useBonuses,
-      'deliveryQuoteVersion': 1,
-      'items': cartItems,
-      'orderType': orderType,
-      'preorderFulfillmentType': preorderFulfillmentType,
-      'branch': branch,
-      'branchId': branchId,
-      'scheduledAt': scheduledAt,
-      'deliveryAddress': deliveryAddress?.toOrderPayload(),
-      'promoCode': promoCode,
-    });
+    final json = await _post(
+      useBonuses
+          ? '/api/customer/forte-pay/quote'
+          : '/api/customer/forte-pay/quote?bonuses=off',
+      {
+        'useBonuses': useBonuses,
+        'deliveryQuoteVersion': 1,
+        if (promotionPreview) 'promotionPreview': true,
+        'items': cartItems,
+        'orderType': orderType,
+        'branch': branch,
+        'branchId': branchId,
+        'scheduledAt': scheduledAt,
+        'deliveryAddress': deliveryAddress?.toOrderPayload(),
+        'promoCode': promoCode,
+      },
+    );
     if (json['success'] != true) {
       throw ApiException(
         _messageFrom(json, 'error_forte_payment'.tr),
@@ -684,7 +800,6 @@ class BulkaApiClient {
     bool useBonuses = false,
     int expectedBonusSpent = 0,
     String? deliveryQuoteToken,
-    String? preorderFulfillmentType,
     String? branch,
     String? branchId,
     DeliveryAddress? deliveryAddress,
@@ -703,7 +818,6 @@ class BulkaApiClient {
       'deliveryQuoteToken': deliveryQuoteToken,
       'items': cartItems,
       'orderType': orderType,
-      'preorderFulfillmentType': preorderFulfillmentType,
       'branch': branch,
       'branchId': branchId,
       'scheduledAt': scheduledAt,
@@ -990,6 +1104,15 @@ class BulkaApiClient {
       throw ApiException(_messageFrom(json, 'error_forte_payment'.tr));
     }
   }
+
+  Future<Map<String, dynamic>> cancelCartPayment(String id) => _post(
+    '/api/customer/forte-pay/status/${Uri.encodeComponent(id)}/cancel',
+    const {},
+  );
+
+  Future<Map<String, dynamic>> resumeCartPayment(String id) => _get(
+    '/api/customer/forte-pay/status/${Uri.encodeComponent(id)}?resume=1&language=${AppLang.current}',
+  );
 
   Future<Map<String, dynamic>> checkFortePaymentStatus(
     String operationId,
@@ -1766,6 +1889,18 @@ class BulkaApiClient {
     return (json['amount'] as num?)?.round() ?? 0;
   }
 
+  Future<Map<String, dynamic>> previewGiftLink(String token) =>
+      _post('/api/public/gift-link', {'token': token});
+
+  Future<int> redeemGiftLink(String token) async {
+    final json = await _post('/api/customer/gift-link/activate', {
+      'token': token,
+    });
+    if (json['success'] != true)
+      throw ApiException(_messageFrom(json, 'error_save'.tr));
+    return (json['amount'] as num).round();
+  }
+
   Future<Map<String, dynamic>> createGiftCertificatePurchase({
     required String requestId,
     required int amount,
@@ -1773,6 +1908,7 @@ class BulkaApiClient {
     String? recipientName,
     String? message,
     DateTime? deliveryAt,
+    String design = 'honey',
     required String paymentMethod,
   }) async {
     final json = await _post('/api/customer/gift-certificate-purchases', {
@@ -1784,9 +1920,12 @@ class BulkaApiClient {
           'name': recipientName!.trim(),
         if (message?.trim().isNotEmpty == true) 'message': message!.trim(),
       },
+      if (design != 'honey') 'design': design,
       if (deliveryAt != null)
         'deliveryAt': deliveryAt.toUtc().toIso8601String(),
-      'paymentMethod': paymentMethod,
+      'paymentMethod': paymentMethod.split(':').first,
+      if (paymentMethod.startsWith('forte:'))
+        'savedPaymentMethodId': paymentMethod.substring(6),
       'locale': AppLang.current,
     });
     final purchase = _asMap(json['purchase']);
@@ -1798,6 +1937,14 @@ class BulkaApiClient {
       throw ApiException(_messageFrom(json, 'gift_purchase_error'.tr));
     }
     return {'purchase': purchase, 'payment': payment};
+  }
+
+  Future<String> cancelGiftCheckout(String requestId) async {
+    final response = await _post(
+      '/api/customer/gift-certificate-purchases/${Uri.encodeComponent(requestId)}/cancel-checkout',
+      {},
+    );
+    return _asString(response['status']);
   }
 
   Future<List<Map<String, dynamic>>> getGiftCertificatePurchases() async {
@@ -2401,6 +2548,7 @@ class BulkaApiClient {
     _refreshToken = null;
     _sessionPhone = null;
     _sessionCacheScope = null;
+    _webCustomerDataCache = {};
     _sessionRevision++;
     _eventGeneration++;
     _wakeEventLoop();
@@ -2465,6 +2613,7 @@ class BulkaApiClient {
       _sessionPhone = sessionPhone ?? _sessionPhone;
       if (sessionPhone != null) _sessionCacheScope = sessionPhone;
       if (identityChanged) {
+        _webCustomerDataCache = {};
         _sessionRevision++;
         _eventGeneration++;
         _wakeEventLoop();
@@ -2489,6 +2638,7 @@ class BulkaApiClient {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _webCustomerDataCache = {};
     _eventGeneration++;
     _wakeEventLoop();
     unawaited(_cancelEventStream());
@@ -2547,6 +2697,9 @@ class BulkaApiClient {
         statusCode: response.statusCode,
         code: _nullableString(json['code']),
         requestId: responseRequestId,
+        smsChallenge: response.statusCode == 428
+            ? _nullableString(json['smsChallenge'])
+            : null,
         retryAfterSeconds: response.statusCode == 429
             ? _retryAfterSeconds(json['retryAfterSeconds']) ??
                   _retryAfterSeconds(response.headers['retry-after'])
@@ -2584,6 +2737,7 @@ class ApiException implements Exception {
     this.code,
     this.requestId,
     this.retryAfterSeconds,
+    this.smsChallenge,
   });
 
   final String message;
@@ -2591,6 +2745,7 @@ class ApiException implements Exception {
   final String? code;
   final String? requestId;
   final int? retryAfterSeconds;
+  final String? smsChallenge;
 
   String? get supportCode {
     final raw = requestId?.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');

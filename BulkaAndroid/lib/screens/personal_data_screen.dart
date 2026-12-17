@@ -285,7 +285,9 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
       final year = int.tryParse(parts[2]);
       if (day == null || month == null || year == null) return null;
       final date = DateTime.tryParse('${parts[2]}-${parts[1]}-${parts[0]}');
+      final today = DateTime.now();
       if (date == null ||
+          date.isBefore(DateTime(today.year - 100, today.month, today.day)) ||
           date.day != day ||
           date.month != month ||
           date.year != year ||
@@ -320,11 +322,166 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
     _birthDate = _parseDateForApi(formatted);
   }
 
+  Future<void> _pickBirthDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final current = DateTime.tryParse(
+      _parseDateForApi(_birthDateController.text) ?? '',
+    );
+    final minimum = DateTime(today.year - 100, today.month, today.day);
+    final selected = await showDatePicker(
+      context: context,
+      firstDate: minimum,
+      lastDate: today,
+      initialDate: current != null && !current.isBefore(minimum)
+          ? current
+          : today,
+    );
+    if (!mounted || selected == null) return;
+    final value = _formatDateForDisplay(
+      selected.toIso8601String().split('T').first,
+    );
+    _birthDateController.text = value;
+    _onBirthDateChanged(value);
+  }
+
+  Future<void> _chooseCity() async {
+    FocusScope.of(context).unfocus();
+    final names = <String>{
+      if (_selectedCity?.isNotEmpty == true &&
+          !_cities.any((city) => city.name == _selectedCity))
+        _selectedCity!,
+      for (final city in _cities)
+        if (city.name.trim().isNotEmpty) city.name,
+    };
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      sheetAnimationStyle: BulkaMotion.sheetStyle(context),
+      backgroundColor: const Color(0xfffffdfa),
+      barrierColor: const Color(0x66401e10),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      constraints: BoxConstraints(
+        maxWidth: 560,
+        maxHeight: MediaQuery.sizeOf(context).height * .78,
+      ),
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xffe6d8ca),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'select_city'.tr,
+                      style: _cashStyle(19, const Color(0xff54270f)),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'close_tooltip'.tr,
+                    onPressed: () => Navigator.pop(sheet),
+                    icon: const CircleAvatar(
+                      radius: 17,
+                      backgroundColor: Color(0xfff6f1ea),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 19,
+                        color: Color(0xff54270f),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final name in names) _cityChoice(sheet, name),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted && result != null && result != _selectedCity)
+      setState(() => _selectedCity = result);
+  }
+
+  Widget _cityChoice(BuildContext sheet, String name) {
+    final selected = name == _selectedCity;
+    const cocoa = Color(0xff54270f);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        inMutuallyExclusiveGroup: true,
+        child: Material(
+          color: selected ? const Color(0xffffedb5) : const Color(0xfff8f4ee),
+          borderRadius: BorderRadius.circular(17),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(17),
+            onTap: () => Navigator.pop(sheet, name),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 17,
+                    backgroundColor: selected
+                        ? const Color(0xffffcb37)
+                        : Colors.white,
+                    child: const Icon(
+                      Icons.location_on_outlined,
+                      color: cocoa,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      name,
+                      style: _cashStyle(
+                        15,
+                        cocoa,
+                        selected ? FontWeight.w700 : FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (selected)
+                    const Icon(Icons.check_rounded, size: 23, color: cocoa),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildCityDropdown() {
     final colors = context.bulkaColors;
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(bottom: 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -332,82 +489,59 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
             'city_label'.tr,
             style: TextStyle(
               color: scheme.onSurface,
-              fontSize: BulkaTypeScale.body,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(BulkaRadii.control),
-              border: Border.all(color: colors.cardBorder, width: 1.5),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF532814).withValues(alpha: 0.04),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+          const SizedBox(height: 7),
+          Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: colors.cardBorder),
             ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                isExpanded: true,
-                value: _selectedCity?.isNotEmpty == true ? _selectedCity : null,
-                hint: Text(
-                  'select_city'.tr,
-                  style: const TextStyle(
-                    color: Color(0x66231007),
-                    fontSize: BulkaTypeScale.body,
+            child: Semantics(
+              button: true,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: _isLoading || _citiesLoading || _cities.isEmpty
+                    ? null
+                    : _chooseCity,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _selectedCity?.isNotEmpty == true
+                              ? _selectedCity!
+                              : 'select_city'.tr,
+                          style: _cashStyle(
+                            14,
+                            _selectedCity?.isNotEmpty == true
+                                ? scheme.onSurface
+                                : colors.mutedText,
+                            FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      if (_citiesLoading)
+                        const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      else
+                        const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: Color(0xff54270f),
+                          size: 22,
+                        ),
+                    ],
                   ),
                 ),
-                icon: _citiesLoading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        color: Color(0xFF532814),
-                      ),
-                dropdownColor: scheme.surface,
-                borderRadius: BorderRadius.circular(BulkaRadii.control),
-                items: [
-                  if (_selectedCity != null &&
-                      _selectedCity!.isNotEmpty &&
-                      !_cities.any((c) => c.name == _selectedCity))
-                    DropdownMenuItem<String>(
-                      value: _selectedCity,
-                      child: Text(
-                        _selectedCity!,
-                        style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: BulkaTypeScale.body,
-                        ),
-                      ),
-                    ),
-                  ..._cities.map((city) {
-                    return DropdownMenuItem<String>(
-                      value: city.name,
-                      child: Text(
-                        city.name,
-                        style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: BulkaTypeScale.body,
-                        ),
-                      ),
-                    );
-                  }),
-                ],
-                onChanged: _isLoading || _citiesLoading || _cities.isEmpty
-                    ? null
-                    : (value) {
-                        setState(() {
-                          _selectedCity = value;
-                        });
-                      },
               ),
             ),
           ),
@@ -418,10 +552,7 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
                 Expanded(
                   child: Text(
                     'error_load_cities'.tr,
-                    style: const TextStyle(
-                      color: _errorRed,
-                      fontSize: BulkaTypeScale.bodySmall,
-                    ),
+                    style: const TextStyle(color: _errorRed, fontSize: 12),
                   ),
                 ),
                 TextButton(onPressed: _loadCities, child: Text('retry_btn'.tr)),
@@ -443,26 +574,38 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
           'birthdate_label'.tr,
           style: TextStyle(
             color: scheme.onSurface,
-            fontSize: BulkaTypeScale.body,
+            fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 7),
         TextField(
           controller: _birthDateController,
           enabled: !_isLoading,
           keyboardType: TextInputType.number,
           onChanged: _onBirthDateChanged,
-          style: TextStyle(
-            fontSize: BulkaTypeScale.body,
-            color: scheme.onSurface,
-          ),
+          style: TextStyle(fontSize: 14, color: scheme.onSurface),
           decoration: InputDecoration(
+            filled: true,
+            fillColor: Colors.white,
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: colors.cardBorder),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: colors.brandGold, width: 1.5),
+            ),
             hintText: 'date_hint'.tr,
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.calendar_today_rounded, size: 18),
+              tooltip: 'birthdate_label'.tr,
+              onPressed: _isLoading ? null : _pickBirthDate,
+            ),
             hintStyle: TextStyle(color: colors.mutedText),
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 14,
+              horizontal: 13,
+              vertical: 13,
             ),
           ),
         ),
@@ -481,28 +624,35 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
           label,
           style: TextStyle(
             color: scheme.onSurface,
-            fontSize: BulkaTypeScale.body,
+            fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 7),
         TextField(
           controller: controller,
           enabled: !_isLoading,
-          style: TextStyle(
-            fontSize: BulkaTypeScale.body,
-            color: scheme.onSurface,
-          ),
+          style: TextStyle(fontSize: 14, color: scheme.onSurface),
           decoration: InputDecoration(
+            filled: true,
+            fillColor: Colors.white,
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: colors.cardBorder),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: colors.brandGold, width: 1.5),
+            ),
             hintText: label,
             hintStyle: TextStyle(color: colors.mutedText),
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 14,
+              horizontal: 13,
+              vertical: 13,
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 15),
       ],
     );
   }
@@ -520,18 +670,24 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
             ? null
             : () => setState(() => _selectedGender = value),
         borderRadius: BorderRadius.circular(BulkaRadii.control),
-        child: Padding(
+        child: Ink(
+          decoration: BoxDecoration(
+            color: isSelected
+                ? const Color(0xffffe59d)
+                : const Color(0xfff2ece4),
+            borderRadius: BorderRadius.circular(14),
+          ),
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 22,
-                height: 22,
+                width: 16,
+                height: 16,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: isSelected
-                      ? Theme.of(context).colorScheme.secondaryContainer
+                      ? Colors.transparent
                       : Theme.of(context).colorScheme.surface,
                   border: Border.all(
                     color: isSelected
@@ -559,7 +715,7 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
                   child: Text(
                     title,
                     style: const TextStyle(
-                      fontSize: BulkaTypeScale.body,
+                      fontSize: 13,
                       color: Color(0xFF6D3317),
                     ),
                   ),
@@ -576,172 +732,187 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
     final scheme = Theme.of(context).colorScheme;
+    const paper = Color(0xfffffdfa);
     final scaffold = Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SafeArea(
+      backgroundColor: paper,
+      body: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Top Bar
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const ValueKey('personal-data-back'),
-                    icon: Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      color: _isLoading || _isAvatarSaving
-                          ? scheme.onSurface.withValues(alpha: 0.38)
-                          : colors.brandBrown,
-                      size: 20,
-                    ),
-                    onPressed: _isLoading || _isAvatarSaving
-                        ? null
-                        : _handleBack,
-                    tooltip: 'back_tooltip'.tr,
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: _BulkaPageTitle(
-                        'personal_title'.tr,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 48), // Balance for centering
-                ],
-              ),
-            ),
-
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 16,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Avatar
-                    Center(
-                      child: Semantics(
-                        key: const ValueKey('customer-avatar-action-semantics'),
-                        button: true,
-                        enabled: !_isLoading && !_isAvatarSaving,
-                        label: _isAvatarSaving
-                            ? 'avatar_saving'.tr
-                            : 'avatar_choose'.tr,
-                        child: InkWell(
-                          key: const ValueKey('choose-customer-avatar'),
-                          onTap: _isLoading || _isAvatarSaving
-                              ? null
-                              : _chooseAvatar,
-                          customBorder: const CircleBorder(),
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              CustomerAvatar(
-                                avatarKey: _selectedAvatarKey,
-                                avatarUrl: _selectedAvatarUrl,
-                                size: 96,
+            Stack(
+              children: [
+                const Positioned.fill(child: _AccountPattern()),
+                SafeArea(
+                  bottom: false,
+                  child: Column(
+                    children: [
+                      // Top Bar
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              key: const ValueKey('personal-data-back'),
+                              style: IconButton.styleFrom(
+                                backgroundColor: const Color(0x99ffffff),
+                                minimumSize: const Size.square(36),
                               ),
-                              Positioned(
-                                right: -2,
-                                bottom: 1,
-                                child: Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: colors.brandGold,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: scheme.surface,
-                                      width: 3,
-                                    ),
-                                    boxShadow: BulkaShadows.floatingAction,
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: _isAvatarSaving
-                                      ? Semantics(
-                                          label: 'avatar_saving'.tr,
-                                          liveRegion: true,
-                                          child: SizedBox(
-                                            key: const ValueKey(
-                                              'customer-avatar-saving',
-                                            ),
-                                            width: 18,
-                                            height: 18,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2.4,
-                                              color: colors.brandBrown,
-                                            ),
-                                          ),
-                                        )
-                                      : Icon(
-                                          Icons.edit_rounded,
-                                          color: colors.brandBrown,
-                                          size: 18,
-                                        ),
+                              icon: Icon(
+                                Icons.arrow_back_rounded,
+                                color: _isLoading || _isAvatarSaving
+                                    ? scheme.onSurface.withValues(alpha: 0.38)
+                                    : colors.brandBrown,
+                                size: 22,
+                              ),
+                              onPressed: _isLoading || _isAvatarSaving
+                                  ? null
+                                  : _handleBack,
+                              tooltip: 'back_tooltip'.tr,
+                            ),
+                            Expanded(
+                              child: Center(
+                                child: _BulkaPageTitle(
+                                  'personal_title'.tr,
+                                  color: scheme.onSurface,
                                 ),
                               ),
-                            ],
+                            ),
+                            const SizedBox(width: 48), // Balance for centering
+                          ],
+                        ),
+                      ),
+
+                      // Avatar
+                      Center(
+                        child: Semantics(
+                          key: const ValueKey(
+                            'customer-avatar-action-semantics',
+                          ),
+                          button: true,
+                          enabled: !_isLoading && !_isAvatarSaving,
+                          label: _isAvatarSaving
+                              ? 'avatar_saving'.tr
+                              : 'avatar_choose'.tr,
+                          child: InkWell(
+                            key: const ValueKey('choose-customer-avatar'),
+                            onTap: _isLoading || _isAvatarSaving
+                                ? null
+                                : _chooseAvatar,
+                            customBorder: const CircleBorder(),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                DecoratedBox(
+                                  decoration: const BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(3),
+                                    child: CustomerAvatar(
+                                      avatarKey: _selectedAvatarKey,
+                                      avatarUrl: _selectedAvatarUrl,
+                                      size: 87,
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  right: -2,
+                                  bottom: 1,
+                                  child: Container(
+                                    width: 30,
+                                    height: 30,
+                                    decoration: BoxDecoration(
+                                      color: colors.brandGold,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: scheme.surface,
+                                        width: 3,
+                                      ),
+                                      boxShadow: BulkaShadows.floatingAction,
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: _isAvatarSaving
+                                        ? Semantics(
+                                            label: 'avatar_saving'.tr,
+                                            liveRegion: true,
+                                            child: SizedBox(
+                                              key: const ValueKey(
+                                                'customer-avatar-saving',
+                                              ),
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2.4,
+                                                color: colors.brandBrown,
+                                              ),
+                                            ),
+                                          )
+                                        : Icon(
+                                            Icons.edit_rounded,
+                                            color: colors.brandBrown,
+                                            size: 18,
+                                          ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Center(
-                      child: TextButton(
-                        onPressed: _isLoading || _isAvatarSaving
-                            ? null
-                            : _chooseAvatar,
-                        child: Text(
-                          _isAvatarSaving
-                              ? 'avatar_saving'.tr
-                              : 'avatar_choose'.tr,
+                      const SizedBox(height: 2),
+                      Center(
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: colors.brandBrown,
+                            textStyle: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed: _isLoading || _isAvatarSaving
+                              ? null
+                              : _chooseAvatar,
+                          child: Text(
+                            _isAvatarSaving
+                                ? 'avatar_saving'.tr
+                                : 'avatar_choose'.tr,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 20),
+                      const SizedBox(height: 7),
 
-                    // Gender Selection
-                    Text(
-                      'gender_label'.tr,
-                      style: TextStyle(
-                        color: scheme.onSurface,
-                        fontSize: BulkaTypeScale.body,
-                        fontWeight: FontWeight.w600,
+                      const SizedBox(height: 26),
+                    ],
+                  ),
+                ),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: paper,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(26),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final male = _buildGenderOption(
-                          'gender_male'.tr,
-                          'male',
-                        );
-                        final female = _buildGenderOption(
-                          'gender_female'.tr,
-                          'female',
-                        );
-                        if (constraints.maxWidth < 360 ||
-                            MediaQuery.textScalerOf(context).scale(1) > 1.2) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [male, female],
-                          );
-                        }
-                        return Row(
-                          children: [
-                            Expanded(child: male),
-                            const SizedBox(width: 24),
-                            Expanded(child: female),
-                          ],
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 24),
-
+                    child: SizedBox(height: 26),
+                  ),
+                ),
+              ],
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(19, 0, 19, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     // Name and Last Name
                     LayoutBuilder(
                       builder: (context, constraints) {
@@ -753,7 +924,7 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
                           'surname_label'.tr,
                           _lastNameController,
                         );
-                        if (constraints.maxWidth < 360 ||
+                        if (constraints.maxWidth < 278 ||
                             MediaQuery.textScalerOf(context).scale(1) > 1.2) {
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -763,24 +934,55 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
                         return Row(
                           children: [
                             Expanded(child: name),
-                            const SizedBox(width: 16),
+                            const SizedBox(width: 10),
                             Expanded(child: surname),
                           ],
                         );
                       },
                     ),
 
-                    // Date of Birth
-                    _buildDateField(),
+                    // Gender Selection
+                    Text(
+                      'gender_label'.tr,
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final male = _buildGenderOption(
+                          'gender_male'.tr,
+                          'male',
+                        );
+                        final female = _buildGenderOption(
+                          'gender_female'.tr,
+                          'female',
+                        );
+                        if (constraints.maxWidth < 278 ||
+                            MediaQuery.textScalerOf(context).scale(1) > 1.2) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [male, const SizedBox(height: 8), female],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: male),
+                            const SizedBox(width: 10),
+                            Expanded(child: female),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 15),
 
-                    // City Dropdown
-                    _buildCityDropdown(),
-
-                    const SizedBox(height: 12),
-
+                    _buildDateField(), _buildCityDropdown(),
                     // Save Button
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: EdgeInsets.zero,
                       child: GradientButton(
                         onPressed: _isAvatarSaving ? null : _saveProfile,
                         loading: _isLoading,
@@ -795,7 +997,7 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 5),
 
                     // Delete Account Button
                     Center(
@@ -809,15 +1011,13 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
                           style: TextStyle(
                             color: _isLoading || _isAvatarSaving
                                 ? scheme.onSurface.withValues(alpha: 0.38)
-                                : const Color(0xFFD32F2F),
-                            fontSize: BulkaTypeScale.body,
+                                : const Color(0xFFA14E41),
+                            fontSize: 13,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ),
-
-                    const SizedBox(height: 40),
                   ],
                 ),
               ),

@@ -131,7 +131,7 @@ void main() {
   });
 
   testWidgets(
-    'expanded family fields keep floating labels inside disclosure clips',
+    'invite amount and submit button fit narrow screens at all text scales',
     (tester) async {
       await _loadCaptureFonts(tester);
       tester.view.devicePixelRatio = 1;
@@ -158,9 +158,17 @@ void main() {
               scale: scale,
             ),
           );
-          final payment = find.text(lang == 'ru' ? 'Оплата' : 'Төлем');
-          await tester.ensureVisible(payment);
-          await tester.tap(payment);
+          final phone = find.byKey(const ValueKey('family-invite-phone'));
+          await tester.enterText(phone, '7012345678');
+          final next = find.text(lang == 'ru' ? 'Продолжить' : 'Жалғастыру');
+          await tester.ensureVisible(next);
+          await tester.tap(next);
+          await tester.pumpAndSettle();
+          final manual = find.text(
+            lang == 'ru' ? 'Ввести сумму' : 'Соманы енгізу',
+          );
+          await tester.ensureVisible(manual);
+          await tester.tap(manual);
           await tester.pumpAndSettle();
           final label = find.descendant(
             of: find.byType(InputDecorator),
@@ -170,11 +178,8 @@ void main() {
           );
           await tester.ensureVisible(label);
           await tester.pumpAndSettle();
-          _expectLabelInsideClips(
-            tester,
-            label,
-            '$lang at $scale: limit label',
-          );
+          expect(label, findsOneWidget);
+          expect(tester.getTopLeft(label).dy, greaterThanOrEqualTo(0));
           final actionLabel = find.text(
             lang == 'ru' ? 'Отправить приглашение' : 'Шақыру жіберу',
           );
@@ -237,7 +242,7 @@ void main() {
           ),
         );
         final disclosure = find.text(
-          lang == 'ru' ? 'Новый пароль ребёнка' : 'Баланың жаңа құпиясөзі',
+          lang == 'ru' ? 'Изменить пароль' : 'Құпиясөзді өзгерту',
         );
         await tester.ensureVisible(disclosure);
         await tester.tap(disclosure);
@@ -639,7 +644,7 @@ void main() {
           expect(find.text(name), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
-        expect(find.textContaining('2000 ₸'), findsOneWidget);
+        expect(find.textContaining('2 000 ₸'), findsOneWidget);
         expect(
           find.textContaining(
             lang == 'ru' ? 'Ожидает ответа' : 'Жауап күтілуде',
@@ -721,6 +726,231 @@ void main() {
   );
 
   testWidgets(
+    'five children share a scrollable row and the fifth can be managed',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var count = 4;
+      final api = BulkaApiClient(
+        client: MockClient(
+          (request) async => _json({
+            'success': true,
+            'isOwner': true,
+            'groupId': 'group',
+            'members': [
+              {
+                'id': 'adult',
+                'name': 'Анна',
+                'relation': 'wife',
+                'isChild': false,
+                'avatarKey': 'kz_female_02',
+              },
+              for (var i = 1; i <= count; i++)
+                {
+                  'id': 'c$i',
+                  'name': 'Ребёнок $i',
+                  'relation': 'child',
+                  'isChild': true,
+                  'login': 'child$i',
+                  'blocked': i == 2,
+                },
+            ],
+          }),
+        ),
+      );
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        _app(FamilyScreen(api: api, onRefreshProfile: () async {})),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('family-add-child')), findsOneWidget);
+      expect(
+        tester.widget<CustomerAvatar>(find.byType(CustomerAvatar)).avatarKey,
+        'kz_female_02',
+      );
+      count = 5;
+      await tester.tap(find.byIcon(Icons.refresh_rounded));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('family-add-child')), findsNothing);
+      expect(find.byKey(const ValueKey('family-invite')), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Ребёнок 1')).dy,
+        tester.getTopLeft(find.text('Ребёнок 5')).dy,
+      );
+      await tester.drag(
+        find.byKey(const ValueKey('family-members-row')),
+        const Offset(-510, 0),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ребёнок 5'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('child5'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'family sheets stay scrollable above the keyboard and close without saving',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetViewInsets);
+      final api = BulkaApiClient(
+        client: MockClient((request) async {
+          expect(request.method, 'GET');
+          return _json({
+            'success': true,
+            'isOwner': true,
+            'groupId': 'g',
+            'members': [
+              {
+                'id': 'c1',
+                'name': 'Данияр',
+                'relation': 'child',
+                'isChild': true,
+                'login': 'danik',
+                'dailyLimit': 200000,
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        _app(FamilyScreen(api: api, onRefreshProfile: () async {})),
+      );
+      await tester.pumpAndSettle();
+      for (final editing in [false, true]) {
+        final open = editing
+            ? find.text('Данияр')
+            : find.byKey(const ValueKey('family-add-child'));
+        await tester.ensureVisible(open);
+        await tester.tap(open);
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsOneWidget);
+        expect(tester.getTopLeft(find.byType(BottomSheet)).dy, greaterThan(0));
+        final limit = find.text('Лимит в день');
+        await tester.ensureVisible(limit);
+        await tester.tap(limit);
+        await tester.pumpAndSettle();
+        final field = find.byType(TextFormField).last;
+        await tester.ensureVisible(field);
+        await tester.tap(field);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pumpAndSettle();
+        await tester.enterText(field, '2500');
+        await tester.pumpAndSettle();
+        expect(
+          tester.getBottomLeft(find.byType(EditableText).last).dy,
+          lessThanOrEqualTo(340),
+        );
+        final save = find.byType(FilledButton);
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        expect(tester.getBottomLeft(save).dy, lessThanOrEqualTo(340));
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        final close = find.byIcon(Icons.close_rounded);
+        await tester.ensureVisible(close);
+        await tester.tap(close);
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'invitation keeps role, phone and budget on back and sends only on confirmation',
+    (tester) async {
+      Map? sent;
+      final api = BulkaApiClient(
+        client: MockClient((request) async {
+          if (request.method == 'POST') {
+            expect(request.url.path, '/api/customer/family/invitations');
+            sent = jsonDecode(request.body) as Map;
+          }
+          return _json({'success': true, 'members': [], 'isOwner': true});
+        }),
+      );
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        _app(FamilyScreen(api: api, onRefreshProfile: () async {})),
+      );
+      await tester.pumpAndSettle();
+      final open = find.byKey(const ValueKey('family-invite'));
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      final phone = find.byKey(const ValueKey('family-invite-phone'));
+      await tester.enterText(phone, '+77762003590');
+      final sister = find.byKey(const ValueKey('family-role-sister'));
+      await tester.tap(sister);
+      final next = find.text('Продолжить');
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(sent, isNull);
+      await tester.tap(find.byIcon(Icons.add_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('500 ₸'), findsOneWidget);
+      await tester.tap(find.text('Назад'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+        '776 200 3590',
+      );
+      expect(
+        tester
+            .widget<Semantics>(
+              find.ancestor(of: sister, matching: find.byType(Semantics)).first,
+            )
+            .properties
+            .selected,
+        isTrue,
+      );
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(find.text('500 ₸'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.remove_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('0 ₸'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(phone, findsOneWidget);
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ввести сумму'));
+      await tester.pumpAndSettle();
+      final custom = find.byType(TextFormField);
+      await tester.enterText(custom, '200001');
+      final send = find.text('Отправить приглашение');
+      await tester.ensureVisible(send);
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(sent, isNull);
+      expect(
+        find.text('Введите целую сумму от 0 до 200 000 ₸'),
+        findsOneWidget,
+      );
+      await tester.enterText(custom, '1375');
+      await tester.ensureVisible(send);
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(sent, {
+        'phone': '+77762003590',
+        'relation': 'sister',
+        'dailyLimit': 1375,
+      });
+      expect(find.byType(BottomSheet), findsNothing);
+    },
+  );
+
+  testWidgets(
     'adult invite is phone plus role; no login or password is created',
     (tester) async {
       Map? sent;
@@ -733,11 +963,29 @@ void main() {
       addTearDown(api.dispose);
       await tester.pumpWidget(_app(FamilyFormScreen(api: api)));
       expect(find.text('Пароль'), findsNothing);
-      await tester.enterText(
-        find.byKey(const ValueKey('family-invite-phone')),
-        '+7 700 123 45 67',
+      final phone = find.byKey(const ValueKey('family-invite-phone'));
+      final submit = find.text('Продолжить');
+      expect(find.text('+7'), findsOneWidget);
+      expect(find.text('000 000 0000'), findsOneWidget);
+      await tester.enterText(phone, '7881234567');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(sent, isNull);
+      await tester.enterText(phone, '+7 700 123 45 67');
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(of: phone, matching: find.byType(EditableText)),
+            )
+            .controller
+            .text,
+        '700 123 4567',
       );
-      await tester.ensureVisible(find.text('Отправить приглашение'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(sent, isNull);
       await tester.tap(find.text('Отправить приглашение'));
       await tester.pumpAndSettle();
       expect(sent, {
@@ -749,7 +997,52 @@ void main() {
   );
 
   testWidgets(
-    'parent creates child credentials and daily allowance without a customer phone',
+    'child password errors explain what to change in both languages',
+    (tester) async {
+      final api = BulkaApiClient(
+        client: MockClient(
+          (_) async => throw StateError('invalid form submitted'),
+        ),
+      );
+      addTearDown(api.dispose);
+      for (final lang in ['ru', 'kk']) {
+        appLanguageNotifier.value = lang;
+        await tester.pumpWidget(
+          _app(FamilyFormScreen(key: ValueKey(lang), api: api, child: true)),
+        );
+        final field = find.byType(TextFormField).at(2);
+        final validator = tester.widget<TextFormField>(field).validator!;
+        expect(
+          validator('short'),
+          lang == 'ru'
+              ? 'Введите не меньше 8 символов.'
+              : 'Кемінде 8 таңба енгізіңіз.',
+        );
+        expect(
+          validator('onlyletters'),
+          lang == 'ru'
+              ? 'Добавьте хотя бы одну цифру.'
+              : 'Кемінде бір цифр қосыңыз.',
+        );
+        expect(
+          validator('12345678'),
+          lang == 'ru'
+              ? 'Добавьте хотя бы одну букву.'
+              : 'Кемінде бір әріп қосыңыз.',
+        );
+        expect(
+          validator('Ж' * 36 + '1'),
+          lang == 'ru'
+              ? 'Пароль слишком длинный. Сократите его.'
+              : 'Құпиясөз тым ұзын. Оны қысқартыңыз.',
+        );
+        expect(validator('onlyletters1'), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'parent creates child credentials and daily allowance without email or a customer phone',
     (tester) async {
       Map? sent;
       final api = BulkaApiClient(
@@ -761,12 +1054,16 @@ void main() {
       );
       addTearDown(api.dispose);
       await tester.pumpWidget(_app(FamilyFormScreen(api: api, child: true)));
+      expect(find.text('Почта ребёнка'), findsNothing);
       final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(3));
+      await tester.tap(find.text('Лимит в день'));
+      await tester.pumpAndSettle();
+      expect(fields, findsNWidgets(4));
       await tester.enterText(fields.at(0), 'Алина');
       await tester.enterText(fields.at(1), 'Alina.bulka');
-      await tester.enterText(fields.at(2), 'alina@example.test');
-      await tester.enterText(fields.at(3), 'ChildPassword2026');
-      await tester.enterText(fields.at(4), '2500');
+      await tester.enterText(fields.at(2), 'ChildPassword2026');
+      await tester.enterText(fields.at(3), '2500');
       final submit = find.widgetWithText(FilledButton, 'Добавить ребёнка');
       await tester.ensureVisible(submit);
       await tester.tap(submit);
@@ -774,7 +1071,6 @@ void main() {
       expect(sent, {
         'name': 'Алина',
         'login': 'Alina.bulka',
-        'email': 'alina@example.test',
         'password': 'ChildPassword2026',
         'dailyLimit': 2500,
       });
@@ -811,9 +1107,14 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Новый пароль ребёнка'), findsNothing);
+      expect(find.text('Изменить пароль'), findsNothing);
+      await tester.tap(find.text('Лимит в день'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), '3000');
+      await tester.pump();
+      await tester.ensureVisible(find.byType(SwitchListTile));
       await tester.tap(find.byType(SwitchListTile));
+      await tester.ensureVisible(find.text('Сохранить'));
       await tester.tap(find.text('Сохранить'));
       await tester.pumpAndSettle();
       expect(sent, {'dailyLimit': 3000, 'blocked': true});
@@ -848,6 +1149,52 @@ void main() {
   });
 
   testWidgets(
+    'inviting with a 5000 tenge limit distinguishes failed and unconfirmed requests',
+    (tester) async {
+      final scenarios = <int, String>{
+        429: 'Слишком много запросов.',
+        422: 'Проверьте введённые данные',
+        503: 'Отправка не подтверждена.',
+        0: 'Отправка не подтверждена.',
+      };
+      var calls = 0;
+      for (final entry in scenarios.entries) {
+        final api = BulkaApiClient(
+          client: MockClient((request) async {
+            expect(request.url.path, '/api/customer/family/invitations');
+            expect(jsonDecode(request.body)['dailyLimit'], 5000);
+            calls++;
+            if (entry.key == 0) throw http.ClientException('connection closed');
+            return _json({
+              'success': false,
+              'code': 'UNEXPECTED',
+            }, status: entry.key);
+          }),
+        );
+        addTearDown(api.dispose);
+        await tester.pumpWidget(
+          _app(FamilyFormScreen(key: ValueKey(entry.key), api: api)),
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('family-invite-phone')),
+          '7010000000',
+        );
+        await tester.tap(find.text('Продолжить'));
+        await tester.pumpAndSettle();
+        for (var n = 0; n < 10; n++) {
+          await tester.tap(find.byIcon(Icons.add_rounded));
+          await tester.pump();
+        }
+        await tester.tap(find.text('Отправить приглашение'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(entry.value), findsOneWidget);
+        expect(find.textContaining('Нет связи с сервером'), findsNothing);
+      }
+      expect(calls, scenarios.length);
+    },
+  );
+
+  testWidgets(
     'missing adult account is explained in selected language, not as network error',
     (tester) async {
       appLanguageNotifier.value = 'kk';
@@ -865,13 +1212,13 @@ void main() {
         find.byKey(const ValueKey('family-invite-phone')),
         '+77001234567',
       );
+      await tester.tap(find.text('Жалғастыру'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Шақыру жіберу'));
       await tester.tap(find.text('Шақыру жіберу'));
       await tester.pumpAndSettle();
       expect(
-        find.text(
-          'Бұл нөмірге Bulka аккаунты тіркелмеген. Алдымен тіркеліңіз.',
-        ),
+        find.text('Бұл нөмірге Bulka аккаунты тіркелмеген.'),
         findsOneWidget,
       );
     },

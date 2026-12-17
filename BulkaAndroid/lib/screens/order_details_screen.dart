@@ -278,6 +278,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
     final colors = context.bulkaColors;
     if (_order.isClosed) {
       return _PurchaseSummary(
+        api: widget.api,
         order: _order,
         onRepeat: _repeatOrder,
         repeatLoading: _repeatLoading,
@@ -301,35 +302,37 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
       _order,
       includeCourier: !trackingInterrupted,
     );
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        toolbarHeight: BulkaLayout.appBarHeight(context),
-        title: _BulkaPageTitle(
-          'order_details_title'.trArgs({'number': _order.number}),
-        ),
-        actions: [
-          SizedBox(
-            width: BulkaLayout.appBarSideSlot,
-            child: IconButton(
-              onPressed: _refreshing ? null : _reload,
-              tooltip: 'orders_refresh'.tr,
-              icon: _refreshing
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.refresh_rounded),
-            ),
+    return _OrderPage(
+      order: _order,
+      action: IconButton(
+        onPressed: _refreshing ? null : _reload,
+        tooltip: 'orders_refresh'.tr,
+        icon: _refreshing
+            ? const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.refresh_rounded),
+      ),
+      bottom: FilledButton.icon(
+        onPressed: () => unawaited(_openSupport()),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(52),
+          foregroundColor: _detailInk,
+          backgroundColor: const Color(0xFFFFF0C9),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
           ),
-        ],
+        ),
+        icon: const Icon(Icons.support_agent_rounded),
+        label: Text('order_support'.tr, style: _cashStyle(15, _detailInk)),
       ),
       body: RefreshIndicator(
         color: colors.brandGold,
         onRefresh: _reload,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 36),
+          padding: const EdgeInsets.fromLTRB(14, 15, 14, 16),
           children: [
             Semantics(
               liveRegion: true,
@@ -338,62 +341,13 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                 if (_etaText.isNotEmpty) '${'orders_eta'.tr}: $_etaText',
                 if (_etaConfidenceText.isNotEmpty) _etaConfidenceText,
               ].join('. '),
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: const [Color(0xFF6D3317), Color(0xFF3F1D0E)],
-                  ),
-                  borderRadius: BorderRadius.circular(BulkaRadii.card),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      customerOrderStatusLabel(_order),
-                      style: const TextStyle(
-                        fontFamily: _headingFont,
-                        color: Colors.white,
-                        fontSize: BulkaTypeScale.titleLarge,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (_etaText.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _etaText,
-                        style: const TextStyle(
-                          fontFamily: _headingFont,
-                          color: Color(0xFFFFD36A),
-                          fontSize: BulkaTypeScale.body,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                    if (_etaConfidenceText.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        _etaConfidenceText,
-                        style: const TextStyle(
-                          color: Color(0xFFEBDDD5),
-                          fontSize: BulkaTypeScale.caption,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 6),
-                    Text(
-                      _order.branch,
-                      style: const TextStyle(color: Color(0xFFEBDDD5)),
-                    ),
-                  ],
-                ),
+              child: _OrderTimeline(
+                order: _order,
+                eta: _etaText,
+                confidence: _etaConfidenceText,
               ),
             ),
-            const SizedBox(height: 16),
-            _OrderTimeline(order: _order),
+            _OrderBranchCard(_order),
             if (_order.refundStatus?.isNotEmpty == true ||
                 _order.paymentStatus == 'refunded') ...[
               const SizedBox(height: 16),
@@ -495,36 +449,8 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
               ),
             ],
             const SizedBox(height: 16),
-            _OrderSection(
-              title: 'order_items_title'.tr,
-              child: Column(
-                children: [
-                  for (final item in _order.items)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 7),
-                      child: Row(
-                        children: [
-                          Expanded(child: Text(localizedOrderItemName(item))),
-                          Text(
-                            '× ${orderItemQuantityLabel(item)}',
-                            style: const TextStyle(
-                              fontFamily: _headingFont,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  const Divider(height: 24),
-                  _OrderInfoRow(
-                    label: 'orders_total'.tr,
-                    value: '${_formatCartMoney(_order.amount)} ₸',
-                    strong: true,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
+            _OrderItemsCard(_order),
+            const SizedBox(height: 12),
             if (_order.canCancel) ...[
               OutlinedButton.icon(
                 onPressed: _cancellationLoading || !_hasFreshSnapshot
@@ -545,52 +471,30 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
               ),
               const SizedBox(height: 10),
             ],
-            if (_order.receiptUrl?.isNotEmpty == true) ...[
-              OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => PaymentReceiptScreen(
-                      receiptUrl: _order.receiptUrl!,
-                      api: widget.api,
-                    ),
-                  ),
-                ),
-                icon: const Icon(Icons.receipt_long_outlined),
-                label: Text('order_receipt'.tr),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                ),
-              ),
+            if (_order.receiptUrl?.isNotEmpty == true)
+              _OrderActions(order: _order, api: widget.api),
+            if (_order.fulfillmentType != 'preorder') ...[
               const SizedBox(height: 10),
-            ],
-            OutlinedButton.icon(
-              onPressed: () => unawaited(_openSupport()),
-              icon: const Icon(Icons.support_agent_rounded),
-              label: Text('order_support'.tr),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _repeatLoading ? null : _repeatOrder,
-                    icon: _repeatLoading
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.replay_rounded),
-                    label: Text('order_repeat'.tr),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _repeatLoading ? null : _repeatOrder,
+                      icon: _repeatLoading
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.replay_rounded),
+                      label: Text('order_repeat'.tr),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -680,139 +584,156 @@ class _OrderNotice extends StatelessWidget {
 }
 
 class _OrderTimeline extends StatelessWidget {
-  const _OrderTimeline({required this.order});
-
+  const _OrderTimeline({
+    required this.order,
+    this.eta = '',
+    this.confidence = '',
+  });
   final CustomerOrder order;
-
-  List<({String key, IconData icon})> get _steps => [
-    (key: 'new', icon: Icons.receipt_long_rounded),
-    (key: 'accepted', icon: Icons.thumb_up_alt_rounded),
-    (key: 'preparing', icon: Icons.bakery_dining_rounded),
-    (
-      key: order.usesDelivery ? 'delivery_ready' : 'ready',
-      icon: Icons.inventory_2_rounded,
-    ),
-    if (order.usesDelivery)
-      (key: 'en_route', icon: Icons.delivery_dining_rounded),
-    (key: 'completed', icon: Icons.check_circle_rounded),
-  ];
-
-  int get _activeIndex {
-    if (order.orderStatus == 'cancelled') return -1;
-    final base = switch (order.orderStatus) {
-      'accepted' => 1,
-      'preparing' => 2,
-      'ready' => 3,
-      'completed' => _steps.length - 1,
-      _ => 0,
-    };
-    if (order.usesDelivery) {
-      if (const {'picked_up', 'en_route'}.contains(order.deliveryStatus)) {
-        return _steps.length - 2;
-      }
-      if (order.deliveryStatus == 'delivered') return _steps.length - 1;
-    }
-    return base;
-  }
+  final String eta, confidence;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
-    if (order.hasDeliveryResolutionInProgress) {
+    if (order.orderStatus == 'cancelled')
+      return _OrderNotice(
+        icon: Icons.cancel_outlined,
+        text: customerOrderStatusLabel(order),
+        color: colors.danger,
+      );
+    if (order.hasDeliveryResolutionInProgress)
       return _OrderNotice(
         icon: Icons.pending_actions_rounded,
         text: customerOrderStatusLabel(order),
         color: colors.brandBrown,
       );
-    }
-    if (order.orderStatus == 'cancelled') {
-      return _OrderNotice(
-        icon: Icons.cancel_rounded,
-        text: 'order_status_cancelled'.tr,
-        color: colors.danger,
-      );
-    }
-    final active = _activeIndex;
-    return _OrderSection(
-      title: 'order_timeline_title'.tr,
-      child: Column(
-        children: [
-          for (var index = 0; index < _steps.length; index++)
-            _TimelineStep(
-              icon: _steps[index].icon,
-              label: 'order_timeline_${_steps[index].key}'.tr,
-              completed: index <= active,
-              current: index == active,
-              last: index == _steps.length - 1,
-            ),
-        ],
+    final closed = order.isClosed;
+    final moving =
+        order.usesDelivery &&
+        const {'picked_up', 'en_route'}.contains(order.deliveryStatus);
+    final ready = order.orderStatus == 'ready' || moving || closed;
+    final pending = order.orderStatus == 'new' && !ready;
+    final steps = <({String label, DateTime? at, bool done})>[
+      (
+        label: staffText(
+          'Заказ оформлен',
+          'Тапсырыс рәсімделді',
+          'Order placed',
+        ),
+        at: order.createdAt,
+        done: true,
       ),
-    );
-  }
-}
-
-class _TimelineStep extends StatelessWidget {
-  const _TimelineStep({
-    required this.icon,
-    required this.label,
-    required this.completed,
-    required this.current,
-    required this.last,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool completed;
-  final bool current;
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.bulkaColors;
-    final color = completed ? colors.success : colors.cardBorder;
-    return Semantics(
-      label: label,
-      value: current
-          ? 'order_timeline_current'.tr
-          : completed
-          ? 'order_timeline_done'.tr
-          : 'order_timeline_waiting'.tr,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      if (!closed && !ready && !pending)
+        (label: customerOrderStatusLabel(order), at: null, done: true),
+      (
+        label:
+            (order.usesDelivery
+                    ? 'order_timeline_delivery_ready'
+                    : 'order_timeline_ready')
+                .tr,
+        at: ready ? order.tabletReadyAt : null,
+        done: ready,
+      ),
+      if (order.usesDelivery && !closed)
+        (label: 'order_timeline_en_route'.tr, at: null, done: moving),
+      (
+        label: order.usesDelivery
+            ? staffText('Заказ доставлен', 'Тапсырыс жеткізілді', 'Delivered')
+            : staffText('Заказ выдан', 'Тапсырыс берілді', 'Collected'),
+        at: closed && order.usesDelivery ? order.deliveryConfirmedAt : null,
+        done: closed,
+      ),
+    ];
+    final current = steps.lastIndexWhere((s) => s.done);
+    final muted = _cashStyle(12, colors.mutedText, FontWeight.w500);
+    return _DetailCard(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Column(
-            children: [
-              AnimatedContainer(
-                duration: BulkaMotion.duration(context, BulkaMotion.fast),
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                child: Icon(
-                  completed ? Icons.check_rounded : icon,
-                  color: completed
-                      ? Colors.white
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                  size: 20,
-                ),
-              ),
-              if (!last) Container(width: 3, height: 28, color: color),
-            ],
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 7),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontWeight: current ? FontWeight.w700 : FontWeight.w600,
-                  color: completed
-                      ? Theme.of(context).colorScheme.onSurface
-                      : colors.mutedText,
+          for (final (i, step) in steps.indexed)
+            Semantics(
+              value: !closed && current == i
+                  ? 'order_timeline_current'.tr
+                  : step.done
+                  ? 'order_timeline_done'.tr
+                  : 'order_timeline_waiting'.tr,
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Column(
+                      children: [
+                        AnimatedContainer(
+                          duration: BulkaMotion.duration(
+                            context,
+                            BulkaMotion.fast,
+                          ),
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: step.done
+                                ? _detailYellow
+                                : const Color(0xFFEFE6DC),
+                          ),
+                          child: step.done
+                              ? const Icon(
+                                  Icons.check_rounded,
+                                  size: 15,
+                                  color: _detailInk,
+                                )
+                              : null,
+                        ),
+                        if (i < steps.length - 1)
+                          Expanded(
+                            child: Container(
+                              width: 2,
+                              color: steps[i + 1].done
+                                  ? const Color(0xFFFFDC83)
+                                  : const Color(0xFFEFE6DC),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          bottom: i == steps.length - 1 ? 0 : 14,
+                        ),
+                        child: Text(
+                          step.label,
+                          style: _cashStyle(
+                            13,
+                            step.done ? _detailInk : colors.mutedText,
+                            step.done ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    if (step.at != null)
+                      Text(
+                        formatUiTime(context, step.at!.toLocal()),
+                        style: muted,
+                      )
+                    else if (!closed && current == i)
+                      ExcludeSemantics(
+                        child: Text('order_timeline_current'.tr, style: muted),
+                      ),
+                  ],
                 ),
               ),
             ),
-          ),
+          if (eta.isNotEmpty || confidence.isNotEmpty) ...[
+            const Divider(height: 22, color: Color(0xFFEFE3D7)),
+            if (eta.isNotEmpty)
+              ExcludeSemantics(
+                child: Text(eta, style: _cashStyle(14, _detailInk)),
+              ),
+            if (confidence.isNotEmpty)
+              ExcludeSemantics(child: Text(confidence, style: muted)),
+          ],
         ],
       ),
     );

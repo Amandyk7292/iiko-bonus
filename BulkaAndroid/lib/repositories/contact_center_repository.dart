@@ -10,15 +10,18 @@ enum NotificationTargetKind {
   promos,
   support,
   notifications,
+  familyInvitation,
   staffKitchen,
+  giftCards,
   external,
 }
 
 class NotificationTarget {
-  const NotificationTarget(this.kind, {this.resourceId, this.uri});
+  const NotificationTarget(this.kind, {this.resourceId, this.uri, this.notificationId});
 
   final NotificationTargetKind kind;
   final String? resourceId;
+  final String? notificationId;
   final Uri? uri;
 }
 
@@ -26,7 +29,9 @@ bool notificationTargetRequiresCustomerAuth(NotificationTargetKind kind) {
   return const {
     NotificationTargetKind.order,
     NotificationTargetKind.orders,
+    NotificationTargetKind.familyInvitation,
     NotificationTargetKind.support,
+    NotificationTargetKind.giftCards,
   }.contains(kind);
 }
 
@@ -63,6 +68,19 @@ NotificationTarget resolveNotificationPayload(
   // URL supplied by a notification payload.
   if (messageType == 'staff.order.new' || messageType == 'staff.order.test') {
     return const NotificationTarget(NotificationTargetKind.staffKitchen);
+  }
+  if (messageType == 'gift_certificate_received' ||
+      (messageType == 'gift' && payload['giftPurchaseId'] != null)) {
+    return const NotificationTarget(NotificationTargetKind.giftCards);
+  }
+  if (messageType == 'family_invitation') {
+    final id = _asString(payload['invitationId']).trim();
+    final notice = _asString(payload['notificationId']).trim();
+    return NotificationTarget(
+      NotificationTargetKind.familyInvitation,
+      resourceId: id.isEmpty ? null : id,
+      notificationId: notice.isEmpty ? null : notice,
+    );
   }
   final destination = _asString(
     payload['destination'] ?? payload['route'] ?? payload['screen'],

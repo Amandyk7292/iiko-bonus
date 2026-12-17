@@ -43,4 +43,24 @@ void main() {
       0,
     );
   });
+  test('groups future credits by Kazakhstan day across UTC midnight', () {
+    final result = BonusExpirySummary.fromJson({
+      'buckets': [
+        {'expiresAt': '2027-01-05T00:00:00Z', 'amount': 40},
+        {'expiresAt': '2027-01-02T19:00:00Z', 'amount': 10},
+        {'expiresAt': '2027-01-03T01:00:00Z', 'amount': 20},
+        {'expiresAt': '2027-01-02T18:59:00Z', 'amount': 1},
+        {'expiresAt': '2027-01-01T00:00:00Z', 'amount': 200},
+        {'expiresAt': '2027-01-04T00:00:00Z', 'amount': 0},
+      ],
+    });
+    final days = result.upcomingDays(DateTime.utc(2027));
+    expect(days.map((e) => e.key), [
+      DateTime.utc(2027, 1, 2),
+      DateTime.utc(2027, 1, 3),
+      DateTime.utc(2027, 1, 5),
+    ]);
+    expect(days.map((e) => e.value), [1, 30, 40]);
+    expect(result.upcomingDays(DateTime.utc(2028)), isEmpty);
+  });
 }

@@ -3,17 +3,23 @@ part of '../main.dart';
 class CatalogScreen extends StatefulWidget {
   const CatalogScreen({
     required this.api,
+    this.staff,
+    this.cashbackPercent = 0,
     this.orderType = 'pickup',
     this.hasSelectedOrderType = false,
     this.selectionRevision = 0,
     this.onRequestOrderType,
     this.onConfirmOrderType,
     this.onRequireAuth,
+    this.onOpenCart,
     this.initialClientUri,
     super.key,
   });
 
+  final int cashbackPercent;
+  final VoidCallback? onOpenCart;
   final BulkaApiClient api;
+  final StaffAccountSession? staff;
   final String orderType;
   final bool hasSelectedOrderType;
   final int selectionRevision;
@@ -27,7 +33,23 @@ class CatalogScreen extends StatefulWidget {
 }
 
 class _CatalogScreenState extends State<CatalogScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  late final AnimationController _tabMotion;
+  Rect? _tabStart;
+  Rect? _tabCurrent;
+  String? _animateProducts;
+  void _moveTab(String category, {bool tapped = false}) {
+    if (category == _activeCatalogCategory.value) return;
+    _tabStart = _tabCurrent;
+    _animateProducts = tapped ? category : null;
+    _activeCatalogCategory.value = category;
+    if (_tabStart == null || BulkaMotion.reduced(context)) {
+      _tabMotion.value = 1;
+      return;
+    }
+    _tabMotion.forward(from: 0);
+  }
+
   static const _menuRefreshInterval = Duration(seconds: 60);
   static const _menuRetryInterval = Duration(seconds: 15);
   bool _menuScopeReady = false;
@@ -44,6 +66,16 @@ class _CatalogScreenState extends State<CatalogScreen>
   _CatalogFeedLayout? _catalogFeedLayout;
   double _catalogHeaderExtent = 0;
   String? _pendingCategoryScroll;
+  bool get _waitingForCategory {
+    final target = _pendingCategoryScroll;
+    return _hasMore &&
+        !_usingCachedMenu &&
+        _pageError == null &&
+        target != null &&
+        target != _catalogAllCategoryKey &&
+        !_allProducts.any((p) => p.category == target);
+  }
+
   bool _catalogSyncScheduled = false;
   int _catalogJumpRevision = 0;
   bool _catalogIsJumping = false;
@@ -87,6 +119,17 @@ class _CatalogScreenState extends State<CatalogScreen>
   DateTime? _lastProductOptionsRefresh;
   Future<void>? _silentRefreshRequest;
   int _activeMenuLoads = 0;
+  int _menuTotal = 0;
+  String _pageToken = '';
+  String? _pageError;
+  Future<void>? _pageFlight;
+  String? _initialScope;
+  Future<void>? _initialFlight;
+  DateTime? _menuReceived;
+  bool get _hasMore =>
+      _allProducts.length < _menuTotal && _pageToken.isNotEmpty;
+  bool get _needsFullMenu =>
+      _searchQuery.trim().isNotEmpty || _filterActive || _favoritesOnly;
 
   // Авто-обновление меню каждую минуту
   Timer? _autoRefreshTimer;
@@ -117,6 +160,12 @@ class _CatalogScreenState extends State<CatalogScreen>
   @override
   void initState() {
     super.initState();
+    _tabMotion = AnimationController(
+      vsync: this,
+      value: 1,
+      duration: const Duration(milliseconds: 490),
+    );
+
     _catalogScrollController.addListener(_syncCatalogActiveCategory);
     WidgetsBinding.instance.addObserver(this);
     appLanguageNotifier.addListener(_onLanguageChanged);
@@ -171,6 +220,12 @@ class _CatalogScreenState extends State<CatalogScreen>
   }
 
   void _refreshIfActive() {
+    if (_lastLiveMenuScope == _menuCacheKey &&
+        _menuReceived != null &&
+        !_usingCachedMenu &&
+        DateTime.now().difference(_menuReceived!) < _menuRefreshInterval) {
+      return;
+    }
     if (!mounted || !_menuScopeReady || !TickerMode.of(context)) return;
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
@@ -181,7 +236,7 @@ class _CatalogScreenState extends State<CatalogScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final active = TickerMode.of(context);
-    if (active && !_wasActive) {
+    if (active && !_wasActive && _menuScopeReady) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _refreshIfActive());
     }
     _wasActive = active;
@@ -251,6 +306,9 @@ class _CatalogScreenState extends State<CatalogScreen>
     setState(() {
       _menuScopeReady = false;
       _menuLoadRevision++;
+      _menuTotal = 0;
+      _pageToken = '';
+      _pageError = null;
       _productOptionsRevision++;
       _resolvedProductOptionIds = const {};
       _configurableProductIds = const {};
@@ -281,6 +339,7 @@ class _CatalogScreenState extends State<CatalogScreen>
     _branchLive.dispose();
     _searchDebounce?.cancel();
     _catalogScrollController.dispose();
+    _tabMotion.dispose();
     _categoryStripController.dispose();
     _activeCatalogCategory.dispose();
     _searchController.dispose();

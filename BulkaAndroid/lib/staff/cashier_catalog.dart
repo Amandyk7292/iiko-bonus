@@ -81,13 +81,8 @@ Future<bool> confirmCashierStockChange(
 }
 
 class CashierCatalog extends StatefulWidget {
-  const CashierCatalog({
-    required this.api,
-    this.pendingPreorders = 0,
-    super.key,
-  });
+  const CashierCatalog({required this.api, super.key});
   final StaffApiClient api;
-  final int pendingPreorders;
   @override
   State<CashierCatalog> createState() => _CashierCatalogState();
 }
@@ -102,7 +97,6 @@ class _CashierCatalogState extends State<CashierCatalog> {
   final _searchController = TextEditingController();
   final _scroll = ScrollController();
   final Set<String> _saving = {};
-  bool _preorders = false;
   bool _visible = true;
   @override
   void initState() {
@@ -133,15 +127,8 @@ class _CashierCatalogState extends State<CashierCatalog> {
       while (_pending && mounted) {
         _pending = false;
         try {
-          final requestedPreorders = _preorders;
-          final result = await widget.api.request(
-            '/staff/catalog${requestedPreorders ? '?scope=preorder' : ''}',
-          );
+          final result = await widget.api.request('/staff/catalog');
           if (mounted) {
-            if (requestedPreorders != _preorders) {
-              _pending = true;
-              continue;
-            }
             setState(() {
               _products = staffRows(result['products']);
               _frontSync = result['frontSync'] is Map
@@ -240,17 +227,6 @@ class _CashierCatalogState extends State<CashierCatalog> {
   void _filterChanged(VoidCallback change) {
     setState(change);
     if (_scroll.hasClients) _scroll.jumpTo(0);
-  }
-
-  void _selectScope(bool preorders) {
-    if (_preorders == preorders) return;
-    _filterChanged(() {
-      _preorders = preorders;
-      _filter = 'all';
-      _products = [];
-      _loading = true;
-    });
-    unawaited(_load());
   }
 
   Future<void> _useTablet() async {
@@ -382,72 +358,7 @@ class _CashierCatalogState extends State<CashierCatalog> {
                     _filterChanged(() => _search = value.trim()),
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _selectScope(false),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: !_preorders
-                            ? const Color(0xFFFFF3D4)
-                            : Colors.white,
-                      ),
-                      child: Text(
-                        staffText('Витрина', 'Сөре', 'Display stock'),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _selectScope(true),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: _preorders
-                            ? const Color(0xFFFFF3D4)
-                            : Colors.white,
-                      ),
-                      icon: Padding(
-                        padding: EdgeInsets.only(
-                          right: widget.pendingPreorders > 99 ? 16 : 0,
-                        ),
-                        child: StaffCountBadge(
-                          key: const ValueKey('cashier-preorders-count'),
-                          count: widget.pendingPreorders,
-                          label: staffText(
-                            'Непринятые предзаказы',
-                            'Қабылданбаған алдын ала тапсырыстар',
-                            'Unaccepted preorders',
-                          ),
-                          child: const Icon(
-                            Icons.calendar_today_outlined,
-                            size: 18,
-                          ),
-                        ),
-                      ),
-                      label: Text(
-                        staffText(
-                          'Предзаказы',
-                          'Алдын ала тапсырыстар',
-                          'Preorders',
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (_preorders)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    staffText(
-                      'Предзаказ на завтра или послезавтра. Доступность по стоп-листу.',
-                      'Ертеңге немесе бүрсігүнге алдын ала тапсырыс. Қолжетімділік стоп-тізім арқылы.',
-                      'Preorder for tomorrow or the following day. Availability follows the stop list.',
-                    ),
-                  ),
-                ),
-              if (!_preorders && _frontSync['guardEnabled'] == true)
+              if (_frontSync['guardEnabled'] == true)
                 _frontSync['controlMode'] == 'tablet'
                     ? Padding(
                         padding: const EdgeInsets.only(bottom: 10),
@@ -473,7 +384,7 @@ class _CashierCatalogState extends State<CashierCatalog> {
                           ),
                         ),
                       ),
-              if (!_preorders && _frontSync['configured'] == true)
+              if (_frontSync['configured'] == true)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Row(
@@ -541,12 +452,11 @@ class _CashierCatalogState extends State<CashierCatalog> {
                           'Стоп-тізім',
                           'Stopped',
                         ),
-                        if (!_preorders)
-                          'untracked': staffText(
-                            'Не указано',
-                            'Көрсетілмеген',
-                            'Not set',
-                          ),
+                        'untracked': staffText(
+                          'Не указано',
+                          'Көрсетілмеген',
+                          'Not set',
+                        ),
                       },
                       onChanged: (value) =>
                           _filterChanged(() => _filter = value),

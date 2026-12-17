@@ -1,4 +1,5 @@
 import 'package:bulka_bonus/main.dart';
+import 'package:bulka_bonus/widgets/yandex_map/yandex_map.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,6 +33,14 @@ class DirectoryApi extends BulkaApiClient {
   @override
   Future<List<BakeryLocation>> getFulfillmentLocations() async => const [
     branch,
+    BakeryLocation(
+      id: 'other-in-aktau',
+      name: 'Dukat',
+      city: 'Актау',
+      address: '17-й микрорайон, 23/1',
+      latitude: 43.67,
+      longitude: 51.20,
+    ),
     BakeryLocation(
       id: 'two',
       name: 'Almaty bakery',
@@ -224,7 +233,7 @@ void main() {
         expect(find.text('Inactive'), findsNothing);
         await tester.tap(find.text('Ardager'));
         await tester.pumpAndSettle();
-        expect(find.byTooltip('directory_route'.tr), findsOneWidget);
+        expect(find.byTooltip('directory_route'.tr), findsWidgets);
         expect(find.byType(BottomSheet), findsNothing);
         expect(
           find.ancestor(
@@ -241,8 +250,8 @@ void main() {
         await tester.pumpAndSettle();
         final sheet = find.byType(BottomSheet);
         expect(sheet, findsOneWidget);
-        expect(find.text('directory_city'.tr), findsNothing);
-        expect(find.byTooltip('close_btn'.tr), findsNothing);
+        expect(find.text('directory_city'.tr), findsOneWidget);
+        expect(find.byTooltip('close_btn'.tr), findsOneWidget);
         expect(
           find.descendant(of: sheet, matching: find.byIcon(Icons.check)),
           findsOneWidget,
@@ -256,7 +265,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Almaty bakery'), findsOneWidget);
         expect(find.text('Ardager'), findsNothing);
-        expect(find.byType(TextField), findsNothing);
+        expect(find.byType(TextField), findsOneWidget);
         expect(tester.takeException(), isNull);
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getString('directory_city'), 'Алматы');
@@ -265,4 +274,47 @@ void main() {
       },
     );
   }
+
+  testWidgets('search filters map and list and selecting a result focuses it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildBulkaTheme(),
+        home: Scaffold(body: LocationDirectoryScreen(api: DirectoryApi())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('directory-search'));
+    final map = find.byType(YandexMapView);
+    final initialMapHeight = tester.getSize(map).height;
+    await tester.enterText(search, '23/1 17');
+    await tester.pumpAndSettle();
+    expect(tester.getSize(map).height, lessThan(initialMapHeight));
+    expect(find.text('Ardager'), findsNothing);
+    expect(
+      tester.widget<YandexMapView>(map).branches.single.id,
+      'other-in-aktau',
+    );
+
+    await tester.tap(find.text('Dukat'));
+    await tester.pumpAndSettle();
+    final focusedMap = tester.widget<YandexMapView>(map);
+    expect(focusedMap.branches.single.selected, isTrue);
+    expect(focusedMap.zoom, 15);
+    expect(tester.getSize(map).height, initialMapHeight);
+
+    await tester.enterText(search, 'нет точки');
+    await tester.pumpAndSettle();
+    expect(find.text('locations_search_empty'.tr), findsOneWidget);
+    expect(tester.widget<YandexMapView>(map).branches, isEmpty);
+    await tester.tap(find.byTooltip('catalog_clear_search'.tr));
+    await tester.pumpAndSettle();
+    expect(tester.widget<YandexMapView>(map).branches, hasLength(2));
+    expect(tester.takeException(), isNull);
+  });
 }

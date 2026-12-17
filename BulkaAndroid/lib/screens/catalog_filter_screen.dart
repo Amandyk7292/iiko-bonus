@@ -7,7 +7,12 @@ Widget buildCatalogFilterActionsForTest({
 }) => _CatalogFilterActions(onApply: onApply, onReset: onReset);
 
 class _CatalogFilterActions extends StatelessWidget {
-  const _CatalogFilterActions({required this.onApply, required this.onReset});
+  const _CatalogFilterActions({
+    required this.onApply,
+    required this.onReset,
+    this.count,
+  });
+  final int? count;
 
   final VoidCallback onApply;
   final VoidCallback onReset;
@@ -27,20 +32,19 @@ class _CatalogFilterActions extends StatelessWidget {
       fontWeight: FontWeight.w600,
       color: colors.brandBrown,
     );
-    final applyLabel = 'catalog_apply'.tr;
+    final show = AppLang.current == 'kk' ? 'Көрсету' : 'Показать';
+    final applyLabel = count == null ? 'catalog_apply'.tr : '$show · $count';
     final resetLabel = 'catalog_reset'.tr;
     final applyButton = FilledButton(
       key: const ValueKey('catalog-filter-apply'),
       onPressed: onApply,
       style: FilledButton.styleFrom(
         minimumSize: const Size(0, 50),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-        backgroundColor: _bulkaYellow,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        backgroundColor: _catalogSun,
         foregroundColor: _textDark,
         elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BulkaRadii.card),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
       ),
       child: Text(applyLabel, textAlign: TextAlign.center, style: applyStyle),
     );
@@ -50,11 +54,9 @@ class _CatalogFilterActions extends StatelessWidget {
       style: OutlinedButton.styleFrom(
         backgroundColor: Colors.transparent,
         minimumSize: const Size(0, 50),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-        side: BorderSide(color: colors.brandBrown, width: 1.5),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(BulkaRadii.card),
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        side: const BorderSide(color: Color(0xffe9d7bf)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
       ),
       child: Text(resetLabel, textAlign: TextAlign.center, style: resetStyle),
     );
@@ -73,8 +75,8 @@ class _CatalogFilterActions extends StatelessWidget {
 
         final available = constraints.maxWidth - 12;
         final stack =
-            textWidth(applyLabel, applyStyle) + 40 > available * .55 ||
-            textWidth(resetLabel, resetStyle) + 40 > available * .45;
+            textWidth(applyLabel, applyStyle) + 22 > available * .6 ||
+            textWidth(resetLabel, resetStyle) + 22 > available * .4;
         if (stack) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -83,9 +85,9 @@ class _CatalogFilterActions extends StatelessWidget {
         }
         return Row(
           children: [
-            Expanded(flex: 11, child: applyButton),
+            Expanded(flex: 4, child: resetButton),
             const SizedBox(width: 12),
-            Expanded(flex: 9, child: resetButton),
+            Expanded(flex: 6, child: applyButton),
           ],
         );
       },
@@ -96,6 +98,7 @@ class _CatalogFilterActions extends StatelessWidget {
 class _CatalogFilterScreen extends StatefulWidget {
   const _CatalogFilterScreen({
     required this.initialSort,
+    required this.count,
     required this.dietaryTags,
     required this.allergens,
     required this.initialDietaryTags,
@@ -103,6 +106,7 @@ class _CatalogFilterScreen extends StatefulWidget {
     this.initialOnlyInStock = false,
   });
 
+  final int? Function(_CatalogFilterResult) count;
   final _CatalogSort initialSort;
   final List<String> dietaryTags;
   final List<String> allergens;
@@ -194,25 +198,23 @@ class _CatalogFilterScreenState extends State<_CatalogFilterScreen> {
     _ => section,
   };
 
-  void _apply() {
+  _CatalogFilterResult get _draft {
     final sort = _selectedFilters.contains('priceLow')
         ? _CatalogSort.priceLow
         : _selectedFilters.contains('priceHigh')
         ? _CatalogSort.priceHigh
         : _CatalogSort.menu;
-    Navigator.of(context).pop(
-      _CatalogFilterResult(
-        sort: sort,
-        onlyInStock: _onlyInStock,
-        dietaryTags: _selectedFilters
-            .where((value) => value.startsWith('dietary:'))
-            .map((value) => value.substring('dietary:'.length))
-            .toSet(),
-        excludedAllergens: _selectedFilters
-            .where((value) => value.startsWith('allergen:'))
-            .map((value) => value.substring('allergen:'.length))
-            .toSet(),
-      ),
+    return _CatalogFilterResult(
+      sort: sort,
+      onlyInStock: _onlyInStock,
+      dietaryTags: _selectedFilters
+          .where((value) => value.startsWith('dietary:'))
+          .map((value) => value.substring('dietary:'.length))
+          .toSet(),
+      excludedAllergens: _selectedFilters
+          .where((value) => value.startsWith('allergen:'))
+          .map((value) => value.substring('allergen:'.length))
+          .toSet(),
     );
   }
 
@@ -225,267 +227,259 @@ class _CatalogFilterScreenState extends State<_CatalogFilterScreen> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.bulkaColors;
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: BulkaLayout.appBarSideSlot,
-                    child: IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(
-                        Icons.chevron_left_rounded,
-                        size: 28,
-                        color: colors.brandBrown,
-                      ),
-                      tooltip: 'back_tooltip'.tr,
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                      ),
+  static const _title = TextStyle(
+    color: _catalogInk,
+    fontSize: 14,
+    fontWeight: FontWeight.w700,
+  );
+  Widget _option(String key) {
+    final active = _selectedFilters.contains(key);
+    final sort = _CatalogSort.values.any((value) => value.name == key);
+    return Semantics(
+      selected: active,
+      button: true,
+      child: Material(
+        color: active ? _catalogSun : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _toggleFilter(key),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 51),
+            padding: EdgeInsets.symmetric(
+              horizontal: active ? 12 : 6,
+              vertical: 6,
+            ),
+            child: Row(
+              children: [
+                if (sort) ...[
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xffffedc4),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: CustomPaint(
+                      size: const Size.square(20),
+                      painter: _FilterSortGlyph(key),
                     ),
                   ),
-                  Expanded(
-                    child: Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: _BulkaPageTitle(
-                          'catalog_filter'.tr,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: BulkaLayout.appBarSideSlot),
+                  const SizedBox(width: 11),
                 ],
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 8,
-                ),
-                child: Column(
-                  children: [
-                    SwitchListTile.adaptive(
-                      key: const ValueKey('catalog-only-in-stock'),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      title: Text(
-                        'catalog_only_in_stock'.tr,
-                        style: TextStyle(
-                          color: colors.brandBrown,
-                          fontSize: BulkaTypeScale.body,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      value: _onlyInStock,
-                      activeThumbColor: colors.brandBrown,
-                      activeTrackColor: colors.brandGold,
-                      inactiveThumbColor: Colors.white,
-                      inactiveTrackColor: colors.cardBorder,
-                      trackOutlineColor: WidgetStatePropertyAll(
-                        colors.cardBorder,
-                      ),
-                      onChanged: (value) =>
-                          setState(() => _onlyInStock = value),
+                Expanded(
+                  child: Text(
+                    _optionLabel(key),
+                    style: _title.copyWith(
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                     ),
-                    const SizedBox(height: 12),
-                    ..._sections.entries.map((entry) {
-                      final sectionTitle = entry.key;
-                      final options = entry.value;
-                      final isExpanded = _expandedSections.contains(
-                        sectionTitle,
-                      );
-
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Semantics(
-                            button: true,
-                            label: _sectionLabel(sectionTitle),
-                            hint: isExpanded
-                                ? 'catalog_filter_collapse'.tr
-                                : 'catalog_filter_expand'.tr,
-                            excludeSemantics: true,
-                            child: InkWell(
-                              onTap: () => _toggleSection(sectionTitle),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 16,
-                                ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        _sectionLabel(sectionTitle),
-                                        style: TextStyle(
-                                          fontSize: BulkaTypeScale.body,
-                                          fontWeight: FontWeight.w600,
-                                          color: scheme.onSurface,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    AnimatedRotation(
-                                      turns: isExpanded ? 0.5 : 0,
-                                      duration: BulkaMotion.duration(
-                                        context,
-                                        BulkaMotion.fast,
-                                      ),
-                                      curve: BulkaMotion.standardCurve,
-                                      child: Icon(
-                                        Icons.keyboard_arrow_down_rounded,
-                                        color: colors.brandBrown,
-                                        size: 24,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          BulkaExpandable(
-                            expanded: isExpanded,
-                            duration: BulkaMotion.fast,
-                            child: Column(
-                              children: options.map((option) {
-                                final isSelected = _selectedFilters.contains(
-                                  option,
-                                );
-                                final isSingleChoice = sectionTitle == 'sort';
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: Semantics(
-                                    checked: isSelected,
-                                    inMutuallyExclusiveGroup: isSingleChoice,
-                                    label: _optionLabel(option),
-                                    excludeSemantics: true,
-                                    child: Material(
-                                      color: Colors.transparent,
-                                      borderRadius: BorderRadius.circular(
-                                        BulkaRadii.control,
-                                      ),
-                                      child: InkWell(
-                                        onTap: () => _toggleFilter(option),
-                                        borderRadius: BorderRadius.circular(
-                                          BulkaRadii.control,
-                                        ),
-                                        child: BulkaButtonSurface(
-                                          ink: true,
-                                          tone: isSelected
-                                              ? BulkaButtonTone.choice
-                                              : BulkaButtonTone.secondary,
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              vertical: 12,
-                                              horizontal: 16,
-                                            ),
-                                            child: Row(
-                                              children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    _optionLabel(option),
-                                                    style: TextStyle(
-                                                      fontSize:
-                                                          BulkaTypeScale.body,
-                                                      color: isSelected
-                                                          ? Colors.white
-                                                          : colors.mutedText,
-                                                      fontWeight: isSelected
-                                                          ? FontWeight.w600
-                                                          : FontWeight.w400,
-                                                    ),
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 16),
-                                                Container(
-                                                  width: 22,
-                                                  height: 22,
-                                                  decoration: BoxDecoration(
-                                                    shape: isSingleChoice
-                                                        ? BoxShape.circle
-                                                        : BoxShape.rectangle,
-                                                    color: isSingleChoice
-                                                        ? Colors.white
-                                                        : isSelected
-                                                        ? _bulkaYellow
-                                                        : Colors.white,
-                                                    borderRadius: isSingleChoice
-                                                        ? null
-                                                        : BorderRadius.circular(
-                                                            6,
-                                                          ),
-                                                    border: Border.all(
-                                                      color: isSelected
-                                                          ? colors.brandBrown
-                                                          : colors.cardBorder,
-                                                      width: isSelected
-                                                          ? 2
-                                                          : 1.5,
-                                                    ),
-                                                  ),
-                                                  child: isSelected
-                                                      ? isSingleChoice
-                                                            ? Center(
-                                                                child: Container(
-                                                                  width: 10,
-                                                                  height: 10,
-                                                                  decoration: BoxDecoration(
-                                                                    color: colors
-                                                                        .brandBrown,
-                                                                    shape: BoxShape
-                                                                        .circle,
-                                                                  ),
-                                                                ),
-                                                              )
-                                                            : const Icon(
-                                                                Icons
-                                                                    .check_rounded,
-                                                                size: 15,
-                                                                color:
-                                                                    _textDark,
-                                                              )
-                                                      : null,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Divider(color: colors.cardBorder, height: 1),
-                        ],
-                      );
-                    }),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: 6),
+                Container(
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: active
+                        ? null
+                        : Border.all(
+                            color: const Color(0xffd9c7b1),
+                            width: 1.5,
+                          ),
+                  ),
+                  child: active
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 15,
+                          color: _catalogInk,
+                        )
+                      : null,
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-              child: _CatalogFilterActions(onApply: _apply, onReset: _reset),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _section(String key, List<String> items) {
+    final open = _expandedSections.contains(key);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InkWell(
+          onTap: () => _toggleSection(key),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 55),
+            child: Row(
+              children: [
+                Expanded(child: Text(_sectionLabel(key), style: _title)),
+                AnimatedRotation(
+                  turns: open ? 0.5 : 0,
+                  duration: BulkaMotion.duration(context, BulkaMotion.fast),
+                  child: const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    color: _catalogInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: BulkaMotion.duration(context, BulkaMotion.fast),
+          alignment: Alignment.topCenter,
+          child: open
+              ? Container(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 5,
+                    horizontal: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(19),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: items.map(_option).toList(),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final draft = _draft;
+    return Material(
+      color: const Color(0xfff7f3eb),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xffdecebb),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+              ),
+              SizedBox(
+                height: 64,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'catalog_filter'.tr,
+                        style: _title.copyWith(
+                          fontSize: 19,
+                          letterSpacing: -.5,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'back_tooltip'.tr,
+                      onPressed: () => Navigator.pop(context),
+                      style: IconButton.styleFrom(
+                        backgroundColor: const Color(0xfff3eee6),
+                        fixedSize: const Size.square(36),
+                        minimumSize: const Size.square(36),
+                      ),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: _catalogInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(19),
+                        clipBehavior: Clip.antiAlias,
+                        child: SwitchListTile(
+                          key: const ValueKey('catalog-only-in-stock'),
+                          title: Text(
+                            'catalog_only_in_stock'.tr,
+                            style: _title.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 2,
+                          ),
+                          activeTrackColor: _catalogSun,
+                          inactiveTrackColor: const Color(0xffe8dece),
+                          activeThumbColor: Colors.white,
+                          inactiveThumbColor: Colors.white,
+                          trackOutlineColor: const WidgetStatePropertyAll(
+                            Colors.transparent,
+                          ),
+                          value: _onlyInStock,
+                          onChanged: (v) => setState(() => _onlyInStock = v),
+                        ),
+                      ),
+                      for (final entry in _sections.entries)
+                        _section(entry.key, entry.value),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              _CatalogFilterActions(
+                count: widget.count(draft),
+                onApply: () => Navigator.pop(context, _draft),
+                onReset: _reset,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterSortGlyph extends CustomPainter {
+  const _FilterSortGlyph(this.key);
+  final String key;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()
+      ..color = _catalogInk
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    final low = key == 'priceLow';
+    final basic = key == 'menu';
+    for (int i = 0; i < 3; i++) {
+      final y = 5.0 + 5 * i;
+      canvas.drawLine(
+        Offset(basic ? 3 : 10, y),
+        Offset(basic ? 17.0 - i * 4 : 18.0 - (low ? i : 2 - i) * 2.5, y),
+        pen,
+      );
+    }
+    if (basic) return;
+    canvas.drawLine(const Offset(4, 3), const Offset(4, 17), pen);
+    for (final x in [1.0, 7.0]) {
+      canvas.drawLine(Offset(x, low ? 14 : 6), Offset(4, low ? 17 : 3), pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FilterSortGlyph old) => old.key != key;
 }

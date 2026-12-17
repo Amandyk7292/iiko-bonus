@@ -96,109 +96,104 @@ void main() {
     );
   });
 
-  testWidgets('registration sends SMS only and resends after cooldown', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 760);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    var sends = 0;
-    final requestedChannels = <String>[];
-    String? verifiedCode;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildBulkaTheme(),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: const TextScaler.linear(1.3)),
-          child: child!,
+  testWidgets(
+    'registration verifies the SMS code automatically on the compact screen',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var sends = 0;
+      final requestedChannels = <String>[];
+      String? verifiedCode;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildBulkaTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: child!,
+          ),
+          home: LoginScreen(
+            onLogin: (_, _) async => null,
+            onStartRegistration: (_, _, _) async {
+              sends += 1;
+              requestedChannels.add('sms');
+              return OtpRequestResult(
+                deliveryMode: 'automatic',
+                channel: 'sms',
+                codeLength: 6,
+                retryAfterSeconds: 60,
+                // Even an unexpected old link must not reintroduce the bot flow.
+                whatsappUrl: 'https://wa.me/77000000000?text=code',
+              );
+            },
+            onVerifyRegistration: (_, code) async {
+              verifiedCode = code;
+              return null;
+            },
+            onStartPasswordReset: (_, _) async => const OtpRequestResult(),
+            onResetPassword: (_, _, _) async => null,
+          ),
         ),
-        home: LoginScreen(
-          onLogin: (_, _) async => null,
-          onStartRegistration: (_, _, _) async {
-            sends += 1;
-            requestedChannels.add('sms');
-            return OtpRequestResult(
-              deliveryMode: 'automatic',
-              channel: 'sms',
-              codeLength: 6,
-              retryAfterSeconds: 60,
-              // Even an unexpected old link must not reintroduce the bot flow.
-              whatsappUrl: 'https://wa.me/77000000000?text=code',
-            );
-          },
-          onVerifyRegistration: (_, code) async {
-            verifiedCode = code;
-            return null;
-          },
-          onStartPasswordReset: (_, _) async => const OtpRequestResult(),
-          onResetPassword: (_, _, _) async => null,
-        ),
-      ),
-    );
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('create-account-button')),
-    );
-    await tester.tap(find.byKey(const ValueKey('create-account-button')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('auth-phone-field')),
-      '7012345678',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('auth-password-field')),
-      'Register2026',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('auth-confirm-password-field')),
-      'Register2026',
-    );
-    for (final channel in ['whatsapp', 'telegram', 'sms']) {
-      expect(find.byKey(ValueKey('otp-channel-$channel')), findsNothing);
-    }
-    expect(find.text('otp_sms_delivery_note'.tr), findsOneWidget);
-    await tester.ensureVisible(find.text('Подтвердить номер'));
-    await tester.tap(find.text('Подтвердить номер'));
-    await tester.pumpAndSettle();
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('create-account-button')),
+      );
+      await tester.tap(find.byKey(const ValueKey('create-account-button')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('auth-phone-field')),
+        '7012345678',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('auth-password-field')),
+        'Register2026',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('auth-confirm-password-field')),
+        'Register2026',
+      );
+      for (final channel in ['whatsapp', 'telegram', 'sms']) {
+        expect(find.byKey(ValueKey('otp-channel-$channel')), findsNothing);
+      }
+      expect(find.text('otp_sms_delivery_note'.tr), findsOneWidget);
+      await tester.ensureVisible(find.text('Подтвердить номер'));
+      await tester.tap(find.text('Подтвердить номер'));
+      await tester.pumpAndSettle();
 
-    expect(sends, 1);
-    expect(requestedChannels, ['sms']);
-    expect(find.text('Введите код'), findsOneWidget);
-    expect(find.text('Код отправлен по SMS.'), findsOneWidget);
-    expect(find.text('Открыть WhatsApp ещё раз'), findsNothing);
-    expect(find.text('Введите 6 цифр из сообщения'), findsOneWidget);
-    final resend = find.byKey(const ValueKey('otp-resend-button'));
-    expect(tester.widget<TextButton>(resend).onPressed, isNull);
-    final rect = tester.getRect(find.byKey(const ValueKey('auth-otp-field')));
-    expect(rect.left, greaterThanOrEqualTo(0));
-    expect(rect.right, lessThanOrEqualTo(320));
-    expect(tester.takeException(), isNull);
+      expect(sends, 1);
+      expect(requestedChannels, ['sms']);
+      expect(find.byKey(const ValueKey('otp-change-phone')), findsOneWidget);
+      expect(find.text('auth_sms_code_notice'.tr), findsOneWidget);
+      expect(find.text('Открыть WhatsApp ещё раз'), findsNothing);
+      expect(find.text('Введите 6 цифр из сообщения'), findsNothing);
+      final resend = find.byKey(const ValueKey('otp-resend-button'));
+      expect(resend, findsNothing);
+      final rect = tester.getRect(find.byKey(const ValueKey('auth-otp-field')));
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(320));
+      expect(tester.takeException(), isNull);
 
-    await tester.pump(const Duration(seconds: 60));
-    await tester.ensureVisible(resend);
-    await tester.tap(resend);
-    await tester.pumpAndSettle();
-    expect(sends, 2);
-    expect(requestedChannels, ['sms', 'sms']);
-    await tester.enterText(
-      find.byKey(const ValueKey('auth-otp-field')),
-      '1234',
-    );
-    // An incomplete focused Pinput keeps its cursor animation running.
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(verifiedCode, isNull);
-    await tester.enterText(
-      find.byKey(const ValueKey('auth-otp-field')),
-      '123456',
-    );
-    await tester.pumpAndSettle();
-    expect(verifiedCode, '123456');
-    expect(find.text('Завершение регистрации'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
+      await tester.enterText(
+        find.byKey(const ValueKey('auth-otp-field')),
+        '1234',
+      );
+      // An incomplete focused Pinput keeps its cursor animation running.
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(verifiedCode, isNull);
+      await tester.enterText(
+        find.byKey(const ValueKey('auth-otp-field')),
+        '123456',
+      );
+      await tester.pumpAndSettle();
+      expect(verifiedCode, '123456');
+      expect(find.text('Завершение регистрации'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'SMS-link recovery waits for browser reset without accepting an OTP',

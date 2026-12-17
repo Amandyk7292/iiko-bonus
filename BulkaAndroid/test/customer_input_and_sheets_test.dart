@@ -125,46 +125,52 @@ void main() {
     );
   }
 
-  testWidgets(
-    'outer locations arrow closes; inner arrow opens cities and clears search',
-    (tester) async {
-      final api = _LocationsApi();
-      addTearDown(api.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildBulkaTheme(),
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                child: const Text('Open'),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => LocationsScreen(api: api)),
-                ),
+  testWidgets('changing city clears search and back keeps the city hierarchy', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+    final api = _LocationsApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildBulkaTheme(),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              child: const Text('Open'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => LocationsScreen(api: api)),
               ),
             ),
           ),
         ),
-      );
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Актау'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'missing');
-      await tester.tap(find.text('all_locations'.tr));
-      await tester.pumpAndSettle();
-      expect(find.text('Астана'), findsOneWidget);
-      await tester.tap(find.text('Актау'));
-      await tester.pumpAndSettle();
-      expect(find.text('Bakery one'), findsOneWidget);
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        isEmpty,
-      );
-      await tester.tap(find.byTooltip('back_tooltip'.tr));
-      await tester.pumpAndSettle();
-      expect(find.byType(LocationsScreen), findsNothing);
-      expect(find.text('Open'), findsOneWidget);
-    },
-  );
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Актау'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'missing');
+    await tester.tap(find.text('Актау'));
+    await tester.pumpAndSettle();
+    expect(find.text('Астана'), findsOneWidget);
+    await tester.tap(find.text('Актау'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bakery one'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
+    await tester.tap(find.byTooltip('back_tooltip'.tr));
+    await tester.pumpAndSettle();
+    expect(find.text('Астана'), findsOneWidget);
+    await tester.tap(find.byTooltip('back_tooltip'.tr));
+    await tester.pumpAndSettle();
+    expect(find.byType(LocationsScreen), findsNothing);
+    expect(find.text('Open'), findsOneWidget);
+  });
 }

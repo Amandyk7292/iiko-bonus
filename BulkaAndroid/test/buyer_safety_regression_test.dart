@@ -66,6 +66,108 @@ Widget _locationsHost(BulkaApiClient api) {
 }
 
 void main() {
+  testWidgets(
+    'gift card checkout reviews the artwork and amount before payment',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Map<String, dynamic>? submitted;
+      var purchases = 0;
+      final api = BulkaApiClient(
+        client: MockClient((request) async {
+          if (request.method == 'POST' &&
+              request.url.path == '/api/customer/gift-certificate-purchases') {
+            purchases++;
+            submitted = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'purchase': {
+                  'id': 'gift-paid',
+                  'status': 'active',
+                  'amount': submitted!['amount'],
+                  'design': submitted!['design'],
+                  'recipient': {'phone': '+77000000000', 'registered': true},
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({'success': true, 'purchases': [], 'cards': []}),
+            200,
+          );
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildBulkaTheme(),
+          home: RewardsScreen(api: api),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Как это работает').last, findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Купить карту').last);
+      await tester.pumpAndSettle();
+
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Finder arc(String suffix) => find.byWidgetPredicate(
+        (w) =>
+            w is Semantics &&
+            w.properties.button == true &&
+            (w.properties.label ?? '').endsWith(suffix),
+        description: suffix,
+      );
+      await tap(arc('· Сердце'));
+      expect(find.text('С любовью'), findsOneWidget);
+      await tap(arc('· Торт'));
+      expect(find.text('С днём\nрождения!'), findsOneWidget);
+      final next = find.text('ДАЛЕЕ');
+      await tap(next);
+      await tap(arc('10 000 ₸'));
+      await tap(next);
+      await tap(find.text('добавьте номер получателя'));
+      await tester.enterText(find.byType(TextField).last, '+77000000000');
+      await tester.pumpAndSettle();
+      await tap(find.text('ВЫБРАТЬ'));
+      await tap(next);
+      expect(find.text('время отправки'), findsOneWidget);
+      await tap(next);
+      expect(find.text('10 000 ₸'), findsWidgets);
+      expect(find.text('С днём\nрождения!'), findsWidgets);
+      expect(submitted, isNull);
+      await tap(find.text('ОПЛАТИТЬ'));
+      expect(submitted, isNull);
+      await tap(find.text('Другая карта'));
+      expect(submitted, isNull);
+      await tap(find.textContaining(RegExp(r'^ОПЛАТИТЬ\s+10\s000 ₸$')));
+      expect(purchases, 1);
+      expect(submitted, containsPair('amount', 10000));
+      expect(submitted, containsPair('design', 'mix1-0-3'));
+      expect(submitted, containsPair('paymentMethod', 'forte'));
+      expect(submitted, isNot(contains('savedPaymentMethodId')));
+      expect(submitted!['recipient'], containsPair('phone', '+77000000000'));
+      expect(await PendingGiftPurchaseStore.load(api), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  test('gift notifications open the authenticated gift cards screen', () {
+    final target = resolveNotificationPayload({
+      'type': 'gift_certificate_received',
+      'giftPurchaseId': 'gift-1',
+    });
+    expect(target.kind, NotificationTargetKind.giftCards);
+    expect(notificationTargetRequiresCustomerAuth(target.kind), isTrue);
+  });
+
   test('the same durable push message is handled only once', () async {
     SharedPreferences.setMockInitialValues({});
     const payload = {
@@ -90,6 +192,12 @@ void main() {
   testWidgets(
     'first fulfillment visit asks for a city and back keeps the hierarchy',
     (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+
       await tester.pumpWidget(_locationsHost(_LocationsApi()));
       await tester.tap(find.text('open-locations'));
       await tester.pumpAndSettle();
@@ -118,6 +226,10 @@ void main() {
   testWidgets('an explicitly selected city restores its branch list', (
     tester,
   ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
     SharedPreferences.setMockInitialValues({
       'selected_fulfillment_city_explicit_pickup': 'Актау',
       'selected_fulfillment_city_confirmed_pickup': true,
@@ -139,6 +251,10 @@ void main() {
   testWidgets('legacy city value is ignored until the customer confirms it', (
     tester,
   ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
     SharedPreferences.setMockInitialValues({
       'selected_fulfillment_city_explicit': 'Астана',
       'selected_fulfillment_city_explicit_pickup': 'Астана',
