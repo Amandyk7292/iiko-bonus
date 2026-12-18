@@ -452,33 +452,38 @@ class _LentaState extends State<_LentaScreen>
               ),
               if (visitor.isNotEmpty) ...[
                 const SizedBox(height: 15),
-                if (_friends(visitor))
-                  _friendActions(
-                    context,
-                    widget.api,
-                    visitor,
-                    following ? null : follow,
+                if (subscribed)
+                  _profileActions(
+                    context, widget.api, visitor, following ? null : follow,
                     () => Navigator.pop(context),
+                    caption: _friends(visitor) ? _st('Друг', 'Дос') : _followTitle(visitor),
                   )
                 else
-                  FractionallySizedBox(
-                    widthFactor: visitor['follows_me'] == true ? .9 : .65,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: subscribed
-                            ? const Color(0xfffff0c8)
-                            : gold,
-                        foregroundColor: _bulkaBrown,
-                        minimumSize: const Size(0, 46),
-                        shape: const StadiumBorder(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: gold,
+                            foregroundColor: _bulkaBrown,
+                            minimumSize: const Size(180, 46),
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: following ? null : follow,
+                          child: Text(
+                            _followTitle(visitor),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
                       ),
-                      onPressed: following ? null : follow,
-                      child: Text(
-                        _followTitle(visitor),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      const SizedBox(width: 6),
+                      _profileActions(
+                        context, widget.api, visitor, following ? null : follow,
+                        () => Navigator.pop(context),
                       ),
-                    ),
+                    ],
                   ),
                 const SizedBox(height: 18),
                 Row(
@@ -6101,13 +6106,14 @@ class _ConnectionsState extends State<_Connections> {
                   ],
                 ),
               ),
-              if (_friends(u))
-                _friendActions(
+              if (on && u['mine'] != true)
+                _profileActions(
                   context,
                   widget.api,
                   u,
                   pending.contains(nick) ? null : () => toggle(u),
                   () => fetch(reset: true),
+                  caption: _friends(u) ? _st('Друг', 'Дос') : _st('Подписан', 'Жазылды'),
                 )
               else if (u['mine'] != true)
                 ConstrainedBox(
@@ -6145,10 +6151,11 @@ class _ConnectionsState extends State<_Connections> {
     return Scaffold(
       backgroundColor: cream,
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
             Container(
-              padding: const EdgeInsets.all(14),
+              padding: EdgeInsets.fromLTRB(14, MediaQuery.paddingOf(context).top + 14, 14, 14),
               decoration: const BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.vertical(
@@ -6941,26 +6948,20 @@ String _followTitle(Map u) => u['subscribed'] == true
     ? _st('Подписаться в ответ', 'Жауап ретінде жазылу')
     : _st('Подписаться', 'Жазылу');
 bool _friends(Map u) => u['subscribed'] == true && u['follows_me'] == true;
-Widget _friendActions(
+Widget _profileActions(
   BuildContext context,
   BulkaApiClient api,
   Map u,
-  VoidCallback? unfollow,
-  VoidCallback blocked,
-) => Row(
-  mainAxisSize: MainAxisSize.min,
-  children: [
-    Text(
-      _st('Друг', 'Дос'),
-      style: const TextStyle(fontWeight: FontWeight.bold, color: _bulkaBrown),
-    ),
-    const SizedBox(width: 6),
-    BulkaActionMenu(
-      enabled: unfollow != null,
+  VoidCallback? toggle,
+  VoidCallback blocked, {
+  String? caption,
+}) => BulkaActionMenu(
+      caption: caption,
+      enabled: toggle != null,
       actions: [
-        BulkaMenuAction(
+        if (u['subscribed'] == true) BulkaMenuAction(
           'unfollow',
-          _st('Отменить подписку', 'Жазылымнан шығу'),
+          _st('Отписаться', 'Жазылымнан шығу'),
           Icons.person_rounded,
         ),
         BulkaMenuAction(
@@ -6972,7 +6973,7 @@ Widget _friendActions(
       ],
       onSelected: (action) async {
         if (action == 'unfollow') {
-          unfollow?.call();
+          if (u['subscribed'] == true) toggle?.call();
           return;
         }
         final nick = u['nick'];
@@ -7025,9 +7026,7 @@ Widget _friendActions(
             );
         }
       },
-    ),
-  ],
-);
+    );
 
 class _LentaBlocked extends StatefulWidget {
   const _LentaBlocked(this.api);
