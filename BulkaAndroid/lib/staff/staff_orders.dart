@@ -385,9 +385,16 @@ class _StaffOrdersState extends State<StaffOrders> {
       if (legacy != null) {
         final pickup = channels.where((r) => r['kind'] == 'pickup').firstOrNull;
         channels = [
-          ...channels.where((r) => r['kind'] != 'pickup' && r['kind'] != 'preorder'),
-          {'kind':'pickup', for (final field in ['orders','revenue']) field:
-            ((legacy[field] as num?) ?? 0) + ((pickup?[field] as num?) ?? 0)},
+          ...channels.where(
+            (r) => r['kind'] != 'pickup' && r['kind'] != 'preorder',
+          ),
+          {
+            'kind': 'pickup',
+            for (final field in ['orders', 'revenue'])
+              field:
+                  ((legacy[field] as num?) ?? 0) +
+                  ((pickup?[field] as num?) ?? 0),
+          },
         ];
       }
       await showModalBottomSheet<void>(
@@ -477,116 +484,467 @@ class _StaffOrdersState extends State<StaffOrders> {
     if (mounted) unawaited(_load());
   }
 
+  Future<void> _filters() async {
+    var payment = _payment, statusCode = _status;
+    final apply = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  staffText('Фильтры', 'Сүзгілер', 'Filters'),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: StaffPicker(
+                        label: staffText('Оплата', 'Төлем', 'Payment'),
+                        value: payment,
+                        options: {
+                          '': staffText('Все', 'Барлығы', 'All'),
+                          for (final status in [
+                            'pending',
+                            'paid',
+                            'failed',
+                            'cancelled',
+                            'refunded',
+                          ])
+                            status: staffStatus(status),
+                        },
+                        onChanged: (value) {
+                          update(() => payment = value);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: StaffPicker(
+                        label: staffText('Статус', 'Мәртебе', 'Status'),
+                        value: statusCode,
+                        options: {
+                          '': staffText('Все', 'Барлығы', 'All'),
+                          for (final status in staffOrderTransitions.keys)
+                            status: staffStatus(status),
+                        },
+                        onChanged: (value) {
+                          update(() => statusCode = value);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(staffText('Применить', 'Қолдану', 'Apply')),
+                ),
+                TextButton(
+                  onPressed: () {
+                    payment = '';
+                    statusCode = '';
+                    Navigator.pop(ctx, true);
+                  },
+                  child: Text(staffText('Сбросить', 'Тазалау', 'Reset')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || apply != true) return;
+    setState(() {
+      _payment = payment;
+      _status = statusCode;
+      _page = 1;
+    });
+    unawaited(_load());
+  }
+
+  Widget _deskTools() {
+    final now = DateTime.now().toUtc().add(const Duration(hours: 5));
+    final today = DateTime(now.year, now.month, now.day);
+    final ranges = [
+      for (final d in [0, 1, 6])
+        DateTimeRange(
+          start: today.subtract(Duration(days: d)),
+          end: d == 1 ? today.subtract(const Duration(days: 1)) : today,
+        ),
+    ];
+    final current = ranges.indexWhere((r) => r == _range);
+    final filtered = _payment.isNotEmpty || _status.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 7),
+        _DeskTabs(
+          [
+            staffText('Сегодня', 'Бүгін', 'Today'),
+            staffText('Вчера', 'Кеше', 'Yesterday'),
+            staffText('7 дней', '7 күн', '7 days'),
+          ],
+          current,
+          (i) => _setDates(ranges[i]),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: StaffTouchField(
+                controller: _search,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search, size: 21),
+                  hintText: staffText(
+                    'Номер заказа или телефон',
+                    'Тапсырыс № немесе телефон',
+                    'Order number or phone',
+                  ),
+                ),
+                onChanged: (_) {
+                  _generation++;
+                  _page = 1;
+                  _debounce?.cancel();
+                  _debounce = Timer(const Duration(milliseconds: 300), _load);
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: staffText('Фильтры', 'Сүзгілер', 'Filters'),
+              style: IconButton.styleFrom(
+                backgroundColor: filtered ? _deskGold : Colors.white,
+                minimumSize: const Size(46, 46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: _filters,
+              icon: const Icon(Icons.tune_rounded),
+            ),
+          ],
+        ),
+        if (current < 0)
+          TextButton(onPressed: _dates, child: Text(_periodLabel)),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${staffText('Заказы', 'Тапсырыстар', 'Orders')} · $_total',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: _dates,
+              tooltip: staffText('Период', 'Кезең', 'Period'),
+              icon: const Icon(Icons.calendar_month_outlined, size: 18),
+            ),
+            TextButton.icon(
+              onPressed: _reportLoading ? null : _report,
+              icon: const Icon(Icons.assessment_outlined, size: 17),
+              label: Text(
+                staffText('Отчёт', 'Есеп', 'Report'),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _deskOrder(Map<String, dynamic> order) {
+    final items = staffRows(order['items']);
+    final first = items.firstOrNull;
+    final customer = order['customer'] as Map?;
+    final name = '${customer?['name'] ?? ''}'.trim();
+    final rawTime = staffDate(order['createdAt']);
+    final time = _range?.start == _range?.end
+        ? rawTime.split(' ').last
+        : rawTime;
+    final type =
+        order['effectiveFulfillmentType'] ??
+        order['fulfillmentType'] ??
+        order['orderType'];
+    final info = [
+      if (first != null) '× ${first['quantity'] ?? 1}',
+      if (items.length > 1) '+${items.length - 1} поз.',
+      if (name.isNotEmpty)
+        name
+      else if (customer?['phone'] != null)
+        '${customer?['phone']}',
+    ].join(' · ');
+    return Card(
+      margin: const EdgeInsets.only(bottom: 11),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => _open(order),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      text: '№${order['number']}',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: _deskInk,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: '  $time',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xff74665d),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _deskStatus(
+                    staffStatus(order['orderStatus']),
+                    '${order['orderStatus']}',
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Row(
+                  children: [
+                    if (first != null)
+                      _DeskPhoto(
+                        '${first['productId'] ?? first['product_id'] ?? first['id'] ?? ''}',
+                        url: '${first['imageUrl'] ?? first['image_url'] ?? ''}',
+                      ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            first == null
+                                ? '${order['branch'] ?? ''}'
+                                : localizedOrderItemName(first),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (info.isNotEmpty)
+                            Text(
+                              info,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Color(0xff736357),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded, size: 19),
+                  ],
+                ),
+              ),
+              const Divider(height: 12, color: Color(0xffeee9e4)),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 5,
+                children: [
+                  if (type != null)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          type == 'delivery'
+                              ? Icons.delivery_dining_outlined
+                              : Icons.shopping_bag_outlined,
+                          size: 17,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            staffStatus(type),
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  Text(
+                    staffStatus(order['paymentStatus']),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  Text(
+                    staffMoney(order['amount']),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              if (staffDeliveryReplacementVisible(order))
+                Text(
+                  staffText(
+                    'Замена доставки',
+                    'Жеткізуді ауыстыру',
+                    'Delivery replacement',
+                  ),
+                ),
+              if (order['lastError'] != null)
+                Text(
+                  '${order['lastError']}',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => BulkaRefresh(
     onRefresh: _load,
     child: ListView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
       children: [
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            OutlinedButton(onPressed: _dates, child: Text(_periodLabel)),
-            FilledButton(
-              onPressed: _reportLoading ? null : _report,
-              child: Text(_reportLoading ? 'Загрузка…' : 'Отчёт'),
+        if (_CashierScope.active(context))
+          _deskTools()
+        else ...[
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              OutlinedButton(onPressed: _dates, child: Text(_periodLabel)),
+              FilledButton(
+                onPressed: _reportLoading ? null : _report,
+                child: Text(_reportLoading ? 'Загрузка…' : 'Отчёт'),
+              ),
+              for (final days in [0, 1, 6])
+                TextButton(
+                  onPressed: () {
+                    final now = DateTime.now().toUtc().add(
+                      const Duration(hours: 5),
+                    );
+                    final today = DateTime(now.year, now.month, now.day);
+                    _setDates(
+                      DateTimeRange(
+                        start: today.subtract(Duration(days: days)),
+                        end: days == 1
+                            ? today.subtract(const Duration(days: 1))
+                            : today,
+                      ),
+                    );
+                  },
+                  child: Text(
+                    days == 0
+                        ? 'Сегодня'
+                        : days == 1
+                        ? 'Вчера'
+                        : '7 дней',
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          StaffTouchField(
+            controller: _search,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              labelText: staffText(
+                'Поиск заказа',
+                'Тапсырысты іздеу',
+                'Search orders',
+              ),
             ),
-            for (final days in [0, 1, 6])
-              TextButton(
-                onPressed: () {
-                  final now = DateTime.now().toUtc().add(
-                    const Duration(hours: 5),
-                  );
-                  final today = DateTime(now.year, now.month, now.day);
-                  _setDates(
-                    DateTimeRange(
-                      start: today.subtract(Duration(days: days)),
-                      end: days == 1
-                          ? today.subtract(const Duration(days: 1))
-                          : today,
-                    ),
-                  );
-                },
-                child: Text(
-                  days == 0
-                      ? 'Сегодня'
-                      : days == 1
-                      ? 'Вчера'
-                      : '7 дней',
+            onChanged: (_) {
+              _generation++;
+              _page = 1;
+              _debounce?.cancel();
+              _debounce = Timer(const Duration(milliseconds: 300), _load);
+            },
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: StaffPicker(
+                  label: staffText('Оплата', 'Төлем', 'Payment'),
+                  value: _payment,
+                  options: {
+                    '': staffText('Все', 'Барлығы', 'All'),
+                    for (final status in [
+                      'pending',
+                      'paid',
+                      'failed',
+                      'cancelled',
+                      'refunded',
+                    ])
+                      status: staffStatus(status),
+                  },
+                  onChanged: (value) {
+                    setState(() {
+                      _payment = value;
+                      _page = 1;
+                    });
+                    unawaited(_load());
+                  },
                 ),
               ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        StaffTouchField(
-          controller: _search,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
-            labelText: staffText(
-              'Поиск заказа',
-              'Тапсырысты іздеу',
-              'Search orders',
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: StaffPicker(
+                  label: staffText('Статус', 'Мәртебе', 'Status'),
+                  value: _status,
+                  options: {
+                    '': staffText('Все', 'Барлығы', 'All'),
+                    for (final status in staffOrderTransitions.keys)
+                      status: staffStatus(status),
+                  },
+                  onChanged: (value) {
+                    setState(() {
+                      _status = value;
+                      _page = 1;
+                    });
+                    unawaited(_load());
+                  },
+                ),
+              ),
+            ],
           ),
-          onChanged: (_) {
-            _generation++;
-            _page = 1;
-            _debounce?.cancel();
-            _debounce = Timer(const Duration(milliseconds: 300), _load);
-          },
-        ),
-        const SizedBox(height: 14),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: StaffPicker(
-                label: staffText('Оплата', 'Төлем', 'Payment'),
-                value: _payment,
-                options: {
-                  '': staffText('Все', 'Барлығы', 'All'),
-                  for (final status in [
-                    'pending',
-                    'paid',
-                    'failed',
-                    'cancelled',
-                    'refunded',
-                  ])
-                    status: staffStatus(status),
-                },
-                onChanged: (value) {
-                  setState(() {
-                    _payment = value;
-                    _page = 1;
-                  });
-                  unawaited(_load());
-                },
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: StaffPicker(
-                label: staffText('Статус', 'Мәртебе', 'Status'),
-                value: _status,
-                options: {
-                  '': staffText('Все', 'Барлығы', 'All'),
-                  for (final status in staffOrderTransitions.keys)
-                    status: staffStatus(status),
-                },
-                onChanged: (value) {
-                  setState(() {
-                    _status = value;
-                    _page = 1;
-                  });
-                  unawaited(_load());
-                },
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        if (_loading) const LinearProgressIndicator(),
+          const SizedBox(height: 18),
+        ],
+        if (_loading) const BulkaLoading.wide(),
         if (_error != null) _StaffError(message: _error!, onRetry: _load),
         if (!_loading && _error == null && _orders.isEmpty)
           StaffEmptyState(
@@ -612,68 +970,73 @@ class _StaffOrdersState extends State<StaffOrders> {
                   ),
           ),
         for (final order in _orders)
-          Card(
-            margin: const EdgeInsets.symmetric(vertical: 7),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: () => _open(order),
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      spacing: 12,
-                      children: [
-                        Text(
-                          '№${order['number']}',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text('${order['branch'] ?? ''}'),
-                    Text(
-                      '${(order['customer'] as Map?)?['name'] ?? ''} · ${(order['customer'] as Map?)?['phone'] ?? ''}',
-                    ),
-                    const SizedBox(height: 10),
-                    StaffOrderAmounts(order: order),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        Chip(label: Text(staffStatus(order['paymentStatus']))),
-                        Chip(label: Text(staffStatus(order['orderStatus']))),
-                        if (staffDeliveryReplacementVisible(order))
+          if (_CashierScope.active(context))
+            _deskOrder(order)
+          else
+            Card(
+              margin: const EdgeInsets.symmetric(vertical: 7),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _open(order),
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 12,
+                        children: [
+                          Text(
+                            '№${order['number']}',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text('${order['branch'] ?? ''}'),
+                      Text(
+                        '${(order['customer'] as Map?)?['name'] ?? ''} · ${(order['customer'] as Map?)?['phone'] ?? ''}',
+                      ),
+                      const SizedBox(height: 10),
+                      StaffOrderAmounts(order: order),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
                           Chip(
-                            label: Text(
-                              staffText(
-                                'Замена доставки',
-                                'Жеткізуді ауыстыру',
-                                'Delivery replacement',
+                            label: Text(staffStatus(order['paymentStatus'])),
+                          ),
+                          Chip(label: Text(staffStatus(order['orderStatus']))),
+                          if (staffDeliveryReplacementVisible(order))
+                            Chip(
+                              label: Text(
+                                staffText(
+                                  'Замена доставки',
+                                  'Жеткізуді ауыстыру',
+                                  'Delivery replacement',
+                                ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                    Text(
-                      staffDate(order['createdAt']),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    if (order['lastError'] != null)
-                      Text(
-                        '${order['lastError']}',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
+                        ],
                       ),
-                  ],
+                      Text(
+                        staffDate(order['createdAt']),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      if (order['lastError'] != null)
+                        Text(
+                          '${order['lastError']}',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
         if (_total > 50)
           Wrap(
             alignment: WrapAlignment.center,
@@ -1149,12 +1512,12 @@ class _StaffOrderDetailState extends State<StaffOrderDetail> {
         'delivery';
     return Scaffold(
       appBar: AppBar(title: Text('№${_order['number']}'), centerTitle: true),
-      body: RefreshIndicator(
+      body: BulkaRefresh(
         onRefresh: _refresh,
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            if (_loading) const LinearProgressIndicator(),
+            if (_loading) const BulkaLoading.wide(),
             if (_error != null)
               _StaffError(message: _error!, onRetry: _refresh),
             StaffOrderAmounts(order: _order),
@@ -1540,7 +1903,7 @@ class _StaffRefundState extends State<StaffRefund> {
     body: ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        if (_loading || _busy) const LinearProgressIndicator(),
+        if (_loading || _busy) const BulkaLoading.wide(),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.all(12),

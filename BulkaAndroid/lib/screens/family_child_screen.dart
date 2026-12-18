@@ -61,7 +61,7 @@ class _FamilyChildScreenState extends State<FamilyChildScreen> {
         ],
       ),
       body: SafeArea(
-        child: RefreshIndicator(
+        child: BulkaRefresh(
           onRefresh: widget.onRefresh,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

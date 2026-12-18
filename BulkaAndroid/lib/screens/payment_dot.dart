@@ -130,10 +130,7 @@ class _PaymentDot extends StatelessWidget {
                           child: checking
                               ? const SizedBox.square(
                                   dimension: 32,
-                                  child: CircularProgressIndicator(
-                                    color: ink,
-                                    strokeWidth: 3,
-                                  ),
+                                  child: BulkaLoading(color: ink),
                                 )
                               : CustomPaint(
                                   size: const Size.square(55),

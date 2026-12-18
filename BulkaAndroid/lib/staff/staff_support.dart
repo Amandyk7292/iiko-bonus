@@ -142,7 +142,7 @@ class _StaffSupportState extends State<StaffSupport> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => BulkaRefresh(
     onRefresh: _load,
     child: ListView(
       padding: const EdgeInsets.all(18),
@@ -198,7 +198,7 @@ class _StaffSupportState extends State<StaffSupport> {
           ),
         ],
         const SizedBox(height: 16),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading) const BulkaLoading.wide(),
         if (_error != null) _StaffError(message: _error!, onRetry: _load),
         if (!_loading && _rows.isEmpty)
           Padding(
@@ -469,12 +469,12 @@ class _StaffSupportDetailState extends State<StaffSupportDetail> {
     appBar: AppBar(
       title: Text(staffText('Обращение', 'Өтініш', 'Support request')),
     ),
-    body: RefreshIndicator(
+    body: BulkaRefresh(
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          if (_loading) const LinearProgressIndicator(),
+          if (_loading) const BulkaLoading.wide(),
           if (_error != null) _StaffError(message: _error!, onRetry: _load),
           if (_request != null) ...[
             StaffFacts({

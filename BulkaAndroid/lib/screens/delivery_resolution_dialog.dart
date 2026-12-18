@@ -170,7 +170,7 @@ class _DeliveryResolutionDialogState extends State<DeliveryResolutionDialog> {
     child: _saving
         ? const SizedBox.square(
             dimension: 22,
-            child: CircularProgressIndicator(strokeWidth: 2),
+            child: BulkaLoading(),
           )
         : _DeliveryResolutionWords(label, horizontalInset: 16),
   );
@@ -208,7 +208,7 @@ class _DeliveryResolutionDialogState extends State<DeliveryResolutionDialog> {
           const Center(
             child: Padding(
               padding: EdgeInsets.all(20),
-              child: CircularProgressIndicator(),
+              child: BulkaLoading(),
             ),
           )
         else if (options == null || options.slots.isEmpty)

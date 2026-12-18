@@ -185,12 +185,12 @@ class _StaffOverviewState extends State<StaffOverview> {
   Widget build(BuildContext context) {
     final counts = widget.analytics ? _data : (_data?['counts'] as Map?);
     final available = _data?['capabilities'] as Map? ?? {};
-    return RefreshIndicator(
+    return BulkaRefresh(
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          if (_loading) const LinearProgressIndicator(),
+          if (_loading) const BulkaLoading.wide(),
           if (_error != null) _StaffError(message: _error!, onRetry: _load),
           if (_data != null) ...[
             LayoutBuilder(

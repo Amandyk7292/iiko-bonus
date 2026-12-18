@@ -138,11 +138,7 @@ class _AuthSubmitButton extends StatelessWidget {
       child: loading
           ? SizedBox.square(
               dimension: 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: colors.mutedText,
-                semanticsLabel: text,
-              ),
+              child: BulkaLoading(color: colors.mutedText, semanticsLabel: text),
             )
           : patterned
           ? Row(

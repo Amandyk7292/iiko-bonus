@@ -1,3 +1,4 @@
+import 'package:bulka_bonus/widgets/quiet_light.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -389,7 +390,7 @@ class _PickupCameraScreenState extends State<PickupCameraScreen>
                         WebViewWidget(controller: _controller!),
                       if (_busy && !_failed)
                         const Center(
-                          child: CircularProgressIndicator(color: Colors.white),
+                          child: BulkaLoading(color: Colors.white),
                         ),
                       if (_failed)
                         ColoredBox(

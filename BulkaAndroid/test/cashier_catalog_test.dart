@@ -143,8 +143,7 @@ class StockApi extends StaffApiClient {
     return {
       'orders': [],
       'total': 0,
-      if (showCounters)
-        'counters': {'newOrders': 7, 'preparing': 3},
+      if (showCounters) 'counters': {'newOrders': 7, 'preparing': 3},
     };
   }
 }
@@ -201,6 +200,188 @@ class SortedStockApi extends StockApi {
 }
 
 void main() {
+  test('cashier search ranks names, layout fixes, typos and categories', () {
+    const bun = {'name': 'Плюшка Московская', 'category': 'Выпечка'};
+    for (final text in [
+      'мос плю',
+      'gk.irf',
+      'плющка',
+      'выпеч',
+      'ПЛЮШКА московская!',
+    ]) {
+      expect(CashierSearch(text).score(bun), greaterThan(0), reason: text);
+    }
+    expect(
+      CashierSearch('медовк').score({'name': 'Мини Медовик'}),
+      greaterThan(0),
+    );
+    expect(CashierSearch('медовк').score(bun), 0);
+    expect(CashierSearch('17').score({'name': 'Блины 18'}), 0);
+    expect(CashierSearch('тоқ').score({'name': 'Тоқаш'}), greaterThan(0));
+    for (final query in [
+      'пушка московская',
+      'плющка масковская',
+      'плюшка московский',
+      'плюшкамосковская',
+      'gk.irf',
+    ]) {
+      final hit = CashierSearch(query).match(bun);
+      expect(hit.score, greaterThan(0), reason: query);
+      expect(hit.suggest, isTrue, reason: query);
+    }
+    for (final query in [
+      '',
+      'мос плю',
+      'Плюшка Московская!',
+      'выпеч',
+      'помидоры',
+    ]) {
+      expect(CashierSearch(query).match(bun).suggest, isFalse, reason: query);
+    }
+    expect(CashierSearch('плюшка 1800').score({'name': 'Плюшка 1801'}), 0);
+    final s = CashierSearch('плюшка');
+    expect(s.score(bun), greaterThan(s.score({'name': 'Плюшки'})));
+  });
+
+  testWidgets('speech only fills the field, recents never save inventory', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final api = StockApi(largeCatalog: true);
+    addTearDown(api.eventsFeed.close);
+    addTearDown(api.close);
+    const channel = MethodChannel('plugin.csdcorp.com/speech_to_text');
+    final messenger = t.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await t.pumpWidget(
+      MaterialApp(
+        theme: staffTheme(),
+        home: Scaffold(body: CashierCatalog(api: api)),
+      ),
+    );
+    await t.pumpAndSettle();
+    final mic = find.byKey(const ValueKey('cashier-voice'));
+    final field = find.byType(TextField).first;
+    await t.tap(mic);
+    await t.pump();
+    expect(calls.last.arguments['localeId'], 'ru-RU');
+    Future<void> result(String text) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall(
+            'textRecognition',
+            '{"alternates":[{"recognizedWords":"$text","confidence":1.0}],"resultType":2}',
+          ),
+        ),
+        (_) {},
+      );
+      await t.pumpAndSettle();
+    }
+
+    await result('пушка масковская');
+    const hint = ValueKey('cashier-suggest-Плюшка Московская');
+    expect(find.text('Возможно, вы имели в виду…'), findsOneWidget);
+    expect(t.widget<TextField>(field).controller!.text, 'пушка масковская');
+    await t.tap(find.byKey(hint));
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(field).controller!.text, 'Плюшка Московская');
+    expect(find.byKey(hint), findsNothing);
+    expect(api.changes, isEmpty);
+    await t.enterText(field, 'булочкв');
+    await t.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('cashier-suggest-Булочка с корицей')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('cashier-suggest-Булочка с маком')),
+      findsOneWidget,
+    );
+    await t.enterText(field, 'мос плю');
+    await t.pumpAndSettle();
+    expect(find.text('Возможно, вы имели в виду…'), findsNothing);
+    expect(find.text('Найдено: 1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('stock-bun')), findsOneWidget);
+    await t.tap(find.text('РУС'));
+    await t.pumpAndSettle();
+    await t.tap(mic);
+    await t.pump();
+    expect(calls.last.arguments['localeId'], 'kk-KZ');
+    await t.tap(mic);
+    await t.pump();
+    await result('десерт');
+    expect(t.widget<TextField>(field).controller!.text, 'мос плю');
+    await t.tap(find.widgetWithText(OutlinedButton, '5'));
+    await t.pumpAndSettle();
+    Navigator.pop(t.element(find.byType(TextField).last));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Очистить поиск'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('recent-bun')));
+    await t.pumpAndSettle();
+    expect(find.text('Найдено: 1'), findsOneWidget);
+    expect(api.changes, isEmpty);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'quick amounts replace the selection, preserve stock until confirmed and allow a zero correction',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = StockApi();
+      addTearDown(api.close);
+      addTearDown(api.eventsFeed.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: staffTheme(),
+          home: Scaffold(body: CashierCatalog(api: api)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> press(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      final apply = find.byKey(const ValueKey('stock-apply'));
+      await press(find.widgetWithText(OutlinedButton, '5'));
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(find.text('Добавить 1 шт.'), findsOneWidget);
+      await press(find.byKey(const ValueKey('stock-preset-3')));
+      await press(find.byKey(const ValueKey('stock-preset-5')));
+      expect(find.text('Будет 10 шт.'), findsOneWidget);
+      await press(find.byTooltip('Уменьшить'));
+      expect(find.text('Будет 9 шт.'), findsOneWidget);
+      await press(apply);
+      expect(find.textContaining('Остаток: 5 → 9 шт'), findsOneWidget);
+      await press(find.text('Отмена'));
+      expect(api.changes, isEmpty);
+      await press(find.text('Задать остаток'));
+      await press(find.byKey(const ValueKey('stock-preset-0')));
+      expect(find.text('Установить 0 шт.'), findsOneWidget);
+      await press(apply);
+      expect(api.changes, isEmpty);
+      await press(find.text('Сохранить'));
+      expect(api.changes.single['stockReason'], 'correction');
+      expect(api.changes.single['sourceQuantity'], 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   setUpAll(() async {
     final regular = FontLoader('Montserrat')
       ..addFont(rootBundle.load('assets/fonts/Montserrat-Regular-subset.ttf'));
@@ -300,7 +481,7 @@ void main() {
     await tester.pumpAndSettle();
     final input = find.byType(TextField).last;
     await tester.enterText(input, '7');
-    await tester.tap(find.text('Сохранить'));
+    await tester.tap(find.byKey(const ValueKey('stock-apply')));
     await tester.pumpAndSettle();
     expect(find.text('Сохранить изменения?'), findsOneWidget);
     expect(api.changes, isEmpty);
@@ -311,7 +492,7 @@ void main() {
       tester.widget<TextField>(find.byType(TextField).last).controller!.text,
       '7',
     );
-    await tester.tap(find.widgetWithText(FilledButton, 'Сохранить'));
+    await tester.tap(find.byKey(const ValueKey('stock-apply')));
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
@@ -400,10 +581,10 @@ void main() {
     await tester.tap(find.widgetWithText(OutlinedButton, '5'));
     await tester.pumpAndSettle();
     expect(find.text('Единица измерения'), findsNothing);
-    await tester.tap(find.text('Исправили'));
+    await tester.tap(find.text('Задать остаток'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '1.25');
-    await tester.tap(find.widgetWithText(FilledButton, 'Сохранить'));
+    await tester.tap(find.byKey(const ValueKey('stock-apply')));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('Фактический остаток: 5 → 1.25 кг'),

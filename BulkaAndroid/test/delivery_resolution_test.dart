@@ -675,7 +675,7 @@ void main() {
         find.byKey(const ValueKey('delivery-resolution-pickup')),
       );
       await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(BulkaLoading), findsOneWidget);
       expect(
         tester
             .widget<FilledButton>(

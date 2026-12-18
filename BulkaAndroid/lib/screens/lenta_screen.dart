@@ -771,7 +771,7 @@ class _LentaState extends State<_LentaScreen>
                   }),
                   child: Text(_st('Повторить', 'Қайталау')),
                 );
-              if (!s.hasData) return const CircularProgressIndicator();
+              if (!s.hasData) return const BulkaLoading();
               final list = s.data!['items'] as List;
               return box(
                 list.isEmpty
@@ -1455,9 +1455,7 @@ class _LentaState extends State<_LentaScreen>
                                     child: saving
                                         ? const SizedBox.square(
                                             dimension: 18,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
+                                            child: BulkaLoading(),
                                           )
                                         : Text(_st('Сохранить', 'Сақтау')),
                                   ),
@@ -1789,7 +1787,7 @@ class _LentaState extends State<_LentaScreen>
   @override
   Widget build(BuildContext context) {
     if (setup)
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: Center(child: BulkaLoading()));
     final authors = posts.map((p) => p['author'] as String).toSet();
     final visible = posts
         .where((p) => author.isEmpty || p['author'] == author)
@@ -1835,7 +1833,7 @@ class _LentaState extends State<_LentaScreen>
                     child:
                         animate || (loading && posts.isEmpty && fetched == null)
                         ? const _FeedSkeleton()
-                        : RefreshIndicator(
+                        : BulkaRefresh(
                             onRefresh: () => load(),
                             child: LayoutBuilder(
                               builder: (context, box) => ListView.builder(
@@ -1910,7 +1908,7 @@ class _LentaState extends State<_LentaScreen>
                                     return item(visible[i - 1]);
                                   if (loading)
                                     return const Center(
-                                      child: CircularProgressIndicator(),
+                                      child: BulkaLoading(),
                                     );
                                   if (failed || more)
                                     return TextButton(
@@ -2218,7 +2216,7 @@ class _FeedSkeleton extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
       ),
     );
-    return ListView.builder(
+    return QuietLight(child: ListView.builder(
       key: const ValueKey('lenta-skeleton'),
       physics: const NeverScrollableScrollPhysics(),
       itemCount: 5,
@@ -2247,7 +2245,7 @@ class _FeedSkeleton extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -2658,7 +2656,7 @@ class _LentaEditorState extends State<_LentaEditor> {
                       if (loading)
                         const SizedBox.square(
                           dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: BulkaLoading(),
                         )
                       else
                         const Icon(Icons.shopping_bag_outlined),
@@ -3885,60 +3883,24 @@ String _lentaAge(dynamic raw) {
   return '${date.day}.${date.month.toString().padLeft(2, "0")}.${date.year}';
 }
 
-class _CommentLoading extends StatefulWidget {
+class _CommentLoading extends StatelessWidget {
   const _CommentLoading({super.key});
-  @override
-  State<_CommentLoading> createState() => _CommentLoadingState();
-}
-
-class _CommentLoadingState extends State<_CommentLoading>
-    with SingleTickerProviderStateMixin {
-  late final controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1450),
-  );
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      controller.stop();
-      controller.value = 0;
-    } else if (!controller.isAnimating) {
-      controller.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) => Semantics(
     label: _st('Загрузка комментариев', 'Пікірлер жүктелуде'),
-    child: RepaintBoundary(
-      child: CustomPaint(
-        size: const Size(double.infinity, 294),
-        painter: _CommentGleam(controller),
-      ),
-    ),
+    child: const QuietLight(child: CustomPaint(
+      size: Size(double.infinity, 294),
+      painter: _CommentGleam(),
+    )),
   );
 }
 
 class _CommentGleam extends CustomPainter {
-  _CommentGleam(this.phase) : super(repaint: phase);
-  final Animation<double> phase;
+  const _CommentGleam();
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
-    final x = (phase.value * 1.8 - .4) * w;
-    final fill = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment(-1, -.2),
-        end: Alignment(1, .2),
-        colors: [Color(0xfff0ece6), Color(0xfffffaf3), Color(0xfff0ece6)],
-      ).createShader(Rect.fromLTWH(x - w * .30, 0, w * .60, size.height));
+    final fill = Paint()..color = const Color(0xfff0ece6);
     final rule = Paint()..color = const Color(0xffeeeeee);
     for (int i = 0; i < 3; i++) {
       final y = i * 98.0;
@@ -3958,7 +3920,7 @@ class _CommentGleam extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CommentGleam old) => old.phase != phase;
+  bool shouldRepaint(_CommentGleam old) => false;
 }
 
 class LentaCascade extends StatefulWidget {
@@ -5205,7 +5167,7 @@ class _LentaSearchState extends State<_LentaSearch> {
           ),
           Expanded(
             child: loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: BulkaLoading())
                 : failed
                 ? Center(
                     child: TextButton(
@@ -5877,7 +5839,7 @@ class _LentaAlertsState extends State<_LentaAlerts> {
                         top: Radius.circular(26),
                       ),
                     ),
-                    child: RefreshIndicator(
+                    child: BulkaRefresh(
                       onRefresh: () => load(),
                       child: ListView(
                         key: PageStorageKey('alerts-$selected'),
@@ -5904,7 +5866,7 @@ class _LentaAlertsState extends State<_LentaAlerts> {
                                 if (m['seen'] == seen) card(m),
                             ],
                           if (loading)
-                            const Center(child: CircularProgressIndicator())
+                            const Center(child: BulkaLoading())
                           else if (error || more)
                             TextButton(
                               onPressed: () => load(next: items.isNotEmpty),
@@ -6230,7 +6192,7 @@ class _ConnectionsState extends State<_Connections> {
                 itemBuilder: (_, i) {
                   if (i < items.length) return card(items[i]);
                   if (busy)
-                    return const Center(child: CircularProgressIndicator());
+                    return const Center(child: BulkaLoading());
                   if (failed || more)
                     return TextButton(
                       onPressed: () => fetch(next: !failed),
@@ -6347,9 +6309,35 @@ class _LentaAccountState extends State<_LentaAccountPage> {
         r['description'].toString().toLowerCase().contains('лайк');
     final shown = rows.where((r) => filter == 0 || like(r) == (filter == 1));
     final amount = spend;
+   final initial = busy && rows.isEmpty;
+   Widget placeholder(double height, {bool gold = false}) => SizedBox(
+     height: height,
+     child: QuietLight(
+       child: Column(
+         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+         crossAxisAlignment: CrossAxisAlignment.start,
+         children: [
+           for (final width in [.47, .73, .32])
+             FractionallySizedBox(
+               widthFactor: width,
+               child: Container(
+                 height: width == .73 ? 20 : 14,
+                 decoration: BoxDecoration(
+                   color: gold ? Colors.white54 : const Color(0xfff3ede5),
+                   borderRadius: BorderRadius.circular(12),
+                 ),
+               ),
+             ),
+         ],
+       ),
+     ),
+   );
     return [
-      if (!busy || rows.isNotEmpty)
-        box([
+      if (initial) ...[
+       box([placeholder(110, gold: true)], gold: true),
+       box([placeholder(102)]),
+     ] else
+       box([
           Row(
             children: [
               Expanded(
@@ -6390,7 +6378,7 @@ class _LentaAccountState extends State<_LentaAccountPage> {
             ),
           ),
         ], gold: true),
-      if (amount != null)
+      if (!initial && amount != null)
         box([
           Text(
             _st('Покупки в $current', 'Сатып алулар · $current'),
@@ -6472,7 +6460,11 @@ class _LentaAccountState extends State<_LentaAccountPage> {
               ),
           ],
         ),
-        if (shown.isEmpty && !busy)
+        if (initial) ...[
+         const SizedBox(height: 12),
+         placeholder(92),
+       ],
+       if (shown.isEmpty && !busy)
           Text(
             more
                 ? _st('Загрузите ещё операции', 'Тағы жүктеңіз')
@@ -6703,7 +6695,7 @@ class _LentaAccountState extends State<_LentaAccountPage> {
                                           _st('Повторить', 'Қайталау'),
                                         ),
                                       )
-                                    : const CircularProgressIndicator(),
+                                    : const BulkaLoading(),
                               )
                             else
                               for (int i = 0; i < 3; i++) ...[
@@ -6864,10 +6856,19 @@ class _LentaAccountState extends State<_LentaAccountPage> {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
-          if (busy) const LinearProgressIndicator(),
+
           if (!widget.settings) ...[
-            if (!failed || rows.isNotEmpty) ...bonusCards(),
+            if (!failed || rows.isNotEmpty)
+              for (final entry in bonusCards().indexed)
+                TweenAnimationBuilder<double>(
+                  key: ValueKey((busy && rows.isEmpty, entry.$1)),
+                  tween: Tween(begin: 0.0, end: 1.0),
+                  duration: BulkaMotion.reduced(context) || (busy && rows.isEmpty) ? Duration.zero : const Duration(milliseconds: 380),
+                  builder: (_, value, child) => Opacity(opacity: value, child: child),
+                  child: entry.$2,
+                ),
           ],
+          if (busy && rows.isNotEmpty) const BulkaLoading(),
           if (!busy && (more || failed))
             TextButton(
               onPressed: read,
@@ -7053,7 +7054,7 @@ class _LentaBlockedState extends State<_LentaBlocked> {
             ),
           );
         if (!snapshot.hasData)
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: BulkaLoading());
         final people = snapshot.data!['items'] as List;
         if (people.isEmpty)
           return Center(child: Text(_st('Список пуст', 'Тізім бос')));

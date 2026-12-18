@@ -117,7 +117,7 @@ void main() {
       await tester.tap(find.widgetWithText(OutlinedButton, '5'));
       await tester.pumpAndSettle();
       expect(find.text('Единица измерения'), findsNothing);
-      await tester.tap(find.text('Исправили'));
+      await tester.tap(find.text('Задать остаток'));
       await tester.pumpAndSettle();
       final input = find.byType(TextField).last;
       expect(tester.widget<TextField>(input).readOnly, isTrue);
@@ -128,8 +128,9 @@ void main() {
       }
       expect(tester.widget<TextField>(input).controller!.text, '1.25');
       final save = find.widgetWithText(FilledButton, 'Сохранить');
-      await tester.ensureVisible(save);
-      await tester.tap(save);
+      final apply = find.byKey(const ValueKey('stock-apply'));
+      await tester.ensureVisible(apply);
+      await tester.tap(apply);
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(api.changes, isEmpty);

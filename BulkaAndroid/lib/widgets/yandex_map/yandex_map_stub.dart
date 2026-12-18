@@ -19,6 +19,7 @@ class YandexMapView extends StatelessWidget {
     this.onBranchTap,
     this.directoryMode = false,
     this.trackingPoints = const [],
+    this.overlayControls = false,
     this.language = 'ru',
     this.onTap,
     this.onCameraChanged,
@@ -42,6 +43,7 @@ class YandexMapView extends StatelessWidget {
   final LatLng? viewerLocation;
   final bool directoryMode;
   final List<YandexTrackingPoint> trackingPoints;
+  final bool overlayControls;
   final String language;
   final ValueChanged<String>? onBranchTap;
 

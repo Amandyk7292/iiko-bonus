@@ -300,11 +300,11 @@ void main() {
             .disabled,
         isTrue,
       );
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(BulkaLoading), findsOneWidget);
       expect(
         tester
-            .widget<CircularProgressIndicator>(
-              find.byType(CircularProgressIndicator),
+            .widget<BulkaLoading>(
+              find.byType(BulkaLoading),
             )
             .color,
         const Color(0xFF532814).withValues(alpha: 0.65),

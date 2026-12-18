@@ -1,5 +1,13 @@
 part of '../main.dart';
 
+Uri orderTrackingRoute(String id, {bool tracking = true}) => Uri(
+  path: '/orders',
+  queryParameters: {'id': id, if (tracking) 'track': '1'},
+);
+
+bool isOrderTrackingRoute(Uri uri, String id) =>
+    _linkedOrderId(uri) == id && uri.queryParameters['track'] == '1';
+
 class OrderDetailsScreen extends StatefulWidget {
   const OrderDetailsScreen({
     required this.api,
@@ -8,6 +16,7 @@ class OrderDetailsScreen extends StatefulWidget {
     this.onReview,
     required this.onOrderChanged,
     this.refreshOnOpen = true,
+    this.startTracking = false,
     super.key,
   });
 
@@ -17,6 +26,7 @@ class OrderDetailsScreen extends StatefulWidget {
   final Future<void> Function(CustomerOrder order)? onReview;
   final ValueChanged<CustomerOrder> onOrderChanged;
   final bool refreshOnOpen;
+  final bool startTracking;
 
   @override
   State<OrderDetailsScreen> createState() => _OrderDetailsScreenState();
@@ -40,6 +50,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
   void initState() {
     super.initState();
     _order = widget.initialOrder;
+    if (widget.startTracking && _order.usesDelivery && !_order.isClosed) {
+      _trackingOpen = true;
+      _updateTrackingClock();
+    }
     _hasFreshSnapshot = !widget.refreshOnOpen;
     WidgetsBinding.instance.addObserver(this);
     _live = _LiveRefresh(
@@ -62,6 +76,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _trackingClock?.cancel();
     _live.dispose();
     _mapController.dispose();
     super.dispose();
@@ -122,28 +137,424 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
   Future<void> _openSupport() =>
       openBulkaSupportWhatsApp(context, orderNumber: _order.number);
 
-  Future<void> _openExternalMap() async {
-    final courier = _order.courier;
-    if (courier?.latitude == null || courier?.longitude == null) return;
-    await launchUrl(
-      Uri.parse(
-        'https://yandex.kz/maps/?pt=${courier!.longitude},${courier.latitude}&z=16&l=map',
-      ),
-      mode: LaunchMode.externalApplication,
-    );
+  Future<void> _copyTrackingLink() async {
+    final url = Uri.https(
+      'bulka.com.kz',
+      '/',
+    ).resolveUri(orderTrackingRoute(_order.id));
+    String message;
+    try {
+      await Clipboard.setData(ClipboardData(text: url.toString()));
+      message = staffText(
+        'Ссылка скопирована. Откройте её в своём аккаунте Bulka.',
+        'Сілтеме көшірілді. Оны өз Bulka аккаунтыңызда ашыңыз.',
+        'Link copied. Open it in your Bulka account.',
+      );
+    } catch (_) {
+      message = staffText(
+        'Не удалось скопировать ссылку',
+        'Сілтемені көшіру мүмкін болмады',
+        'Could not copy link',
+      );
+    }
+    if (mounted)
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(bulkaSnackBar(content: Text(message)));
   }
 
-  Future<void> _openDeliveryTracking() async {
-    final mapContext = _trackingMapKey.currentContext;
-    if (mapContext == null) return;
-    await Scrollable.ensureVisible(
-      mapContext,
-      alignment: 0.04,
-      duration: BulkaMotion.duration(
-        context,
-        const Duration(milliseconds: 260),
+  bool _trackingOpen = false;
+  Timer? _trackingClock;
+  void _setTracking(bool show) {
+    setState(() {
+      _trackingOpen = show;
+      _now = DateTime.now();
+    });
+    _updateTrackingClock();
+    if (kIsWeb && _linkedOrderId(clientRouteNotifier.value) == _order.id) {
+      publishClientRoute(
+        orderTrackingRoute(_order.id, tracking: show),
+        replace: true,
+      );
+    }
+    if (show && widget.refreshOnOpen) unawaited(_reload());
+  }
+
+  void _updateTrackingClock() {
+    _trackingClock?.cancel();
+    if (_trackingOpen) {
+      _trackingClock = Timer.periodic(const Duration(seconds: 15), (_) {
+        if (mounted && _visible) setState(() => _now = DateTime.now());
+      });
+    }
+  }
+
+  Widget _trackingScreen(List<YandexTrackingPoint> points) {
+    final courier = _order.courier;
+    final updated = courier?.locationUpdatedAt;
+    final hasGps = points.any((p) => p.kind == 'courier');
+    final fresh =
+        hasGps && updated != null && _now.difference(updated).inSeconds <= 120;
+    final moving = const {
+      'picked_up',
+      'en_route',
+      'in_transit',
+    }.contains(_order.deliveryStatus);
+    final destination = _order.deliveryAddress;
+    final minutes = _deliveryMinutes(_order, _now);
+    final eta = minutes.isNotEmpty
+        ? minutes
+        : _order.etaMaxAt != null || _order.estimatedDeliveryAt != null
+        ? _etaText.split(' · ').first
+        : 'order_eta_calculating'.tr;
+    final status = courier == null
+        ? 'order_tracking_waiting'.tr
+        : !hasGps
+        ? 'order_tracking_no_gps'.tr
+        : !fresh
+        ? 'order_tracking_stale'.tr
+        : 'order_location_updated'.trArgs({'time': _clockLabel(updated)});
+    final mapPoints = points
+        .map(
+          (p) => YandexTrackingPoint(
+            kind: p.kind,
+            point: p.point,
+            label: p.label,
+            address: p.address,
+            showRoute: p.kind == 'courier' && fresh && moving,
+          ),
+        )
+        .toList();
+    const ink = Color(0xff51270e),
+        gold = Color(0xffffca3e),
+        paper = Color(0xfffffdf9);
+    final height = MediaQuery.sizeOf(context).height;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _setTracking(false);
+      },
+      child: Scaffold(
+        backgroundColor: const Color(0xffeee9df),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, bounds) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      OrderTrackingMap(
+                        points: mapPoints,
+                        controller: _mapController,
+                        expanded: true,
+                      ),
+                      Positioned(
+                        top: 12,
+                        left: 12,
+                        right: 12,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            _TrackingControl(
+                              BackButton(onPressed: () => _setTracking(false)),
+                            ),
+                            Flexible(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                                child: _TrackingControl(
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 11,
+                                    ),
+                                    child: Text(
+                                      'review_order_number'.trArgs({
+                                        'number': _order.number.toString(),
+                                      }),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: _cashStyle(16, ink),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            _TrackingControl(
+                              IconButton(
+                                onPressed: _copyTrackingLink,
+                                icon: const Icon(Icons.copy_rounded),
+                                tooltip: staffText(
+                                  'Скопировать ссылку на карту',
+                                  'Карта сілтемесін көшіру',
+                                  'Copy tracking link',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (bounds.maxHeight > 130)
+                        Positioned(
+                          bottom: 16,
+                          right: 12,
+                          child: Column(
+                            children: [
+                              if (bounds.maxHeight > 240) ...[
+                                _TrackingControl(
+                                  Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: staffText(
+                                          'Приблизить',
+                                          'Жақындату',
+                                          'Zoom in',
+                                        ),
+                                        icon: const Icon(Icons.add_rounded),
+                                        onPressed: () =>
+                                            _mapController.zoomBy(1),
+                                      ),
+                                      IconButton(
+                                        tooltip: staffText(
+                                          'Отдалить',
+                                          'Алыстату',
+                                          'Zoom out',
+                                        ),
+                                        icon: const Icon(Icons.remove_rounded),
+                                        onPressed: () =>
+                                            _mapController.zoomBy(-1),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                              ],
+                              _TrackingControl(
+                                IconButton(
+                                  tooltip: 'order_map_show_all'.tr,
+                                  onPressed: _mapController.fitTrackingPoints,
+                                  icon: const Icon(
+                                    Icons.center_focus_strong_rounded,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: paper,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                  boxShadow: [
+                    BoxShadow(color: Color(0x14000000), blurRadius: 16),
+                  ],
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: height * .46),
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 40,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: const Color(0xffe8dfd5),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            children: [
+                              Text(
+                                _deliveryHeadline(_order),
+                                style: _cashStyle(19, ink),
+                              ),
+                              Text(
+                                eta,
+                                style: _cashStyle(
+                                  minutes.isEmpty ? 16 : 24,
+                                  ink,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(
+                              begin: 0.0,
+                              end: OrderLiveStatus._progress(_order) * 7,
+                            ),
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 750),
+                            curve: Curves.easeOutCubic,
+                            builder: (context, stage, _) => Row(
+                              children: [
+                                for (var i = 0; i < 7; i++)
+                                  Expanded(
+                                    child: Container(
+                                      margin: const EdgeInsets.symmetric(
+                                        horizontal: 2,
+                                      ),
+                                      height: 6,
+                                      decoration: BoxDecoration(
+                                        color: Color.lerp(
+                                          const Color(0xffeee8df),
+                                          gold,
+                                          (stage - i).clamp(0.0, 1.0),
+                                        ),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (!fresh) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              status,
+                              style: const TextStyle(
+                                color: Color(0xff735844),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                          if (courier != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 14),
+                              child: Row(
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: ColoredBox(
+                                      color: const Color(0xffffedc3),
+                                      child: Image.asset(
+                                        'assets/order/delivery-courier.webp',
+                                        width: 50,
+                                        height: 50,
+                                        excludeFromSemantics: true,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          courier.name,
+                                          style: _cashStyle(16, ink),
+                                        ),
+                                        if (courier.vehicle?.isNotEmpty == true)
+                                          Text(
+                                            courier.vehicle!,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              color: ink,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (courier.phone.trim().isNotEmpty)
+                                    IconButton.filled(
+                                      tooltip: 'order_call_courier'.tr,
+                                      onPressed: _callCourier,
+                                      style: IconButton.styleFrom(
+                                        backgroundColor: gold,
+                                        foregroundColor: ink,
+                                        minimumSize: const Size(48, 48),
+                                        shape: const CircleBorder(),
+                                      ),
+                                      icon: const Icon(Icons.phone_outlined),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          if (destination != null) ...[
+                            const Divider(height: 26),
+                            InkWell(
+                              onTap: () {
+                                for (final p in points) {
+                                  if (p.kind == 'recipient') {
+                                    _mapController.move(p.point, 17);
+                                    return;
+                                  }
+                                }
+                                _mapController.fitTrackingPoints();
+                              },
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.location_on_outlined,
+                                    color: ink,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          destination.title.isEmpty
+                                              ? 'order_map_recipient'.tr
+                                              : destination.title,
+                                          style: _cashStyle(15, ink),
+                                        ),
+                                        Text(
+                                          [
+                                            localDeliveryLine(
+                                              destination.location.fullAddress,
+                                            ),
+                                            if (destination.house.isNotEmpty)
+                                              '${'house_label'.tr} ${destination.house}',
+                                            if ((destination.entrance ?? '')
+                                                .isNotEmpty)
+                                              '${'entrance_label'.tr} ${destination.entrance}',
+                                          ].where((e) => e.isNotEmpty).join(' · '),
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            color: ink,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: ink,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      curve: Curves.easeOutCubic,
     );
   }
 
@@ -298,20 +709,35 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
         ].contains(providerStatus);
     final hasCourierPoint =
         courier?.latitude != null && courier?.longitude != null;
+    final updatedAt = courier?.locationUpdatedAt;
+    final trackingMessage = _order.isClosed
+        ? 'order_tracking_finished'.tr
+        : trackingInterrupted
+        ? 'order_tracking_interrupted'.tr
+        : courier == null
+        ? 'order_tracking_waiting'.tr
+        : !hasCourierPoint
+        ? 'order_tracking_no_gps'.tr
+        : updatedAt == null || _now.difference(updatedAt).inSeconds > 120
+        ? 'order_tracking_stale'.tr
+        : null;
     final trackingPoints = orderTrackingPoints(
       _order,
       includeCourier: !trackingInterrupted,
     );
+    if (_trackingOpen &&
+        !trackingInterrupted &&
+        !_order.hasDeliveryResolutionInProgress &&
+        trackingPoints.isNotEmpty) {
+      return _trackingScreen(trackingPoints);
+    }
     return _OrderPage(
       order: _order,
       action: IconButton(
         onPressed: _refreshing ? null : _reload,
         tooltip: 'orders_refresh'.tr,
         icon: _refreshing
-            ? const SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
+            ? const SizedBox.square(dimension: 20, child: BulkaLoading())
             : const Icon(Icons.refresh_rounded),
       ),
       bottom: FilledButton.icon(
@@ -327,8 +753,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
         icon: const Icon(Icons.support_agent_rounded),
         label: Text('order_support'.tr, style: _cashStyle(15, _detailInk)),
       ),
-      body: RefreshIndicator(
-        color: colors.brandGold,
+      body: BulkaRefresh(
         onRefresh: _reload,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -361,7 +786,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: _openDeliveryTracking,
+                  onPressed: () => _setTracking(true),
                   icon: const Icon(Icons.delivery_dining_rounded),
                   label: Text('orders_track_courier'.tr),
                 ),
@@ -374,25 +799,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                 title: 'order_courier_live'.tr,
                 child: Column(
                   children: [
-                    Text(
-                      _order.isClosed
-                          ? 'order_tracking_finished'.tr
-                          : trackingInterrupted
-                          ? 'order_tracking_interrupted'.tr
-                          : courier == null
-                          ? 'order_tracking_waiting'.tr
-                          : !hasCourierPoint
-                          ? 'order_tracking_no_gps'.tr
-                          : courier.locationUpdatedAt == null ||
-                                _now
-                                        .difference(courier.locationUpdatedAt!)
-                                        .inSeconds >
-                                    120
-                          ? 'order_tracking_stale'.tr
-                          : 'order_tracking_current'.tr,
-                    ),
+                    if (trackingMessage != null) Text(trackingMessage),
                     if (courier != null && !trackingInterrupted) ...[
-                      const SizedBox(height: 8),
+                      if (trackingMessage != null) const SizedBox(height: 8),
                       Text(courier.name),
                       if (courier.vehicle?.isNotEmpty == true)
                         Text(courier.vehicle!),
@@ -419,14 +828,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                               label: Text('order_call_courier'.tr),
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          IconButton.outlined(
-                            onPressed: hasCourierPoint
-                                ? _openExternalMap
-                                : null,
-                            tooltip: 'orders_courier_map'.tr,
-                            icon: const Icon(Icons.open_in_new_rounded),
-                          ),
+                          if (trackingPoints.isNotEmpty) ...[
+                            const SizedBox(width: 10),
+                            IconButton.outlined(
+                              onPressed: () => _setTracking(true),
+                              tooltip: 'orders_courier_map'.tr,
+                              icon: const Icon(Icons.map_outlined),
+                            ),
+                          ],
                         ],
                       ),
                     if (courier?.locationUpdatedAt != null)
@@ -459,7 +868,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                 icon: _cancellationLoading
                     ? const SizedBox.square(
                         dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: BulkaLoading(),
                       )
                     : const Icon(Icons.cancel_outlined),
                 label: Text('order_cancel_action'.tr),
@@ -483,7 +892,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                       icon: _repeatLoading
                           ? const SizedBox.square(
                               dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: BulkaLoading(),
                             )
                           : const Icon(Icons.replay_rounded),
                       label: Text('order_repeat'.tr),

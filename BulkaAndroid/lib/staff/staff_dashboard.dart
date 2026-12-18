@@ -1105,7 +1105,7 @@ class _StaffDashboardState extends State<StaffDashboard>
         };
       }
     }
-    return RefreshIndicator(
+    return BulkaRefresh(
       onRefresh: _load,
       child: ListView(
         controller: _scroll,
@@ -1238,7 +1238,7 @@ class _StaffDashboardState extends State<StaffDashboard>
           if (_loading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
-              child: LinearProgressIndicator(),
+              child: BulkaLoading.wide(),
             ),
           if (!_loading && _servers.isEmpty && _error == null)
             Text(
@@ -1451,7 +1451,7 @@ class _StaffReceiptPageState extends State<_StaffReceiptPage> {
     body: _error != null
         ? _StaffError(message: _error!, onRetry: _load)
         : _report == null
-        ? const Center(child: CircularProgressIndicator())
+        ? const Center(child: BulkaLoading())
         : ListView(
             padding: const EdgeInsets.all(16),
             children: [

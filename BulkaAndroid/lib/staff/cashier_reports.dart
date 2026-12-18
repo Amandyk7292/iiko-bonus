@@ -541,7 +541,7 @@ class _CashierReportsState extends State<CashierReports> {
                 icon: _loading && _report != null
                     ? const SizedBox.square(
                         dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: BulkaLoading(),
                       )
                     : const Icon(Icons.refresh),
               ),
@@ -550,7 +550,7 @@ class _CashierReportsState extends State<CashierReports> {
         ),
         Expanded(
           child: _loading && _report == null
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: BulkaLoading())
               : _error != null
               ? _StaffError(message: _error!, onRetry: () => _load())
               : CustomScrollView(
@@ -561,42 +561,8 @@ class _CashierReportsState extends State<CashierReports> {
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                       sliver: SliverList.list(
                         children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                staffText(
-                                  'Добавлено в витрину',
-                                  'Витринаға қосылды',
-                                  'Added to display',
-                                ),
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              if (_date == _today())
-                                TextButton.icon(
-                                  key: const ValueKey(
-                                    'cashier-report-reset-button',
-                                  ),
-                                  onPressed: busy ? null : _clearToday,
-                                  icon: _clearing
-                                      ? const SizedBox.square(
-                                          dimension: 16,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Icon(Icons.delete_sweep_outlined),
-                                  label: Text(
-                                    staffText('Очистить', 'Тазалау', 'Clear'),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            totals.isEmpty
+                          _DeskSummary(
+                            total: totals.isEmpty
                                 ? '0'
                                 : totals
                                       .map(
@@ -604,7 +570,7 @@ class _CashierReportsState extends State<CashierReports> {
                                             '${_quantity(row['added'])} ${row['unit']}',
                                       )
                                       .join(' · '),
-                            style: Theme.of(context).textTheme.titleMedium,
+                            products: products,
                           ),
                           const SizedBox(height: 8),
                           if (_production?.enabled == false)
@@ -616,43 +582,63 @@ class _CashierReportsState extends State<CashierReports> {
                               key: const ValueKey('production-unavailable'),
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
-                          if (_production?.enabled == true &&
-                              eligible.isNotEmpty)
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: TextButton(
-                                key: const ValueKey('production-select-all'),
-                                onPressed: canSelect
-                                    ? () => setState(() {
-                                        if (chosen.length == eligible.length) {
-                                          _selected.clear();
-                                        } else {
-                                          _selected.addEntries(
-                                            eligible.map(
-                                              (product) => MapEntry(
-                                                product.key,
-                                                product.snapshot,
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (_production?.enabled == true &&
+                                  eligible.isNotEmpty)
+                                TextButton(
+                                  key: const ValueKey('production-select-all'),
+                                  onPressed: canSelect
+                                      ? () => setState(() {
+                                          if (chosen.length ==
+                                              eligible.length) {
+                                            _selected.clear();
+                                          } else {
+                                            _selected.addEntries(
+                                              eligible.map(
+                                                (product) => MapEntry(
+                                                  product.key,
+                                                  product.snapshot,
+                                                ),
                                               ),
-                                            ),
-                                          );
-                                        }
-                                      })
-                                    : null,
-                                child: Text(
-                                  chosen.length == eligible.length
-                                      ? staffText(
-                                          'Снять выбор',
-                                          'Таңдауды алып тастау',
-                                          'Clear selection',
-                                        )
-                                      : staffText(
-                                          'Выбрать все',
-                                          'Бәрін таңдау',
-                                          'Select all',
-                                        ),
+                                            );
+                                          }
+                                        })
+                                      : null,
+                                  child: Text(
+                                    chosen.length == eligible.length
+                                        ? staffText(
+                                            'Снять выбор',
+                                            'Таңдауды алып тастау',
+                                            'Clear selection',
+                                          )
+                                        : staffText(
+                                            'Выбрать все',
+                                            'Бәрін таңдау',
+                                            'Select all',
+                                          ),
+                                  ),
                                 ),
-                              ),
-                            ),
+                              if (_date == _today())
+                                TextButton.icon(
+                                  key: const ValueKey(
+                                    'cashier-report-reset-button',
+                                  ),
+                                  onPressed: busy ? null : _clearToday,
+                                  icon: _clearing
+                                      ? const SizedBox.square(
+                                          dimension: 16,
+                                          child: BulkaLoading(),
+                                        )
+                                      : const Icon(Icons.delete_sweep_outlined),
+                                  label: Text(
+                                    staffText('Очистить', 'Тазалау', 'Clear'),
+                                  ),
+                                ),
+                            ],
+                          ),
                           const SizedBox(height: 12),
                         ],
                       ),
@@ -722,6 +708,13 @@ class _CashierReportsState extends State<CashierReports> {
                         sliver: SliverToBoxAdapter(
                           child: TextButton.icon(
                             key: const ValueKey('cashier-report-history'),
+                            style: TextButton.styleFrom(
+                              backgroundColor: const Color(0xffede9e3),
+                              foregroundColor: _deskInk,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                            ),
                             onPressed: () =>
                                 setState(() => _historyOpen = !_historyOpen),
                             icon: Icon(
@@ -843,7 +836,7 @@ class _CashierReportsState extends State<CashierReports> {
                   child: _submitting
                       ? const SizedBox.square(
                           dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: BulkaLoading(),
                         )
                       : Text(
                           staffText(
@@ -866,5 +859,100 @@ class _CashierReportsState extends State<CashierReports> {
     _live.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+}
+
+class _DeskSummary extends StatelessWidget {
+  const _DeskSummary({required this.total, required this.products});
+  final String total;
+  final List<Map<String, dynamic>> products;
+  @override
+  Widget build(BuildContext context) {
+    // Never compare weight and piece counts on the same axis.
+    final unit = products.firstOrNull?['unit'];
+    final values = products
+        .where((p) => p['unit'] == unit)
+        .map((p) => _asDouble(p['added']))
+        .where((q) => q > 0 && q.isFinite)
+        .take(9)
+        .toList();
+    final peak = values.isEmpty ? 1.0 : values.reduce(max);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(21),
+        gradient: const LinearGradient(
+          colors: [Color(0xffffe186), Color(0xffffbe11)],
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  staffText(
+                    'Добавлено в витрину',
+                    'Витринаға қосылды',
+                    'Added to display',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: _deskInk,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  total,
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    color: _deskInk,
+                  ),
+                ),
+                Text(
+                  '${staffText('Позиций', 'Өнімдер', 'Products')} · ${products.length}',
+                  style: const TextStyle(fontSize: 12, color: _deskInk),
+                ),
+              ],
+            ),
+          ),
+          if (values.isNotEmpty && products.every((p) => p['unit'] == unit))
+            Expanded(
+              flex: 2,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (int i = 0; i < values.length; i++)
+                    Flexible(
+                      child: TweenAnimationBuilder<double>(
+                        duration: Duration(
+                          milliseconds: BulkaMotion.reduced(context) ? 0 : 480,
+                        ),
+                        curve: Curves.easeOutCubic,
+                        tween: Tween(begin: 0.0, end: values[i] / peak),
+                        builder: (context, fraction, _) => Container(
+                          width: 44,
+                          height: 4 + 58 * fraction,
+                          margin: const EdgeInsets.only(left: 4),
+                          decoration: BoxDecoration(
+                            color: i == values.length - 1
+                                ? _deskInk
+                                : const Color(0x40422510),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }

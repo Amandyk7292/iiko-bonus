@@ -241,9 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? BulkaLayout.safeBottomInset(context) + 12
                 : BulkaLayout.bottomNavigationExtent(context) + 7;
             final loadingCard = customer == null && widget.restoringProfile && !widget.hasStaffSession;
-            final feed = RefreshIndicator(
-              color: _caramel,
-              backgroundColor: _storefrontBackground,
+            final feed = BulkaRefresh(
               onRefresh: _loadFeed,
               child: SingleChildScrollView(
                 key: const PageStorageKey('home-scroll'),
@@ -486,6 +484,9 @@ class _HomeActiveOrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (order.usesDelivery && !order.hasDeliveryResolutionInProgress) {
+      return _DeliveryBanner(order: order, onTap: onTap);
+    }
     final colors = context.bulkaColors;
     final eta = order.hasDeliveryResolutionInProgress
         ? ''

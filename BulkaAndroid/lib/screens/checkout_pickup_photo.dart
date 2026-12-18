@@ -431,7 +431,7 @@ class _CheckoutPickupPhotoSectionState
             const Center(
               child: SizedBox.square(
                 dimension: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: BulkaLoading(),
               ),
             ),
             const SizedBox(height: 12),

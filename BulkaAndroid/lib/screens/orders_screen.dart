@@ -610,12 +610,16 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ? AppBar(
               primary: false,
               automaticallyImplyLeading: false,
-              leadingWidth: 112,
-              leading: isEmpty
+              centerTitle: false,
+              titleSpacing: 8,
+              title: isEmpty
                   ? null
                   : TextButton(
                       onPressed: () => _confirmClear(context, cart),
-                      child: Text('cart_clear'.tr),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('cart_clear'.tr, maxLines: 1, softWrap: false),
+                      ),
                     ),
               actions: [
                 IconButton(

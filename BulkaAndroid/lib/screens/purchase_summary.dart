@@ -354,7 +354,7 @@ class _PurchaseSummary extends StatelessWidget {
             icon: repeatLoading
                 ? const SizedBox.square(
                     dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: BulkaLoading(),
                   )
                 : const Icon(Icons.shopping_bag_outlined),
             label: Text(

@@ -296,6 +296,10 @@ private func statusText(_ raw: String?) -> String {
         return localized("Готовим", "Дайындалып жатыр")
     case "ready", "ready_for_pickup":
         return localized("Можно забирать", "Алып кетуге дайын")
+    case "delivery_ready":
+        return localized("Заказ готов", "Тапсырыс дайын")
+    case "courier_collecting":
+        return localized("Курьер забирает заказ", "Курьер тапсырысты алып жатыр")
     case "handed_over", "picked_up":
         return localized("Заказ передан", "Тапсырыс берілді")
     case "on_the_way", "in_transit", "en_route":
@@ -327,10 +331,18 @@ struct BulkaHomeWidget: Widget {
 struct BulkaOrderLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: BulkaOrderActivityAttributes.self) { context in
-            BulkaLiveOrderView(context: context)
-                .activityBackgroundTint(Color(red: 0.18, green: 0.09, blue: 0.05))
-                .activitySystemActionForegroundColor(BulkaWidgetPalette.gold)
-                .widgetURL(URL(string: "bulka://orders"))
+            Group {
+                if context.attributes.fulfillmentType == "delivery" {
+                    DeliveryActivityCard(context: context)
+                } else {
+                    BulkaLiveOrderView(context: context)
+                }
+            }
+                .activityBackgroundTint(context.attributes.fulfillmentType == "delivery"
+                    ? deliveryGold : Color(red: 0.18, green: 0.09, blue: 0.05))
+                .activitySystemActionForegroundColor(context.attributes.fulfillmentType == "delivery"
+                    ? deliveryInk : BulkaWidgetPalette.gold)
+                .widgetURL(orderDestination(context.attributes))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -349,7 +361,7 @@ struct BulkaOrderLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 7) {
                         HStack {
-                            Label(statusText(liveOrderStatus(context.state)), systemImage: liveStatusIcon(liveOrderStatus(context.state)))
+                            Label(activityHeadline(context), systemImage: liveStatusIcon(liveOrderStatus(context.state)))
                                 .font(.system(size: 13, weight: .semibold))
                             Spacer()
                             if !context.state.courierName.isEmpty {
@@ -358,20 +370,32 @@ struct BulkaOrderLiveActivity: Widget {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        ProgressView(value: context.state.progress)
-                            .tint(BulkaWidgetPalette.gold)
+                        if context.attributes.fulfillmentType == "delivery" {
+                            DeliveryRoute(progress: context.state.progress, ink: BulkaWidgetPalette.gold)
+                        } else {
+                            ProgressView(value: context.state.progress)
+                                .tint(BulkaWidgetPalette.gold)
+                        }
                     }
                 }
             } compactLeading: {
-                Image(systemName: liveStatusIcon(liveOrderStatus(context.state)))
-                    .foregroundStyle(BulkaWidgetPalette.gold)
+                if context.attributes.fulfillmentType == "delivery" {
+                    Image("DeliveryCourier").resizable().scaledToFit().frame(width: 23, height: 23)
+                } else {
+                    Image(systemName: liveStatusIcon(liveOrderStatus(context.state)))
+                        .foregroundStyle(BulkaWidgetPalette.gold)
+                }
             } compactTrailing: {
                 liveEta(context.state.etaTimestamp.map(Date.init(timeIntervalSince1970:)), compact: true, status: liveOrderStatus(context.state))
             } minimal: {
-                Image(systemName: liveStatusIcon(liveOrderStatus(context.state)))
-                    .foregroundStyle(BulkaWidgetPalette.gold)
+                if context.attributes.fulfillmentType == "delivery" {
+                    Image("DeliveryCourier").resizable().scaledToFit().frame(width: 23, height: 23)
+                } else {
+                    Image(systemName: liveStatusIcon(liveOrderStatus(context.state)))
+                        .foregroundStyle(BulkaWidgetPalette.gold)
+                }
             }
-            .widgetURL(URL(string: "bulka://orders"))
+            .widgetURL(orderDestination(context.attributes))
             .keylineTint(BulkaWidgetPalette.gold)
         }
     }
@@ -379,6 +403,7 @@ struct BulkaOrderLiveActivity: Widget {
 
 private struct BulkaWordmark: View {
     let width: CGFloat
+    var tint: Color = .white
     // Bounds of the official transparent wordmark in the bundled 1000x350
     // source. Cropping in the view preserves the original brand asset.
     private static let wordmark: UIImage? = {
@@ -395,7 +420,7 @@ private struct BulkaWordmark: View {
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
-                    .foregroundStyle(.white)
+                    .foregroundStyle(tint)
             }
         }
         .frame(width: width, height: width * 212 / 391)
@@ -405,7 +430,8 @@ private struct BulkaWordmark: View {
 
 private func liveOrderStatus(_ state: BulkaOrderActivityAttributes.ContentState) -> String {
     if ["completed", "cancelled"].contains(state.orderStatus) { return state.orderStatus }
-    if ["picked_up", "en_route", "delivered"].contains(state.deliveryStatus) { return state.deliveryStatus }
+    if ["picked_up", "in_transit", "en_route"].contains(state.deliveryStatus) { return "en_route" }
+    if state.deliveryStatus == "delivered" { return state.deliveryStatus }
     return state.orderStatus
 }
 
@@ -418,6 +444,110 @@ private func liveStatusIcon(_ status: String) -> String {
     case "delivered", "completed": return "checkmark.circle.fill"
     case "cancelled", "canceled": return "xmark.circle.fill"
     default: return "bag.fill"
+    }
+}
+
+private let deliveryInk = Color(red: 0.32, green: 0.15, blue: 0.055)
+private let deliveryGold = Color(red: 1, green: 0.79, blue: 0.23)
+
+private func orderDestination(_ attributes: BulkaOrderActivityAttributes) -> URL? {
+    var url = URLComponents(string: "bulka://orders")
+    if attributes.fulfillmentType == "delivery" {
+        url?.queryItems = [
+            URLQueryItem(name: "id", value: attributes.orderId),
+            URLQueryItem(name: "track", value: "1")
+        ]
+    }
+    return url?.url
+}
+
+private func activityHeadline(_ context: ActivityViewContext<BulkaOrderActivityAttributes>) -> String {
+    let status = liveOrderStatus(context.state)
+    if context.attributes.fulfillmentType == "delivery" && status == "ready" {
+        return localized("Заказ готов", "Тапсырыс дайын")
+    }
+    return statusText(status)
+}
+
+private struct DeliveryRoute: View {
+    let progress: Double
+    let ink: Color
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "bag")
+            GeometryReader { bounds in
+                let fraction = CGFloat(min(max(progress, 0), 1))
+                let width = bounds.size.width
+                ZStack(alignment: .leading) {
+                    Capsule().fill(ink.opacity(0.16)).frame(height: 4)
+                    Capsule().fill(ink).frame(width: width * fraction, height: 4)
+                    Image("DeliveryCourier").resizable().scaledToFit()
+                        .frame(width: 36, height: 36)
+                        .offset(x: max(0, width - 36) * fraction, y: -2)
+                }
+                .frame(width: width, height: bounds.size.height, alignment: .leading)
+                .animation(.easeInOut(duration: 0.45), value: progress)
+            }
+            Image(systemName: "house")
+        }
+        .font(.system(size: 16, weight: .semibold))
+        .foregroundStyle(ink)
+        .frame(height: 36)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct DeliveryActivityCard: View {
+    let context: ActivityViewContext<BulkaOrderActivityAttributes>
+    private var arrival: Date? {
+        guard !["cancelled", "completed", "delivered"].contains(liveOrderStatus(context.state)),
+              let timestamp = context.state.etaTimestamp else { return nil }
+        let eta = Date(timeIntervalSince1970: timestamp)
+        return eta > Date() ? eta : nil
+    }
+
+    var body: some View {
+        let now = Date()
+        let eta = arrival
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                BulkaWordmark(width: 42, tint: deliveryInk)
+                Text("Bulka Bakery").bold()
+                Spacer()
+                Text("№\(context.attributes.orderNumber)")
+            }
+            .font(.system(size: 12, weight: .medium))
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(activityHeadline(context))
+                        .font(.system(size: 17, weight: .bold))
+                        .lineLimit(2)
+                    if let eta {
+                        HStack(spacing: 4) {
+                            Text(localized("Прибытие к", "Келу уақыты"))
+                            Text(eta, style: .time).bold()
+                        }
+                        .font(.system(size: 13))
+                    }
+                }
+                Spacer(minLength: 4)
+                if let eta, eta > now, eta.timeIntervalSince(now) < 10800 {
+                    Text(timerInterval: now...eta, countsDown: true)
+                        .font(.system(size: 23, weight: .heavy, design: .rounded))
+                        .monospacedDigit().multilineTextAlignment(.trailing)
+                        .frame(width: 100)
+                }
+            }
+            .minimumScaleFactor(0.8)
+            DeliveryRoute(progress: context.state.progress, ink: deliveryInk)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .foregroundStyle(deliveryInk)
+        .background(LinearGradient(colors: [Color(red: 1, green: 0.88, blue: 0.51), deliveryGold],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+        .environment(\.locale, widgetLocale)
     }
 }
 

@@ -425,11 +425,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('checkout-choose-card')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(CircularProgressIndicator), findsWidgets);
+    expect(find.byType(BulkaLoading), findsWidgets);
     cards.complete(api.cards);
     account.complete(api.account);
     await tester.pumpAndSettle();
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(BulkaLoading), findsNothing);
     expect(
       find.byKey(const ValueKey('checkout-saved-card-card-one')),
       findsOneWidget,

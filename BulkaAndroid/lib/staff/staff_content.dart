@@ -77,7 +77,7 @@ class _StaffContentState extends State<StaffContent> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => BulkaRefresh(
     onRefresh: _load,
     child: ListView(
       padding: const EdgeInsets.all(18),
@@ -89,7 +89,7 @@ class _StaffContentState extends State<StaffContent> {
             label: Text(staffText('Добавить', 'Қосу', 'Add')),
           ),
         const SizedBox(height: 16),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading) const BulkaLoading.wide(),
         if (_error != null) _StaffError(message: _error!, onRetry: _load),
         if (!_loading && _items.isEmpty)
           Padding(
@@ -563,7 +563,7 @@ class _StaffContentEditorState extends State<_StaffContentEditor> {
             child: _busy
                 ? const SizedBox.square(
                     dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: BulkaLoading(),
                   )
                 : Text(staffText('Сохранить', 'Сақтау', 'Save')),
           ),

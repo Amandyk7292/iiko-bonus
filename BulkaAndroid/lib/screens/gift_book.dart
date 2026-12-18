@@ -220,7 +220,7 @@ class _GiftBookState extends State<_GiftBook> {
                             child: Text(_error!, style: _giftCaption),
                           ),
                         if (_reading)
-                          const LinearProgressIndicator(color: _giftInk)
+                          const BulkaLoading.wide(color: _giftInk)
                         else if (q.isEmpty) ...[
                           if (gift_contacts.available)
                             _GiftLine(

@@ -52,7 +52,11 @@ abstract final class OrderLiveStatus {
 
   static double _progress(CustomerOrder order) {
     if (order.isClosed) return 1;
-    if (const {'picked_up', 'en_route'}.contains(order.deliveryStatus)) {
+    if (const {
+      'picked_up',
+      'en_route',
+      'in_transit',
+    }.contains(order.deliveryStatus)) {
       return .82;
     }
     return switch (order.orderStatus) {
@@ -64,11 +68,17 @@ abstract final class OrderLiveStatus {
   }
 
   static String _status(CustomerOrder order) {
-    if (order.hasDeliveryResolutionInProgress ||
-        order.orderStatus == 'ready' ||
-        const {'picked_up', 'en_route'}.contains(order.deliveryStatus)) {
+    if (order.hasDeliveryResolutionInProgress)
       return customerOrderStatusLabel(order);
+    if (order.usesDelivery &&
+        const {
+          'picked_up',
+          'en_route',
+          'in_transit',
+        }.contains(order.deliveryStatus)) {
+      return 'order_timeline_en_route'.tr;
     }
+    if (order.orderStatus == 'ready') return customerOrderStatusLabel(order);
     if (order.usesDelivery && order.deliveryStatus != 'unassigned') {
       return 'delivery_status_${order.deliveryStatus}'.tr;
     }
@@ -168,7 +178,11 @@ abstract final class OrderLiveStatus {
         unawaited(clear(order: order, dismissImmediately: true));
       });
     }
-    final eta = order.eta?.toUtc();
+    final eta =
+        (order.usesDelivery
+                ? order.etaMaxAt ?? order.estimatedDeliveryAt
+                : order.eta)
+            ?.toUtc();
     final payload = <String, dynamic>{
       'orderId': order.id,
       'orderNumber': order.number,

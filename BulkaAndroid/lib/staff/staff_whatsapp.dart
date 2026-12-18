@@ -241,12 +241,12 @@ class _StaffWhatsAppState extends State<StaffWhatsApp> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => BulkaRefresh(
     onRefresh: _load,
     child: ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading) const BulkaLoading.wide(),
         if (_error != null) _StaffError(message: _error!, onRetry: _load),
         if (!widget.conversationOnly) ...[
           Card(
@@ -741,7 +741,7 @@ class _StaffWhatsAppConversationState extends State<StaffWhatsAppConversation> {
               ],
             ),
           Expanded(
-            child: RefreshIndicator(
+            child: BulkaRefresh(
               onRefresh: _load,
               child: ListView.builder(
                 controller: _scroll,
@@ -883,7 +883,7 @@ class _StaffWhatsAppConversationState extends State<StaffWhatsAppConversation> {
                           ? const SizedBox(
                               width: 20,
                               height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: BulkaLoading(),
                             )
                           : const Icon(Icons.send_outlined),
                     ),
@@ -1071,7 +1071,7 @@ class _StaffVoiceRecorderState extends State<StaffVoiceRecorder>
               _error!,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy) const BulkaLoading.wide(),
         ],
       ),
       actions: [

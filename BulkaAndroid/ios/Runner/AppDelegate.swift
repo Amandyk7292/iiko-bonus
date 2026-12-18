@@ -40,7 +40,7 @@ struct BulkaOrderActivityAttributes: ActivityAttributes {
     GeneratedPluginRegistrant.register(with: self)
     if let controller = window?.rootViewController as? FlutterViewController {
       if !UIAccessibility.isReduceMotionEnabled, let window = window {
-        // The system storyboard already displays the closed wrapper.
+        // The storyboard and Flutter use the same gold background.
         // Keep just one cover as Flutter starts underneath it.
         controller.splashScreenView = nil
         let cover = BulkaOpeningView(frame: window.bounds)
@@ -304,30 +304,27 @@ struct BulkaOrderActivityAttributes: ActivityAttributes {
 private final class BulkaOpeningView: UIView {
   private let gold = UIImageView(image: UIImage(named: "wrap_gold"))
   private let logo = UIImageView(image: UIImage(named: "wrap_logo"))
-  private let upper = UIImageView(image: UIImage(named: "wrap_top"))
-  private let lower = UIImageView(image: UIImage(named: "wrap_bottom"))
   private var opened = false
   private var pending: (() -> Void)?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
-    backgroundColor = UIColor(red: 1, green: 0.76, blue: 0.22, alpha: 1)
-    for layer in [gold, logo, upper, lower] { addSubview(layer) }
-    lower.transform = CGAffineTransform(rotationAngle: .pi)
+    backgroundColor = UIColor(red: 1, green: 194/255, blue: 56/255, alpha: 1)
+    addSubview(gold)
+    addSubview(logo)
     logo.contentMode = .scaleAspectFit
+    logo.alpha = 0
+    logo.transform = CGAffineTransform(rotationAngle: -.pi / 36).scaledBy(x: 0.64, y: 0.64)
   }
+
   required init?(coder: NSCoder) { fatalError("Programmatic view") }
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    let w = bounds.width, h = bounds.height
-    let width = min(340, w * 0.595)
     gold.frame = bounds
-    logo.frame = CGRect(x: (w-width)/2, y: (h-width*0.48)*0.435, width: width, height: width*0.48)
-    upper.bounds = CGRect(x: 0, y: 0, width: w, height: h*0.54)
-    lower.bounds = upper.bounds
-    upper.center = CGPoint(x: w/2, y: h*0.27)
-    lower.center = CGPoint(x: w/2, y: h*0.73)
+    let width = min(340, bounds.width * 0.60)
+    logo.bounds = CGRect(x: 0, y: 0, width: width, height: width * 0.48)
+    logo.center = CGPoint(x: bounds.midX, y: bounds.height * 0.44 + width * 0.24)
   }
 
   func openWhenActive() {
@@ -343,24 +340,19 @@ private final class BulkaOpeningView: UIView {
     NotificationCenter.default.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
     guard superview != nil else { return }
     layoutIfNeeded()
-    let dy = bounds.height * 0.42
-    UIView.animate(withDuration: 1.35, delay: 0, options: [.curveEaseInOut], animations: {
-      self.upper.transform = CGAffineTransform(translationX: 0, y: -dy)
-      self.lower.transform = CGAffineTransform(translationX: 0, y: dy).rotated(by: .pi)
-    }, completion: { _ in
+    let timing = UICubicTimingParameters(controlPoint1: CGPoint(x: 0.42, y: 0),
+                                         controlPoint2: CGPoint(x: 0.24, y: 1))
+    let stamp = UIViewPropertyAnimator(duration: 1.1, timingParameters: timing)
+    stamp.addAnimations {
+      self.logo.alpha = 1
+      self.logo.transform = .identity
+    }
+    stamp.addCompletion { _ in
       self.opened = true
-      if self.pending == nil {
-        let pulse = CABasicAnimation(keyPath: "transform.scale")
-        pulse.fromValue = 1
-        pulse.toValue = 1.045
-        pulse.duration = 0.55
-        pulse.autoreverses = true
-        pulse.repeatCount = .infinity
-        self.logo.layer.add(pulse, forKey: "loading")
-      }
       self.pending?()
       self.pending = nil
-    })
+    }
+    stamp.startAnimation()
   }
 
   func releaseWhenReady(_ completion: @escaping () -> Void) {

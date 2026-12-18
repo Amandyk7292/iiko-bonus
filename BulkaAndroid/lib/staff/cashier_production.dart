@@ -247,24 +247,30 @@ Widget _productionProductRow(
     onChanged: enabled && product.selectable
         ? (value) => onChanged(value ?? false)
         : null,
-    title: _ProductionWords(product.name),
-    subtitle: Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
+    title: Row(
+      children: [
+        _DeskPhoto(product.id, size: 42),
+        Expanded(child: _ProductionWords(product.name)),
+        const SizedBox(width: 6),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 85),
+          child: Text(
             '+${_cashierQuantity(product.quantity)} ${product.unit}',
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          if (!product.selectable)
-            Text(
-              _productionReason(product.reason, product.reasonCode),
-              style: Theme.of(context).textTheme.bodySmall,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: _deskGreen,
             ),
-        ],
-      ),
+          ),
+        ),
+      ],
     ),
+    subtitle: product.selectable
+        ? null
+        : Text(
+            _productionReason(product.reason, product.reasonCode),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
   ),
 );
 

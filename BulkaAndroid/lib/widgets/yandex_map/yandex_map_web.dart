@@ -24,6 +24,7 @@ class YandexMapView extends StatefulWidget {
     this.onBranchTap,
     this.directoryMode = false,
     this.trackingPoints = const [],
+    this.overlayControls = false,
     this.language = 'ru',
     this.onTap,
     this.onCameraChanged,
@@ -47,6 +48,7 @@ class YandexMapView extends StatefulWidget {
   final LatLng? viewerLocation;
   final bool directoryMode;
   final List<YandexTrackingPoint> trackingPoints;
+  final bool overlayControls;
   final String language;
   final ValueChanged<String>? onBranchTap;
 
@@ -179,7 +181,7 @@ class _YandexMapViewState extends State<YandexMapView> {
         : 'preview',
     // Web cannot overlay Flutter controls reliably above an iframe, so the
     // map document owns the controls in this implementation.
-    'showControls': true,
+    'showControls': !widget.overlayControls,
     'trackingPoints': widget.trackingPoints
         .map((point) => point.toPayload())
         .toList(),

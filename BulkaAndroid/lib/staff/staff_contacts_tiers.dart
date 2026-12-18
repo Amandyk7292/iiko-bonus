@@ -327,7 +327,7 @@ class _StaffContactsTiersState extends State<StaffContactsTiers> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => BulkaRefresh(
     onRefresh: _load,
     child: ListView(
       padding: const EdgeInsets.all(18),
@@ -338,7 +338,7 @@ class _StaffContactsTiersState extends State<StaffContactsTiers> {
           label: Text(staffText('Добавить', 'Қосу', 'Add')),
         ),
         const SizedBox(height: 18),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading) const BulkaLoading.wide(),
         if (_error != null) _StaffError(message: _error!, onRetry: _load),
         for (final (index, row) in _rows.indexed)
           Card(

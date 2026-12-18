@@ -560,9 +560,7 @@ class _QrDialogState extends State<QrDialog> with WidgetsBindingObserver {
                                                 alignment: Alignment.center,
                                                 child:
                                                     _token == null && !_failed
-                                                    ? const CircularProgressIndicator(
-                                                        color: _bulkaYellow,
-                                                      )
+                                                    ? const BulkaLoading(color: _bulkaYellow)
                                                     : _failed
                                                     ? SingleChildScrollView(
                                                         child: Column(
@@ -870,7 +868,7 @@ class _QrDialogState extends State<QrDialog> with WidgetsBindingObserver {
             )
           : const SizedBox.square(
               dimension: 22,
-              child: CircularProgressIndicator(strokeWidth: 2, color: _ink),
+              child: BulkaLoading(color: _ink),
             ),
     );
   }

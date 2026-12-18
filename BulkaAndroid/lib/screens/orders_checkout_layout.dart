@@ -36,7 +36,7 @@ extension _CheckoutScreenLayout on _CheckoutScreenState {
         ],
       ),
       body: !_preferencesReady
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: BulkaLoading())
           : SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
               child: Column(
@@ -187,7 +187,7 @@ extension _CheckoutScreenLayout on _CheckoutScreenState {
                   ? const SizedBox(
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: BulkaLoading(),
                     )
                   : FittedBox(
                       fit: BoxFit.scaleDown,

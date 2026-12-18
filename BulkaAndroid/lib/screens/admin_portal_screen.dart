@@ -148,17 +148,6 @@ class _AdminPortalScreenState extends State<AdminPortalScreen>
           ),
           const SizedBox(width: 4),
         ],
-        bottom: showProgress
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(3),
-                child: LinearProgressIndicator(
-                  minHeight: 3,
-                  value: _progress > 0 ? _progress / 100 : null,
-                  backgroundColor: colors.cardBorder,
-                  color: colors.brandGold,
-                ),
-              )
-            : null,
       ),
       body: SafeArea(
         top: false,
@@ -205,6 +194,7 @@ class _AdminPortalScreenState extends State<AdminPortalScreen>
                 onRetry: _retry,
                 onOpenBrowser: () => _openExternal(widget.initialUri),
               ),
+            if (showProgress) const Positioned(top: 10, left: 0, right: 0, child: IgnorePointer(child: BulkaLoading())),
           ],
         ),
       ),

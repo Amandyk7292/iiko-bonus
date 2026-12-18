@@ -106,7 +106,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
           }
           final receipt = snapshot.data;
           if (receipt == null) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: BulkaLoading());
           }
           return ListView(
             padding: const EdgeInsets.fromLTRB(13, 6, 13, 28),

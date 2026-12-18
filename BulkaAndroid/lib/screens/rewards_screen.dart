@@ -650,7 +650,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
                       _GiftQuestions(onShowIntro: _showIntro),
                       const SizedBox(height: 16),
                     ],
-                    if (_loading && _tab != 0) const LinearProgressIndicator(),
+                    if (_loading && _tab != 0) const BulkaLoading.wide(),
                     if (_loadFailed)
                       TextButton(
                         onPressed: _load,
@@ -3605,7 +3605,7 @@ class _PayOptionsState extends State<_CertificatePayOptions> {
           ),
           const SizedBox(height: 8),
           if (loading)
-            const LinearProgressIndicator(color: _bulkaYellow)
+            const BulkaLoading.wide(color: _bulkaYellow)
           else ...[
             for (final c in cards)
               row(

@@ -326,7 +326,7 @@ class _BulkaPermissionGateState extends State<BulkaPermissionGate> {
                             notifications: false,
                             granted: _location,
                           ),
-                          if (_busy || _saving) const LinearProgressIndicator(),
+                          if (_busy || _saving) const BulkaLoading.wide(),
                           if (_error != null)
                             Padding(
                               padding: const EdgeInsets.all(12),

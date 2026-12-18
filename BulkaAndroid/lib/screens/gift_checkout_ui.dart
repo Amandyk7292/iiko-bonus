@@ -57,10 +57,7 @@ class _GiftActionButton extends StatelessWidget {
               child: busy
                   ? const SizedBox.square(
                       dimension: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 1.6,
-                        color: _giftInk,
-                      ),
+                      child: BulkaLoading(color: _giftInk),
                     )
                   : Text(
                       label.toUpperCase(),

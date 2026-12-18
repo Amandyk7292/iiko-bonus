@@ -27,7 +27,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
             return const Column(
               children: [
                 _InviteHeader(),
-                Expanded(child: Center(child: CircularProgressIndicator())),
+                Expanded(child: Center(child: BulkaLoading())),
               ],
             );
           }
@@ -702,7 +702,7 @@ class _ReferralHistoryState extends State<_ReferralHistory> {
           child: Text('referral_retry'.tr),
         ),
       ],
-      if (_loading) const Center(child: CircularProgressIndicator()),
+      if (_loading) const Center(child: BulkaLoading()),
       if (!_loading &&
           !_failed &&
           _history != null &&

@@ -11,10 +11,100 @@ class TrackingApi extends BulkaApiClient {
   Stream<Map<String, dynamic>> get customerEvents => const Stream.empty();
 }
 
+class LinkedTrackingApi extends TrackingApi {
+  @override
+  Future<List<CustomerOrder>> getCustomerOrders({
+    bool completed = false,
+  }) async => [trackingPreviewOrder()];
+  @override
+  Future<CustomerOrder> getCustomerOrder(String id) async =>
+      trackingPreviewOrder();
+}
+
 void main() {
   setUp(() {
     appLanguageNotifier.value = 'ru';
     SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets(
+    'active delivery opens the map directly and Back returns to details',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildBulkaTheme(),
+          home: CustomerOrdersScreen(
+            api: LinkedTrackingApi(),
+            initialOrderId: trackingPreviewOrder().id,
+            initialTracking: true,
+          ),
+        ),
+      );
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(
+        tester.widget<OrderTrackingMap>(find.byType(OrderTrackingMap)).expanded,
+        isTrue,
+      );
+      expect(find.byTooltip('Приблизить'), findsOneWidget);
+      expect(find.byTooltip('Отдалить'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pump();
+      expect(find.text('Отследить курьера'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('full tracking screen uses fresh GPS and only phone contact', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final order = CustomerOrder.fromJson({
+      ...trackingPreviewOrder().toJson(),
+      'deliveryStatus': 'en_route',
+      'courier': {
+        'id': 'demo',
+        'name': 'Алихан',
+        'latitude': 43.68,
+        'longitude': 51.14,
+        'phone': '+77000000000',
+        'locationUpdatedAt': DateTime.now().toUtc().toIso8601String(),
+      },
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildBulkaTheme(),
+        home: OrderDetailsScreen(
+          api: TrackingApi(),
+          initialOrder: order,
+          refreshOnOpen: false,
+          onRepeat: (_) async {},
+          onOrderChanged: (_) {},
+        ),
+      ),
+    );
+    final button = find.text('Отследить курьера');
+    await tester.scrollUntilVisible(button, 100);
+    await tester.tap(button);
+    await tester.pump();
+    final map = tester.widget<OrderTrackingMap>(find.byType(OrderTrackingMap));
+    expect(map.expanded, isTrue);
+    expect(map.points.where((p) => p.showRoute).single.kind, 'courier');
+    expect(find.byTooltip('Позвонить'), findsOneWidget);
+    expect(find.byIcon(Icons.chat_outlined), findsNothing);
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    expect(find.text('Отследить курьера'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('tracking opens the map even without a provider link', (
@@ -67,6 +157,7 @@ void main() {
         ('delivery', 'unassigned'),
         ('delivery', 'assigned'),
         ('delivery', 'picked_up'),
+        ('delivery', 'in_transit'),
         ('pickup', 'unassigned'),
       ]) {
         await OrderLiveStatus.sync(
@@ -83,12 +174,14 @@ void main() {
       expect(updates.map((item) => item['status']), [
         'Заказ готов, ждём курьера',
         'Курьер едет за вашим заказом',
-        'Курьер везёт ваш заказ',
+        'Курьер в пути',
+        'Курьер в пути',
         'Готов',
       ]);
       expect(updates.map((item) => item['orderStatus']), [
         'delivery_ready',
         'courier_collecting',
+        'delivery_ready',
         'delivery_ready',
         'ready',
       ]);

@@ -36,27 +36,25 @@ class _CartProductRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox.square(
-                dimension: 72,
-                child: ColoredBox(
-                  color: colors.disabledSurface,
-                  child: ExcludeSemantics(
-                    child: _NetworkImage(
-                      url: item.imageUrl.trim(),
-                      photo: true,
-                      fit: BoxFit.cover,
-                      errorPlaceholder: Icon(
-                        Icons.bakery_dining_outlined,
-                        color: colors.mutedText,
+            if (item.imageUrl.trim().isNotEmpty) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox.square(
+                  dimension: 72,
+                  child: ColoredBox(
+                    color: colors.disabledSurface,
+                    child: ExcludeSemantics(
+                      child: _NetworkImage(
+                        url: item.imageUrl.trim(),
+                        photo: true,
+                        fit: BoxFit.cover,
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

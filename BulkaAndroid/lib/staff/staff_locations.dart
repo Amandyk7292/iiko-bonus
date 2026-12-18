@@ -166,7 +166,7 @@ class _StaffLocationsState extends State<StaffLocations> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => BulkaRefresh(
     onRefresh: _load,
     child: ListView(
       padding: const EdgeInsets.all(18),
@@ -197,7 +197,7 @@ class _StaffLocationsState extends State<StaffLocations> {
           },
           onChanged: (value) => setState(() => _city = value),
         ),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading) const BulkaLoading.wide(),
         if (_error != null) _StaffError(message: _error!, onRetry: _load),
         for (final row in _locations.where(
           (row) => _city.isEmpty || row['city'] == _city,

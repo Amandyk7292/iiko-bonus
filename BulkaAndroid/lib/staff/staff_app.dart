@@ -279,7 +279,7 @@ class _NativeStaffAppState extends State<NativeStaffApp> {
     if (_restoring) {
       return Scaffold(
         appBar: AppBar(),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const Center(child: BulkaLoading()),
       );
     }
     if (_error != null) {

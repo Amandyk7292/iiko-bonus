@@ -196,7 +196,7 @@ class _FamilyQrWidgetState extends State<FamilyQrWidget>
                       ),
                     )
                   : _loading
-                  ? const CircularProgressIndicator()
+                  ? const BulkaLoading()
                   : const Icon(
                       Icons.qr_code_2_rounded,
                       size: 80,

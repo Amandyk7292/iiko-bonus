@@ -521,7 +521,7 @@ class _StaffMenuState extends State<StaffMenu> {
                   row['parentGroup'] == _category),
         )
         .toList();
-    return RefreshIndicator(
+    return BulkaRefresh(
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(18),
@@ -606,7 +606,7 @@ class _StaffMenuState extends State<StaffMenu> {
                   ),
               ],
             ),
-          if (_loading) const LinearProgressIndicator(),
+          if (_loading) const BulkaLoading.wide(),
           if (_error != null) _StaffError(message: _error!, onRetry: _load),
           for (final row in rows.take(_visible))
             Card(

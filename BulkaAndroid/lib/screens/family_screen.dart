@@ -292,8 +292,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
       ),
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : RefreshIndicator(
+            ? const Center(child: BulkaLoading())
+            : BulkaRefresh(
                 onRefresh: _load,
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -316,7 +316,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                                   child: Text('retry_btn'.tr),
                                 ),
                             ],
-                            if (_working) const LinearProgressIndicator(),
+                            if (_working) const BulkaLoading.wide(),
                             if (_family != null) ...[
                               _FamilyOverviewBonus(
                                 balance: _asDouble(_family!['sharedBalance']),

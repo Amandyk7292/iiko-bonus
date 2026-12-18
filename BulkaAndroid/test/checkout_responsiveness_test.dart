@@ -205,7 +205,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('continue_btn'.tr), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(BulkaLoading), findsNothing);
     waiting.complete([]);
     await tester.pumpAndSettle();
     expect(find.text('checkout_no_time_slots'.tr), findsOneWidget);
@@ -382,7 +382,7 @@ void main() {
     expect(
       find.descendant(
         of: _apply,
-        matching: find.byType(CircularProgressIndicator),
+        matching: find.byType(BulkaLoading),
       ),
       findsNothing,
     );

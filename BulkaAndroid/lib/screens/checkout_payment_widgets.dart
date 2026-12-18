@@ -407,10 +407,7 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
           children: [
             SizedBox.square(
               dimension: 24,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.2,
-                color: colors.brandGold,
-              ),
+              child: BulkaLoading(color: colors.brandGold),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -522,7 +519,7 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
                 trailing: _adding
                     ? const SizedBox.square(
                         dimension: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: BulkaLoading(),
                       )
                     : Icon(
                         Icons.keyboard_arrow_down_rounded,
@@ -587,10 +584,7 @@ class _CheckoutSavedCardsPanelState extends State<_CheckoutSavedCardsPanel> {
                           (widget.available == null || _loading)))
                     SizedBox.square(
                       dimension: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: colors.brandGold,
-                      ),
+                      child: BulkaLoading(color: colors.brandGold),
                     )
                   else
                     Icon(

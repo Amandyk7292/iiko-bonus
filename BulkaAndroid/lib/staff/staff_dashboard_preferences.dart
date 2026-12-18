@@ -207,7 +207,7 @@ class _StaffTemplatesState extends State<StaffTemplates> {
     body: ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        if (_busy) const LinearProgressIndicator(),
+        if (_busy) const BulkaLoading.wide(),
         if (_error != null) Text(_error!),
         for (final (index, item) in _templates.indexed)
           Card(

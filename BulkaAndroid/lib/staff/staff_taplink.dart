@@ -793,7 +793,7 @@ class _StaffTaplinkState extends State<StaffTaplink> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(18),
     children: [
-      if (_busy) const LinearProgressIndicator(),
+      if (_busy) const BulkaLoading.wide(),
       if (_error != null)
         Text(
           _error!,

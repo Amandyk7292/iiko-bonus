@@ -467,6 +467,7 @@ class _StaffKitchenState extends State<StaffKitchen>
   }
 
   Widget _ticket(Map<String, dynamic> order) {
+    final desk = _CashierScope.active(context);
     final status = '${order['kitchenStatus']}';
     final promised = DateTime.tryParse('${order['promisedReadyAt']}');
     final late =
@@ -515,39 +516,80 @@ class _StaffKitchenState extends State<StaffKitchen>
                   '${staffText('Курьер на карте', 'Картадағы курьер', 'Courier location')} · ${_time(courier?['locationUpdatedAt'])}',
                 ),
               ),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: 12,
-              runSpacing: 6,
-              children: [
-                Text(
-                  '№${order['number']}',
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w600,
+            if (desk) ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '№${order['number']}',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                Chip(
-                  avatar: Icon(
+                  Text(
+                    _time(order['createdAt']),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  _deskStatus(_label(status), status),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Icon(
                     delivery
                         ? Icons.delivery_dining_outlined
                         : Icons.shopping_bag_outlined,
-                    size: 18,
+                    size: 17,
                   ),
-                  label: Text(
-                    delivery
-                        ? staffText('Доставка', 'Жеткізу', 'Delivery')
-                        : staffText('Самовывоз', 'Алып кету', 'Pickup'),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      staffStatus(delivery ? 'delivery' : 'pickup'),
+                      style: const TextStyle(fontSize: 13),
+                    ),
                   ),
-                ),
-              ],
-            ),
-            Text(
-              '${order['branch'] ?? ''}',
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 4),
-            Text('${_label(status)} · ${_time(order['createdAt'])}'),
+                ],
+              ),
+            ] else ...[
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 12,
+                runSpacing: 6,
+                children: [
+                  Text(
+                    '№${order['number']}',
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Chip(
+                    avatar: Icon(
+                      delivery
+                          ? Icons.delivery_dining_outlined
+                          : Icons.shopping_bag_outlined,
+                      size: 18,
+                    ),
+                    label: Text(
+                      delivery
+                          ? staffText('Доставка', 'Жеткізу', 'Delivery')
+                          : staffText('Самовывоз', 'Алып кету', 'Pickup'),
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                '${order['branch'] ?? ''}',
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              const SizedBox(height: 4),
+              Text('${_label(status)} · ${_time(order['createdAt'])}'),
+            ],
             StaffDeliveryResolutionNotice(
               order: order,
               saving: busy,
@@ -581,15 +623,23 @@ class _StaffKitchenState extends State<StaffKitchen>
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (desk)
+                      _DeskPhoto(
+                        '${item['productId'] ?? item['product_id'] ?? item['id'] ?? ''}',
+                        url: '${item['imageUrl'] ?? item['image_url'] ?? ''}',
+                        size: 44,
+                      ),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             '${item['name'] ?? ''}',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
+                            style: TextStyle(
+                              fontSize: desk ? 14 : 16,
+                              fontWeight: desk
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
                             ),
                           ),
                           if (_asString(item['optionSummary']).isNotEmpty)
@@ -660,7 +710,7 @@ class _StaffKitchenState extends State<StaffKitchen>
                 child: busy
                     ? const SizedBox.square(
                         dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: BulkaLoading(),
                       )
                     : Text(
                         _action(next, delivery),
@@ -681,6 +731,8 @@ class _StaffKitchenState extends State<StaffKitchen>
 
   @override
   Widget build(BuildContext context) {
+    final desk = _CashierScope.active(context);
+    const filters = ['all', 'queued', 'preparing', 'ready'];
     final queued = _orders.where(_awaitingAcceptance).length;
     final visible = _orders
         .where(
@@ -693,7 +745,7 @@ class _StaffKitchenState extends State<StaffKitchen>
               ].join(' ').toLowerCase().contains(_search.toLowerCase()),
         )
         .toList();
-    return RefreshIndicator(
+    return BulkaRefresh(
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(18),
@@ -792,7 +844,7 @@ class _StaffKitchenState extends State<StaffKitchen>
             ],
           ),
           const SizedBox(height: 10),
-          if (queued > 0)
+          if (queued > 0 && !desk)
             Container(
               margin: const EdgeInsets.symmetric(vertical: 12),
               padding: const EdgeInsets.all(16),
@@ -818,65 +870,93 @@ class _StaffKitchenState extends State<StaffKitchen>
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              for (final status in ['queued', 'preparing', 'ready'])
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(right: status == 'ready' ? 0 : 8),
-                    child: Semantics(
-                      button: true,
-                      selected: _status == status,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => setState(() => _status = status),
-                        child: AnimatedContainer(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 180),
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 14,
-                            horizontal: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: _status == status
-                                  ? const Color(0xFFAC8750)
-                                  : const Color(0xFFECE6DF),
+          if (desk) ...[
+            _DeskTabs(
+              [for (final f in filters) _label(f)],
+              filters.indexOf(_status),
+              (index) => setState(() => _status = filters[index]),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '${staffText('Очередь', 'Кезек', 'Queue')} · ${visible.length}',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (queued > 0)
+                  _deskStatus(
+                    '${staffText('Новые', 'Жаңа', 'New')} · $queued',
+                    'queued',
+                  ),
+              ],
+            ),
+          ] else
+            Row(
+              children: [
+                for (final status in ['queued', 'preparing', 'ready'])
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        right: status == 'ready' ? 0 : 8,
+                      ),
+                      child: Semantics(
+                        button: true,
+                        selected: _status == status,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => setState(() => _status = status),
+                          child: AnimatedContainer(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 180),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                              horizontal: 6,
                             ),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                '${_orders.where((row) => _displayStatus(row) == status).length}',
-                                style: const TextStyle(
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF55301D),
-                                ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: _status == status
+                                    ? const Color(0xFFAC8750)
+                                    : const Color(0xFFECE6DF),
                               ),
-                              const SizedBox(height: 7),
-                              Text(
-                                _label(status),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  '${_orders.where((row) => _displayStatus(row) == status).length}',
+                                  style: const TextStyle(
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF55301D),
+                                  ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 7),
+                                Text(
+                                  _label(status),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            ),
           const SizedBox(height: 12),
-          if (_loading) const LinearProgressIndicator(),
+          if (_loading) const BulkaLoading.wide(),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),

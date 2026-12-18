@@ -8,18 +8,21 @@ String get yandexMapUrl => '$bulkaApiBaseUrl/maps/yandex';
 class YandexTrackingPoint {
   const YandexTrackingPoint({
     required this.kind,
+    this.showRoute = false,
     required this.point,
     required this.label,
     required this.address,
   });
 
   final String kind;
+  final bool showRoute;
   final LatLng point;
   final String label;
   final String address;
 
   Map<String, Object?> toPayload() => {
     'kind': kind,
+    if (showRoute) 'showRoute': true,
     'point': [point.latitude, point.longitude],
     'label': label,
     'address': address,

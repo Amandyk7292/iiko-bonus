@@ -30,7 +30,7 @@ class NativeLaunchArtwork extends StatefulWidget {
   const NativeLaunchArtwork({this.holdFirstFrame = false, super.key});
 
   static const asset = 'assets/brand/wrapper-start.png';
-  static const background = Color(0xFFFFB329);
+  static const background = Color(0xFFFFC238);
   final bool holdFirstFrame;
 
   @override
@@ -330,16 +330,16 @@ class _BulkaLaunchWrapperState extends State<BulkaLaunchWrapper>
         (defaultTargetPlatform == TargetPlatform.iOS && await _nativeOpening());
     if (!mounted || _done) return;
     if (nativeOpening) {
-      _motion.repeat(min: .46, max: .47, period: const Duration(seconds: 1));
+      _motion.value = .46;
     }
     bool failed = false;
     final binding = WidgetsBinding.instance;
-    if (widget.opened) binding.deferFirstFrame();
+    binding.deferFirstFrame();
     try {
       await Future.wait([
         for (final image in [
           _NativeLaunchArtworkState._logo,
-          _NativeLaunchArtworkState._pattern,
+          const AssetImage(NativeLaunchArtwork.asset),
         ])
           precacheImage(image, context, onError: (_, _) => failed = true),
       ]).timeout(
@@ -350,7 +350,7 @@ class _BulkaLaunchWrapperState extends State<BulkaLaunchWrapper>
         },
       );
     } finally {
-      if (widget.opened) binding.allowFirstFrame();
+      binding.allowFirstFrame();
     }
     if (!mounted || _done) return;
     if (failed && !nativeOpening) {
@@ -371,7 +371,7 @@ class _BulkaLaunchWrapperState extends State<BulkaLaunchWrapper>
     if (nativeOpening) {
       if (!widget.opened) await WidgetsBinding.instance.endOfFrame;
       if (!mounted || _done) return;
-      if (!widget.opened)
+      if (!widget.opened) {
         try {
           await _launch
               .invokeMethod<void>('release')
@@ -379,11 +379,15 @@ class _BulkaLaunchWrapperState extends State<BulkaLaunchWrapper>
         } catch (_) {
           // The native window also has an independent fallback timeout.
         }
+      }
       if (!mounted || _done) return;
     } else {
-      await _motion.animateTo(.46, duration: const Duration(milliseconds: 1350));
+      await _motion.animateTo(
+        .46,
+        duration: const Duration(milliseconds: 1100),
+      );
       if (mounted && !_done) {
-        _motion.repeat(min: .46, max: .47, period: const Duration(seconds: 1));
+        _motion.value = .46;
       }
     }
     if (!mounted || _done) return;
@@ -402,14 +406,11 @@ class _BulkaLaunchWrapperState extends State<BulkaLaunchWrapper>
   void _reveal() {
     if (!_opened || _pending != 0 || _closing || _done) return;
     _closing = true;
-    _motion
-        .animateTo(
-          1,
-          duration: const Duration(milliseconds: 650),
-        )
-        .then((_) {
-          if (mounted) setState(() => _done = true);
-        });
+    _motion.animateTo(1, duration: const Duration(milliseconds: 1090)).then((
+      _,
+    ) {
+      if (mounted) setState(() => _done = true);
+    });
   }
 
   @override
@@ -434,122 +435,58 @@ class _BulkaLaunchWrapperState extends State<BulkaLaunchWrapper>
                 child: AnimatedBuilder(
                   animation: _motion,
                   builder: (context, _) {
-                    final opening = Curves.easeInOut.transform(
-                      min(1.0, _motion.value * 2.2),
+                    const curve = Cubic(.42, 0, .24, 1);
+                    final t = curve.transform(
+                      (_motion.value / .46).clamp(0.0, 1.0),
                     );
-                    final exit = Curves.easeInOut.transform(
-                      max(0.0, _motion.value * 2 - 1),
+                    final elapsed =
+                        max(0.0, (_motion.value - .46) / .54) * 1090;
+                    final fade = curve.transform(
+                      ((elapsed - 440) / 650).clamp(0.0, 1.0),
                     );
-                    return LayoutBuilder(
-                      builder: (context, box) {
-                        final h = box.maxHeight;
-                        final wave =
-                            sin(
-                              (DateTime.now().millisecondsSinceEpoch % 1800) *
-                                  pi /
-                                  900,
-                            ) *
-                            opening *
-                            (1 - exit);
-                        final shift =
-                            h * (.42 * opening + .024 * wave + .15 * exit);
-                        return Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ClipPath(
-                              clipper: _WrapperSplit(exit),
-                              child: const RepaintBoundary(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        Color(0xffffda71),
-                                        Color(0xffffc137),
-                                        Color(0xffffb300),
-                                      ],
-                                    ),
-                                    image: DecorationImage(
-                                      image: _NativeLaunchArtworkState._pattern,
-                                      repeat: ImageRepeat.repeat,
-                                      fit: BoxFit.none,
-                                      scale: 1.9,
-                                      opacity: .16,
-                                    ),
-                                  ),
-                                ),
+                    final ink = curve.transform(
+                      ((elapsed - 350) / 410).clamp(0.0, 1.0),
+                    );
+                    return Opacity(
+                      opacity: 1 - fade,
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          final width = min(340.0, box.maxWidth * .6);
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              const ColoredBox(
+                                color: NativeLaunchArtwork.background,
                               ),
-                            ),
-                            Align(
-                              alignment: const Alignment(0, -.13),
-                              child: Opacity(
-                                opacity: 1 - (exit * 3).clamp(0.0, 1.0),
-                                child: Transform.scale(
-                                  scale: 1 + .045 * wave,
-                                  child: Image(
-                                    image: _NativeLaunchArtworkState._logo,
-                                    width: min(340.0, box.maxWidth * .595),
-                                    excludeFromSemantics: true,
-                                  ),
-                                ),
+                              const Image(
+                                image: AssetImage(NativeLaunchArtwork.asset),
+                                fit: BoxFit.fill,
+                                excludeFromSemantics: true,
                               ),
-                            ),
-                            for (final top in [true, false])
                               Positioned(
-                                left: 0,
-                                right: 0,
-                                height: h * .54,
-                                top: top ? -shift : null,
-                                bottom: top ? null : -shift,
-                                child: RotatedBox(
-                                  quarterTurns: top ? 0 : 2,
-                                  child: RepaintBoundary(
-                                    child: ClipPath(
-                                      clipper: const _WrapperTeeth(),
-                                      child: DecoratedBox(
-                                        decoration: top
-                                            ? const BoxDecoration(
-                                                color: Color(0xff782b0e),
-                                                image: DecorationImage(
-                                                  image:
-                                                      _NativeLaunchArtworkState
-                                                          ._pattern,
-                                                  repeat: ImageRepeat.repeat,
-                                                  fit: BoxFit.none,
-                                                  scale: 1.9,
-                                                  opacity: .17,
-                                                ),
-                                              )
-                                            : const BoxDecoration(
-                                                color: Color(0xfffaf1e2),
-                                              ),
-                                        child: top
-                                            ? null
-                                            : Stack(
-                                                children: [
-                                                  for (int i = 0; i < 7; i++)
-                                                    Positioned(
-                                                      bottom: 23 + i * 7.0,
-                                                      left: 0,
-                                                      right: 0,
-                                                      height: 1.5,
-                                                      child: const ColoredBox(
-                                                        color: Color(
-                                                          0xfff8cf84,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
+                                left: (box.maxWidth - width) / 2,
+                                top: box.maxHeight * .44,
+                                width: width,
+                                height: width * .48,
+                                child: Opacity(
+                                  opacity: t * (1 - ink),
+                                  child: Transform.rotate(
+                                    angle: -(1 - t) * pi / 36,
+                                    child: Transform.scale(
+                                      scale: .64 + .36 * t,
+                                      child: const Image(
+                                        image: _NativeLaunchArtworkState._logo,
+                                        fit: BoxFit.contain,
+                                        excludeFromSemantics: true,
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                          ],
-                        );
-                      },
+                            ],
+                          );
+                        },
+                      ),
                     );
                   },
                 ),
@@ -559,48 +496,4 @@ class _BulkaLaunchWrapperState extends State<BulkaLaunchWrapper>
         ),
     ],
   );
-}
-
-class _WrapperTeeth extends CustomClipper<Path> {
-  const _WrapperTeeth();
-  @override
-  Path getClip(Size s) {
-    final p = Path()..lineTo(0, s.height - 12);
-    for (int i = 1; i <= 36; i++) {
-      p.lineTo(
-        i * s.width / 36,
-        s.height - (i.isOdd ? 0 : 12) - 3 * (1 + cos(i * .6)),
-      );
-    }
-    return p
-      ..lineTo(s.width, 0)
-      ..close();
-  }
-
-  @override
-  bool shouldReclip(_WrapperTeeth old) => false;
-}
-
-class _WrapperSplit extends CustomClipper<Path> {
-  const _WrapperSplit(this.t);
-  final double t;
-  @override
-  Path getClip(Size s) {
-    if (t == 0) return Path()..addRect(Offset.zero & s);
-    final p = Path();
-    for (final side in [-1, 1]) {
-      final y = s.height * (.5 + side * .5 * t);
-      final edge = side < 0 ? 0.0 : s.height;
-      p.moveTo(0, edge);
-      for (int i = 0; i <= 48; i++) {
-        p.lineTo(i * s.width / 48, y + sin(i * .26) * 5 * sin(pi * t));
-      }
-      p.lineTo(s.width, edge);
-      p.close();
-    }
-    return p;
-  }
-
-  @override
-  bool shouldReclip(_WrapperSplit old) => old.t != t;
 }

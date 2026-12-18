@@ -414,12 +414,12 @@ void main() {
     tester,
   ) async {
     const expectedTitles = {
-      'ru': 'Обновите Bulka',
-      'kk': 'Bulka қолданбасын жаңартыңыз',
+      'ru': 'Новая версия Bulka',
+      'kk': 'Bulka қолданбасының жаңа нұсқасы',
     };
     const expectedButtons = {
-      'ru': 'Обновить приложение',
-      'kk': 'Қолданбаны жаңарту',
+      'ru': 'Обновить в Google Play',
+      'kk': 'Google Play арқылы жаңарту',
     };
     final requirement = RequiredAppUpdate(
       currentVersion: '1.0.0',
@@ -429,21 +429,44 @@ void main() {
       ),
     );
 
-    for (final code in AppLang.supportedCodes) {
-      appLanguageNotifier.value = code;
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: Locale(code),
-          theme: buildBulkaTheme(),
-          home: RequiredAppUpdateScreen(
-            requirement: requirement,
-            onUpdate: () {},
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1;
+    var taps = 0;
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+      tester.view.physicalSize = platform == TargetPlatform.iOS
+          ? const Size(390, 844)
+          : const Size(320, 568);
+      for (final code in AppLang.supportedCodes) {
+        appLanguageNotifier.value = code;
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(code),
+            theme: buildBulkaTheme().copyWith(platform: platform),
+            home: RequiredAppUpdateScreen(
+              requirement: requirement,
+              onUpdate: () => taps++,
+            ),
           ),
-        ),
-      );
-      await tester.pump();
-      expect(find.text(expectedTitles[code]!), findsOneWidget);
-      expect(find.text(expectedButtons[code]!), findsOneWidget);
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(expectedTitles[code]!), findsOneWidget);
+        expect(
+          find.text(
+            expectedButtons[code]!.replaceAll(
+              'Google Play',
+              platform == TargetPlatform.iOS ? 'App Store' : 'Google Play',
+            ),
+          ),
+          findsOneWidget,
+        );
+        final before = taps;
+        await tester.tap(
+          find.byKey(const ValueKey('required-app-update-button')),
+        );
+        await tester.pumpAndSettle();
+        expect(taps, before + 1);
+      }
     }
     appLanguageNotifier.value = 'ru';
   });

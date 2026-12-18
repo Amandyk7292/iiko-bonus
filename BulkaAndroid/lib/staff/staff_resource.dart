@@ -130,7 +130,7 @@ class _StaffResourceState extends State<StaffResource> {
                   .contains(_search.toLowerCase()),
         )
         .toList();
-    return RefreshIndicator(
+    return BulkaRefresh(
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(18),
@@ -152,7 +152,7 @@ class _StaffResourceState extends State<StaffResource> {
             onChanged: (value) => setState(() => _search = value),
           ),
           const SizedBox(height: 16),
-          if (_loading) const LinearProgressIndicator(),
+          if (_loading) const BulkaLoading.wide(),
           if (_error != null) _StaffError(message: _error!, onRetry: _load),
           if (!_loading && rows.isEmpty)
             Padding(
@@ -523,7 +523,7 @@ class _StaffInventoryState extends State<StaffInventory> {
                   row['manualStop'] == true),
         )
         .toList();
-    return RefreshIndicator(
+    return BulkaRefresh(
       onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(18),
@@ -573,7 +573,7 @@ class _StaffInventoryState extends State<StaffInventory> {
                 staffText('Синхронизировать', 'Синхрондау', 'Synchronize'),
               ),
             ),
-          if (_loading) const LinearProgressIndicator(),
+          if (_loading) const BulkaLoading.wide(),
           if (_error != null) _StaffError(message: _error!, onRetry: _load),
           for (final row in rows)
             Card(

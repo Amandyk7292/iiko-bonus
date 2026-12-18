@@ -807,7 +807,7 @@ class _PersonalAccountScreenState extends State<PersonalAccountScreen>
       ),
       body: SafeArea(
         top: false,
-        child: RefreshIndicator(
+        child: BulkaRefresh(
           onRefresh: _refresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -889,9 +889,7 @@ class _PersonalAccountScreenState extends State<PersonalAccountScreen>
                                           alignment: Alignment.centerLeft,
                                           child: SizedBox.square(
                                             dimension: 32,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 3,
-                                            ),
+                                            child: BulkaLoading(),
                                           ),
                                         ),
                                 ),

@@ -60,37 +60,40 @@ class OrderTrackingMap extends StatelessWidget {
   const OrderTrackingMap({
     required this.points,
     required this.controller,
+    this.expanded = false,
     super.key,
   });
+  final bool expanded;
   final List<YandexTrackingPoint> points;
   final YandexMapController controller;
 
   @override
-  Widget build(BuildContext context) => points.isEmpty
-      ? const SizedBox.shrink()
-      : Column(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(BulkaRadii.control),
-              child: SizedBox(
-                height: 280,
-                child: YandexMapView(
-                  controller: controller,
-                  center: points.first.point,
-                  selectedPoint: null,
-                  trackingPoints: points,
-                  zoom: 15,
-                  branches: const [],
-                  semanticLabel: 'order_courier_live'.tr,
-                  unavailableLabel: 'map_unavailable'.tr,
-                  interactive: true,
-                  language: appLanguageNotifier.value,
-                ),
-              ),
-            ),
-            _TrackingPointLegend(points: points, controller: controller),
-          ],
-        );
+  Widget build(BuildContext context) {
+    if (points.isEmpty) return const SizedBox.shrink();
+    final map = YandexMapView(
+      controller: controller,
+      center: points.first.point,
+      selectedPoint: null,
+      trackingPoints: points,
+      overlayControls: expanded,
+      zoom: 15,
+      branches: const [],
+      semanticLabel: 'order_courier_live'.tr,
+      unavailableLabel: 'map_unavailable'.tr,
+      interactive: true,
+      language: appLanguageNotifier.value,
+    );
+    if (expanded) return SizedBox.expand(child: map);
+    return Column(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(BulkaRadii.control),
+          child: SizedBox(height: 280, child: map),
+        ),
+        _TrackingPointLegend(points: points, controller: controller),
+      ],
+    );
+  }
 }
 
 class _TrackingPointLegend extends StatelessWidget {
@@ -157,6 +160,249 @@ class _TrackingPointLegend extends StatelessWidget {
         onPressed: controller.fitTrackingPoints,
         icon: const Icon(Icons.center_focus_strong_rounded),
         label: Text('order_map_show_all'.tr),
+      ),
+    ],
+  );
+}
+
+const _deliveryInk = Color(0xff51270e);
+
+String _deliveryHeadline(CustomerOrder order) =>
+    const {'picked_up', 'en_route', 'in_transit'}.contains(order.deliveryStatus)
+    ? 'order_timeline_en_route'.tr
+    : customerOrderStatusLabel(order);
+
+String _deliveryMinutes(CustomerOrder order, DateTime now) {
+  final end = order.etaMaxAt ?? order.estimatedDeliveryAt;
+  if (end == null || !end.isAfter(now)) return '';
+  int minutes(DateTime time) =>
+      max(1, (time.difference(now).inSeconds / 60).ceil());
+  final high = minutes(end);
+  if (high > 180) return '';
+  final low = order.etaMinAt == null ? high : minutes(order.etaMinAt!);
+  final range = low < high ? '$low–$high' : '$high';
+  return staffText('$range мин', '$range мин', '$range min');
+}
+
+class _DeliveryBanner extends StatefulWidget {
+  const _DeliveryBanner({required this.order, required this.onTap});
+  final CustomerOrder order;
+  final VoidCallback onTap;
+  @override
+  State<_DeliveryBanner> createState() => _DeliveryBannerState();
+}
+
+class _DeliveryBannerState extends State<_DeliveryBanner> {
+  Timer? _clock;
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => setState(() {}),
+    );
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final order = widget.order;
+    final now = DateTime.now();
+    final end = order.etaMaxAt ?? order.estimatedDeliveryAt;
+    final number = 'review_order_number'.trArgs({
+      'number': order.number.toString(),
+    });
+    final minutes = _deliveryMinutes(order, now);
+    final time = end != null && end.isAfter(now)
+        ? formatUiTime(context, end.toLocal())
+        : '';
+    final hint = time.isEmpty
+        ? number
+        : staffText(
+            'Прибытие к $time',
+            'Келу уақыты $time',
+            'Arrival by $time',
+          );
+    final status = _deliveryHeadline(order);
+    final radius = BorderRadius.circular(24);
+    return Semantics(
+      button: true,
+      label: number,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Color(0xffffe28b), Color(0xffffba11)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: InkWell(
+            key: const ValueKey('home-active-order'),
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 17, 18, 10),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              status,
+                              style: const TextStyle(
+                                color: _deliveryInk,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 18,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              hint,
+                              style: const TextStyle(
+                                color: _deliveryInk,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (minutes.isNotEmpty)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: MediaQuery.sizeOf(context).width * .38,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Text(
+                              minutes,
+                              textAlign: TextAlign.end,
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                color: _deliveryInk,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.storefront_outlined,
+                        color: _deliveryInk,
+                        size: 23,
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: TweenAnimationBuilder<double>(
+                            key: ValueKey(order.id),
+                            tween: Tween(
+                              begin: 0.0,
+                              end: OrderLiveStatus._progress(order),
+                            ),
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 850),
+                            curve: Curves.easeOutCubic,
+                            child: Image.asset(
+                              'assets/order/delivery-courier.webp',
+                              width: 46,
+                              height: 46,
+                              excludeFromSemantics: true,
+                            ),
+                            builder: (context, value, rider) => SizedBox(
+                              height: 48,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Container(
+                                    height: 5,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0x44ffffff),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                  ),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: FractionallySizedBox(
+                                      widthFactor: value,
+                                      child: Container(
+                                        height: 5,
+                                        decoration: BoxDecoration(
+                                          color: _deliveryInk,
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Align(
+                                    alignment: Alignment(value * 2 - 1, -.9),
+                                    child: rider,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.home_rounded,
+                        color: _deliveryInk,
+                        size: 23,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TrackingControl extends StatelessWidget {
+  const _TrackingControl(this.child);
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      if (kIsWeb)
+        Positioned.fill(
+          child: IgnorePointer(
+            child: HtmlElementView.fromTagName(
+              tagName: 'div',
+              isVisible: false,
+            ),
+          ),
+        ),
+      Material(
+        color: Colors.white,
+        shape: const StadiumBorder(),
+        elevation: 3,
+        shadowColor: const Color(0x4451270e),
+        child: IconTheme(
+          data: const IconThemeData(color: _deliveryInk),
+          child: child,
+        ),
       ),
     ],
   );

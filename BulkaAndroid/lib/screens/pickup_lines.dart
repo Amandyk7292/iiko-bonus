@@ -221,7 +221,7 @@ class _PaymentLinesState extends State<_PaymentLines> {
       if (d.personalAccountLoading ||
           d.cardsAvailable == null ||
           d.cardsLoading && d.methods.isEmpty)
-        const LinearProgressIndicator(),
+        const BulkaLoading.wide(),
       if (cards && d.hostedCardPayment)
         item(
           'hosted-card',

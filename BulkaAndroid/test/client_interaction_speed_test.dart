@@ -90,7 +90,7 @@ void main() {
         find.byKey(const ValueKey('customer-order-cached-order')),
         findsOneWidget,
       );
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.byType(BulkaLoading), findsOneWidget);
       expect(find.textContaining('Нет соединения'), findsNothing);
       await tester.tap(
         find.byKey(const ValueKey('customer-order-number-cached-order')),
@@ -418,7 +418,7 @@ void main() {
       );
       expect(tester.widget<OutlinedButton>(cancel).onPressed, isNull);
       expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(BulkaLoading), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );

@@ -185,7 +185,7 @@ void main() {
       await _pumpFaq(tester, api);
       await tester.pump();
       expect(find.text('Загружаем вопросы…'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(BulkaLoading), findsOneWidget);
       gate.complete(_response(_ruItems));
       await tester.pumpAndSettle();
       expect(find.text('Частые вопросы'), findsOneWidget);

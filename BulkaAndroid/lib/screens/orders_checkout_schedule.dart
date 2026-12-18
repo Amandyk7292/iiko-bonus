@@ -166,7 +166,7 @@ extension _CheckoutScheduleState on _CheckoutScreenState {
         if (options == null) {
           return const Padding(
             padding: EdgeInsets.all(40),
-            child: CircularProgressIndicator(),
+            child: BulkaLoading(),
           );
         }
         final slots = options;

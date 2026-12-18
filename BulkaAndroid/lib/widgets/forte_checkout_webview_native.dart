@@ -1,3 +1,4 @@
+import 'package:bulka_bonus/widgets/quiet_light.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -123,7 +124,7 @@ class _ForteCheckoutWebViewState extends State<ForteCheckoutWebView> {
     final controller = _controller;
     if (controller == null) {
       return const Center(
-        child: CircularProgressIndicator(color: Color(0xFFFFB814)),
+        child: BulkaLoading(color: Color(0xFFFFB814)),
       );
     }
     return Semantics(

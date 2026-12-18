@@ -244,10 +244,7 @@ extension _LoginRecoveryLink on _LoginScreenState {
       child: _loading
           ? const SizedBox.square(
               dimension: 19,
-              child: CircularProgressIndicator(
-                color: _bulkaBrown,
-                strokeWidth: 2,
-              ),
+              child: BulkaLoading(color: _bulkaBrown),
             )
           : Text(
               waiting

@@ -22,50 +22,10 @@ class StoryGroup {
   final bool viewed;
 }
 
-class PromoBannerShimmer extends StatefulWidget {
+class PromoBannerShimmer extends StatelessWidget {
   const PromoBannerShimmer({super.key});
-
-  @override
-  State<PromoBannerShimmer> createState() => _PromoBannerShimmerState();
-}
-
-class _PromoBannerShimmerState extends State<PromoBannerShimmer>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  bool _reduceMotion = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final reduceMotion = BulkaMotion.reduced(context);
-    if (reduceMotion == _reduceMotion && _controller.isAnimating) return;
-    _reduceMotion = reduceMotion;
-    if (_reduceMotion) {
-      _controller.stop();
-      _controller.value = 0.5;
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final shimmer = _reduceMotion ? null : _controller;
     return SizedBox(
       height: _storyPreviewHeight,
       child: ListView.separated(
@@ -75,12 +35,12 @@ class _PromoBannerShimmerState extends State<PromoBannerShimmer>
         itemCount: 3,
         separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (_, _) =>
-            SizedBox(width: _storyPreviewWidth, child: _buildCard(shimmer)),
+            SizedBox(width: _storyPreviewWidth, child: _buildCard(context)),
       ),
     );
   }
 
-  Widget _buildCard(Animation<double>? animation) {
+  Widget _buildCard(BuildContext context) {
     final colors = context.bulkaColors;
     final content = Padding(
       padding: const EdgeInsets.all(22),
@@ -130,13 +90,7 @@ class _PromoBannerShimmerState extends State<PromoBannerShimmer>
       child: ClipRRect(
         borderRadius: BorderRadius.circular(BulkaRadii.card),
         clipBehavior: Clip.antiAlias,
-        child: animation == null
-            ? decorated(0.5, content)
-            : AnimatedBuilder(
-                animation: animation,
-                child: content,
-                builder: (context, child) => decorated(animation.value, child!),
-              ),
+        child: QuietLight(child: decorated(0.5, content)),
       ),
     );
   }

@@ -1061,7 +1061,7 @@ class _AddressMapScreenState extends State<AddressMapScreen> {
                                           padding: EdgeInsets.zero,
                                           children: [
                                             if (_searching)
-                                              const LinearProgressIndicator(),
+                                              const BulkaLoading.wide(),
                                             if (_searchError != null)
                                               ListTile(
                                                 title: Text(_searchError!),
@@ -1439,10 +1439,7 @@ class _MapRoundButton extends StatelessWidget {
             child: loading
                 ? Padding(
                     padding: const EdgeInsets.all(16),
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.4,
-                      color: filled ? Colors.white : brown,
-                    ),
+                    child: BulkaLoading(color: filled ? Colors.white : brown),
                   )
                 : Icon(
                     icon,

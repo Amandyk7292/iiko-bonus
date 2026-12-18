@@ -100,7 +100,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('delivery-resolution-pickup')));
     await tester.pump(const Duration(milliseconds: 300));
     final spinnerStillVisible = find
-        .byType(CircularProgressIndicator)
+        .byType(BulkaLoading)
         .evaluate()
         .isNotEmpty;
     await tester.pumpWidget(const SizedBox.shrink());

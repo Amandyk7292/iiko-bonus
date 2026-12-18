@@ -112,7 +112,7 @@ void _cleanList() {
   expect(find.text('Проверить статус'), findsNothing);
   expect(find.text('Проверяем карту'), findsNothing);
   expect(find.text('payment_methods_verification_hint'.tr), findsNothing);
-  expect(find.byType(CircularProgressIndicator), findsNothing);
+  expect(find.byType(BulkaLoading), findsNothing);
 }
 
 Future<void> _close(
@@ -280,7 +280,7 @@ void main() {
     await _ready(tester);
     await tester.pump(const Duration(seconds: 9));
     await _ready(tester);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(BulkaLoading), findsNothing);
     expect(find.text('Добавить карту'), findsOneWidget);
     expect(
       find.text('Не удалось загрузить сохранённые карты.'),

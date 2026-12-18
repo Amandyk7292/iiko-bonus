@@ -66,20 +66,20 @@ class _CartPopularProductCard extends StatelessWidget {
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(BulkaRadii.card),
                       ),
-                      child: product.imageUrl.trim().isEmpty
-                          ? ColoredBox(
-                              color: colors.disabledSurface,
-                              child: Icon(
-                                Icons.bakery_dining_outlined,
-                                color: colors.goldSoft,
-                                size: 42,
-                              ),
-                            )
-                          : _NetworkImage(
-                              url: product.imageUrl,
-                              photo: true,
-                              fit: BoxFit.cover,
-                            ),
+                      child: _NetworkImage(
+                        url: product.imageUrl.trim(),
+                        errorPlaceholder: ColoredBox(
+                          color: colors.goldSoft,
+                          child: Image.asset(
+                            'assets/brand/launch-brandbook-pattern.webp',
+                            fit: BoxFit.cover,
+                            excludeFromSemantics: true,
+                            opacity: const AlwaysStoppedAnimation(0.18),
+                          ),
+                        ),
+                        photo: true,
+                        fit: BoxFit.cover,
+                      ),
                     ),
                   ),
                 ),

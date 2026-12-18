@@ -137,7 +137,7 @@ void main() {
   });
 
   testWidgets(
-    'cashier has three native tabs, branch scope and no privileged actions',
+    'cashier has four native tabs, branch scope and no privileged actions',
     (tester) async {
       final api = CashierFixtureApi();
       addTearDown(api.close);
@@ -164,7 +164,7 @@ void main() {
       final nav = tester.widget<NavigationBar>(find.byType(NavigationBar));
       expect(
         nav.destinations.whereType<NavigationDestination>().map((d) => d.label),
-      ['Заказы', 'Кухня', 'Стоп-лист', 'Отчёты'],
+        ['Заказы', 'Кухня', 'Стоп-лист', 'Отчёты'],
       );
       expect(find.byType(MainShell), findsNothing);
       expect(find.byType(AdminPortalScreen), findsNothing);
@@ -193,6 +193,58 @@ void main() {
       expect(kitchen.canEdit, isTrue);
       expect(kitchen.canCancel, isFalse);
       expect(find.byType(AdminPortalScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'cashier slides in both directions and handles interrupted taps',
+    (tester) async {
+      final api = CashierFixtureApi();
+      addTearDown(api.close);
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CashierWorkspace(
+            api: api,
+            user: const {'role': 'cashier'},
+            nativePushEnabled: false,
+            onLogout: () async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final nav = find.byType(NavigationBar);
+      Future<void> change(String name) async {
+        await tester.tap(find.descendant(of: nav, matching: find.text(name)));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+
+      final kitchen = find.byType(StaffKitchen);
+      await change('Кухня');
+      expect(tester.getTopLeft(kitchen).dx, greaterThan(0));
+      await change('Стоп-лист');
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byType(CashierCatalog)).dx, closeTo(0, .1));
+      await change('Кухня');
+      expect(tester.getTopLeft(kitchen).dx, lessThan(0));
+      await change('Заказы');
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byType(StaffOrders)).dx, closeTo(0, .1));
+      expect(tester.widget<NavigationBar>(nav).selectedIndex, 0);
+      expect(
+        tester
+            .widget<AnimatedAlign>(
+              find.byKey(const ValueKey('cashier-tab-highlight')),
+            )
+            .alignment,
+        Alignment.centerLeft,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

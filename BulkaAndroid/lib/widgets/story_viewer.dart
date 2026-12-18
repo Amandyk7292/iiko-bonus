@@ -566,11 +566,7 @@ class _StoryLoadingSurface extends StatelessWidget {
                     SizedBox.square(
                       key: ValueKey('story-loading-spinner'),
                       dimension: 48,
-                      child: CircularProgressIndicator(
-                        color: Color(0xFFFFB814),
-                        strokeWidth: 3.5,
-                        strokeCap: StrokeCap.round,
-                      ),
+                      child: BulkaLoading(color: Color(0xFFFFB814)),
                     ),
                   ],
                 ),

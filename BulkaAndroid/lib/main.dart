@@ -10,11 +10,13 @@ import 'dart:math';
 import 'dart:ui' as ui;
 import 'widgets/order_motion.dart';
 import 'widgets/sushi_banner.dart';
+import 'widgets/quiet_light.dart';
+export 'widgets/quiet_light.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart'
-    show CupertinoActivityIndicator, CupertinoPicker;
+    show CupertinoPicker;
 import 'core/gift_contacts_stub.dart'
     if (dart.library.js_interop) 'core/gift_contacts_web.dart'
     as gift_contacts;
@@ -33,6 +35,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:record/record.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:file_selector/file_selector.dart' as file_selector;
@@ -106,6 +109,7 @@ part 'core/staff_account_session.dart';
 part 'staff/cashier_workspace.dart';
 part 'staff/cashier_pos_devices.dart';
 part 'staff/cashier_catalog.dart';
+part 'staff/cashier_search.dart';
 part 'staff/cashier_reports.dart';
 part 'staff/cashier_production.dart';
 part 'staff/staff_touch_input.dart';

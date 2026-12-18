@@ -169,9 +169,7 @@ extension _CashierQrScannerView on _CashierQrScannerState {
                                                 ),
                                               )
                                             : loading || _verifying
-                                            ? const CircularProgressIndicator(
-                                                color: _bulkaBrown,
-                                              )
+                                            ? const BulkaLoading(color: _bulkaBrown)
                                             : const Icon(
                                                 Icons.qr_code_scanner_rounded,
                                                 size: 78,

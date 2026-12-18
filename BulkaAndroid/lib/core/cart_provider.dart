@@ -18,6 +18,31 @@ bool _validProductQuantity(num quantity, num step) =>
     (quantity / step).isFinite &&
     (quantity / step - (quantity / step).round()).abs() < 0.000001;
 
+// Pricing can omit display fields when repeating an order. Never match by
+// position or title: variants can be grouped and reordered during repricing.
+String repeatProductPhoto(
+  Map<String, dynamic> priced,
+  Iterable<Map<String, dynamic>> previous,
+) {
+  String field(Map<String, dynamic> line, String key) =>
+      line[key]?.toString().trim() ?? '';
+  String photo(Map<String, dynamic> line) {
+    final url = field(line, 'imageUrl');
+    return url.isNotEmpty ? url : field(line, 'image_url');
+  }
+
+  final fresh = photo(priced);
+  final id = field(priced, 'id');
+  if (fresh.isNotEmpty || id.isEmpty) return fresh;
+  for (final line in previous) {
+    final lineId = field(line, 'id');
+    if ((lineId.isEmpty ? field(line, 'productId') : lineId) != id) continue;
+    final url = photo(line);
+    if (url.isNotEmpty) return url;
+  }
+  return '';
+}
+
 class CartItem {
   final String id;
   final String cartKey;

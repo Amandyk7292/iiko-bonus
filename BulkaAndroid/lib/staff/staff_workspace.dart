@@ -420,7 +420,7 @@ class _StaffWorkspaceState extends State<StaffWorkspace> {
           ),
         ),
         body: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(child: BulkaLoading())
             : _error != null
             ? _StaffError(message: _error!, onRetry: _scope)
             : Column(

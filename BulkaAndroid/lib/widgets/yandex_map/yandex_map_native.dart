@@ -24,6 +24,7 @@ class YandexMapView extends StatefulWidget {
     this.onBranchTap,
     this.directoryMode = false,
     this.trackingPoints = const [],
+    this.overlayControls = false,
     this.language = 'ru',
     this.onTap,
     this.onCameraChanged,
@@ -47,6 +48,7 @@ class YandexMapView extends StatefulWidget {
   final LatLng? viewerLocation;
   final bool directoryMode;
   final List<YandexTrackingPoint> trackingPoints;
+  final bool overlayControls;
   final String language;
   final ValueChanged<String>? onBranchTap;
 
@@ -176,7 +178,7 @@ class _YandexMapViewState extends State<YandexMapView> {
         : 'preview',
     // Native Flutter draws accessible map controls above the WebView. Hide
     // the HTML controls to prevent duplicated zoom/location buttons.
-    'showControls': widget.directoryMode || widget.trackingPoints.isNotEmpty,
+    'showControls': widget.directoryMode || (widget.trackingPoints.isNotEmpty && !widget.overlayControls),
     'trackingPoints': widget.trackingPoints
         .map((point) => point.toPayload())
         .toList(),

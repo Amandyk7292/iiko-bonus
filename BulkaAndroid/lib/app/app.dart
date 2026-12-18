@@ -155,6 +155,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
   int _lastMainTab = 0;
   bool _ordersCompleted = false;
   bool _restoreOrdersScreen = false;
+  String? _pendingTrackingId;
   bool _openingSavedOrders = false;
   bool _ordersRouteOpen = false;
   PaymentReturnNotice? _pendingPaymentReturnNotice;
@@ -635,7 +636,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
       _loadingSavedCustomer = phone != null && accessToken != null && cachedCustomer == null && !profileHydratedDuringBootstrap;
       _transactions = accessToken == null ? const [] : cachedTransactions;
       if (!_publicShellReady) _lastMainTab = savedTab;
-      _restoreOrdersScreen = restoreOrdersScreen;
+      _restoreOrdersScreen = restoreOrdersScreen || _pendingTrackingId != null;
       _openingSavedOrders =
           kIsWeb &&
           restoreOrdersScreen &&
@@ -801,6 +802,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
   }
 
   Future<void> _openCustomerOrders({
+    bool startTracking = false,
     String? initialOrderId,
     bool restoring = false,
   }) async {
@@ -810,6 +812,8 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
     final navigator = _navigatorKey.currentState;
     if (navigator == null) return;
     _ordersRouteOpen = true;
+    final trackingId = _pendingTrackingId;
+    _pendingTrackingId = null;
     final prefs = _prefs ?? await SharedPreferences.getInstance();
     if (restoring) {
       unawaited(prefs.setString('lastAppScreen', 'customer-orders'));
@@ -830,8 +834,9 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
         initialCompleted: _ordersCompleted,
         onScopeChanged: (value) => unawaited(_saveOrdersScope(value)),
         paymentReturnNotice: paymentReturnNotice,
+        initialTracking: startTracking || (trackingId != null && initialOrderId == null),
         initialOrderId:
-            initialOrderId ??
+            initialOrderId ?? trackingId ??
             (kIsWeb ? _linkedOrderId(currentClientUri()) : savedDetail),
       );
       await _pushClientPage(
@@ -1557,6 +1562,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
   }
 
   Future<void> _logout() async {
+    _pendingTrackingId = null;
     _refreshTimer?.cancel();
     final pushUnregistered = await PushNotifications.unregister(
       _api,
@@ -1951,6 +1957,10 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
         uri.path == '/orders' ||
         (uri.scheme == 'bulka' && uri.host == 'orders');
     if (isOrders) {
+      if (!kIsWeb && !_ordersRouteOpen) {
+        _pendingTrackingId = uri.queryParameters['track'] == '1'
+            ? _linkedOrderId(uri.replace(path: '/orders')) : null;
+      }
       _pendingPaymentReturnNotice = paymentReturnNoticeFromUri(uri);
       _restoreOrdersScreen = true;
       if (_savedPhone != null) unawaited(_openCustomerOrders());
@@ -2233,7 +2243,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
     }
     if (_staffDesktopMode) {
       if (_restoringStaff) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        return const Scaffold(body: Center(child: BulkaLoading()));
       }
       return StaffDesktopLogin(
         key: const ValueKey('app-stage-staff-desktop-login'),
@@ -2244,7 +2254,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
     final customer = _booting ? null : _customer;
     if (_api.isFamilyChildSession || customer?.isFamilyChild == true) {
       if (customer?.isFamilyChild != true) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        return const Scaffold(body: Center(child: BulkaLoading()));
       }
       return FamilyChildScreen(
         key: ValueKey('app-stage-family-child:${customer!.id}'),
@@ -2276,7 +2286,10 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
       initialTab: _lastMainTab,
       onTabChanged: (tab) => unawaited(_saveMainTab(tab)),
       onOpenOrders: _openCustomerOrders,
-      onOpenOrder: (orderId) => _openCustomerOrders(initialOrderId: orderId),
+      onOpenOrder: (orderId) => _openCustomerOrders(
+        initialOrderId: orderId,
+        startTracking: orderId != null && orderId == _widgetOrder?.id,
+      ),
       activeOrder: _widgetOrder,
     );
   }
@@ -2322,12 +2335,7 @@ class SplashScreen extends StatelessWidget {
                     children: [
                       const SizedBox.square(
                         dimension: 32,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 3,
-                          strokeCap: StrokeCap.round,
-                          color: Color(0xFF8A481E),
-                          backgroundColor: Color(0xFFFFE3A1),
-                        ),
+                        child: BulkaLoading(color: Color(0xFF8A481E)),
                       ),
                       const SizedBox(height: 16),
                       Text(

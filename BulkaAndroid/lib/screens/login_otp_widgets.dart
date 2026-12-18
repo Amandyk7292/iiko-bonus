@@ -105,9 +105,7 @@ extension _LoginOtpWidgets on _LoginScreenState {
                           if (_loading)
                             const SizedBox(
                               width: 72,
-                              child: LinearProgressIndicator(
-                                color: _bulkaYellow,
-                              ),
+                              child: BulkaLoading.wide(color: _bulkaYellow),
                             )
                           else if (_error != null)
                             _LoginAlert(
@@ -188,7 +186,7 @@ extension _LoginOtpWidgets on _LoginScreenState {
           width: 64,
           height: 2,
           child: _loading
-              ? const LinearProgressIndicator(color: _loginText)
+              ? const BulkaLoading.wide(color: _loginText)
               : null,
         ),
       ),

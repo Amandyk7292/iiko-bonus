@@ -23,8 +23,7 @@ extension _CatalogScreenLayout on _CatalogScreenState {
     final canReset = hasSearch || _favoritesOnly || _filterActive;
 
     if (_hasMore) _scheduleCatalogScrollSync();
-    final catalog = RefreshIndicator(
-      color: _bulkaYellow,
+    final catalog = BulkaRefresh(
       onRefresh: _loadMenu,
       child: CustomScrollView(
         key: const ValueKey('catalog-products-list'),
@@ -164,7 +163,7 @@ extension _CatalogScreenLayout on _CatalogScreenState {
                 ),
                 child: Center(
                   child: _pageError == null
-                      ? const CupertinoActivityIndicator()
+                      ? const BulkaLoading()
                       : TextButton(
                           onPressed: () {
                             _updateCatalogState(() => _pageError = null);

@@ -531,7 +531,7 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
                       if (_citiesLoading)
                         const SizedBox.square(
                           dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: BulkaLoading(),
                         )
                       else
                         const Icon(
@@ -846,10 +846,7 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
                                               ),
                                               width: 18,
                                               height: 18,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2.4,
-                                                color: colors.brandBrown,
-                                              ),
+                                              child: BulkaLoading(color: colors.brandBrown),
                                             ),
                                           )
                                         : Icon(

@@ -620,10 +620,7 @@ class _GateState extends State<_AppLockGate> with WidgetsBindingObserver {
                                               ? const SizedBox.square(
                                                   dimension: 18,
                                                   child:
-                                                      CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                        color: ink,
-                                                      ),
+                                                      BulkaLoading(color: ink),
                                                 )
                                               : Text(
                                                   error ?? '',
@@ -731,7 +728,7 @@ class _GateState extends State<_AppLockGate> with WidgetsBindingObserver {
             child: loading
                 ? const Material(
                     color: milk,
-                    child: Center(child: CircularProgressIndicator()),
+                    child: Center(child: BulkaLoading()),
                   )
                 : panel(),
           ),

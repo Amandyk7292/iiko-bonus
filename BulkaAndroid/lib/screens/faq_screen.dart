@@ -155,8 +155,7 @@ class _FaqScreenState extends State<FaqScreen> {
       ),
       body: SafeArea(
         top: false,
-        child: RefreshIndicator(
-          color: colors.brandBrown,
+        child: BulkaRefresh(
           onRefresh: _refresh,
           child: ListView(
             key: const PageStorageKey('faq-scroll'),
@@ -557,7 +556,7 @@ class _FaqStatus extends StatelessWidget {
         if (loading) ...[
           const SizedBox.square(
             dimension: 28,
-            child: CircularProgressIndicator(strokeWidth: 2.5),
+            child: BulkaLoading(),
           ),
           const SizedBox(height: 16),
         ],

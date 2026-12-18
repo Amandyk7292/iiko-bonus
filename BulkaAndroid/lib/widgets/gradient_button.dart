@@ -72,10 +72,7 @@ class GradientButton extends StatelessWidget {
                       key: ValueKey('gradient-button-loading'),
                       height: 24,
                       width: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: _bulkaBrown.withValues(alpha: 0.65),
-                      ),
+                      child: BulkaLoading(color: _bulkaBrown.withValues(alpha: 0.65)),
                     )
                   : KeyedSubtree(
                       key: const ValueKey('gradient-button-content'),

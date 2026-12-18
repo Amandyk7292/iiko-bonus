@@ -123,22 +123,17 @@ class _SushiBannerState extends State<SushiBanner>
                 height: 270,
                 child: AnimatedBuilder(
                   animation: clock,
-                  child: const Image(image: plate, fit: BoxFit.fill),
+                  child: const Image(image: plate, fit: BoxFit.contain),
                   builder: (_, child) {
                     final t = clock.value * 11 % 1;
                     double ease(double x) => curve.transform(x.clamp(0.0, 1.0));
                     final angle = 1 - ease(t / .23) + ease((t - .86) / .14);
-                    final dx =
-                        1.05 * angle -
-                        .05 * (ease(t / .23) - ease((t - .23) / .09));
-                    return Transform.scale(
-                      scale: 1.06,
-                      alignment: Alignment.centerRight,
-                      child: FractionalTranslation(
-                        translation: Offset(dx, 0),
+                    return Opacity(
+                      opacity: (1 - angle).clamp(0.0, 1.0),
+                      child: Transform.scale(
+                        scale: 1 - .16 * angle,
                         child: Transform.rotate(
-                          angle: angle * 25 * math.pi / 180,
-                          alignment: Alignment.centerRight,
+                          angle: angle * 12 * math.pi / 180,
                           child: child,
                         ),
                       ),

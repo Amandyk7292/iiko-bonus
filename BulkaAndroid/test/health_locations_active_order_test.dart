@@ -24,7 +24,8 @@ class _LocationsApi extends BulkaApiClient {
 
 class _HomeApi extends BulkaApiClient {
   @override
-  Future<List<PromoStory>> getStories({bool includeBanners = false}) async => const [];
+  Future<List<PromoStory>> getStories({bool includeBanners = false}) async =>
+      const [];
 }
 
 void main() {
@@ -84,9 +85,67 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.byKey(const ValueKey('home-active-order')), findsOneWidget);
     expect(find.text('Заказ №101'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('home-active-order')));
+    expect(opened, 'order');
+  });
+  testWidgets('delivery shows the rider, ETA and opens the active order', (
+    tester,
+  ) async {
+    appLanguageNotifier.value = 'ru';
+    SharedPreferences.setMockInitialValues({});
+    String? opened;
+    final order = CustomerOrder.fromJson({
+      'id': 'order',
+      'number': 101,
+      'paymentStatus': 'paid',
+      'orderStatus': 'preparing',
+      'amount': 1200,
+      'subtotal': 1200,
+      'discount': 0,
+      'branch': '19А',
+      'items': [],
+      'earnedBonus': 0,
+      'createdAt': '2026-09-24T08:00:00Z',
+      'fulfillmentType': 'delivery',
+      'estimatedDeliveryAt': DateTime.now()
+          .toUtc()
+          .add(const Duration(minutes: 10))
+          .toIso8601String(),
+      'deliveryStatus': 'in_transit',
+    });
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => CartProvider(),
+        child: MaterialApp(
+          theme: buildBulkaTheme(),
+          home: HomeScreen(
+            api: _HomeApi(),
+            customer: null,
+            transactions: const [],
+            activeOrder: order,
+            onHistoryTap: () {},
+            onProfileTap: () {},
+            onRequireAuth: () async => false,
+            onOpenCatalog: (_) async {},
+            onOpenOrders: (id) async => opened = id,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('home-active-order')), findsOneWidget);
+    expect(find.text('Курьер в пути'), findsOneWidget);
+    expect(find.text('10 мин'), findsOneWidget);
+    expect(
+      find.image(const AssetImage('assets/order/delivery-courier.webp')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
     await tester.tap(find.byKey(const ValueKey('home-active-order')));
     expect(opened, 'order');
   });

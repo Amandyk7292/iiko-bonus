@@ -123,7 +123,7 @@ class _StaffBonusPromosState extends State<StaffBonusPromos> {
     body: ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        if (_busy) const LinearProgressIndicator(),
+        if (_busy) const BulkaLoading.wide(),
         if (_error != null) Text(_error!),
         FilledButton.icon(
           onPressed: _busy ? null : () => _edit(),

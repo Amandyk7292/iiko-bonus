@@ -1,5 +1,5 @@
-import 'package:bulka_bonus/main.dart';
 import 'package:flutter/foundation.dart';
+import 'package:bulka_bonus/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -345,44 +345,29 @@ void main() {
   );
 
   testWidgets(
-    'startup surface uses native artwork without extra logo or spinner',
+    'reusable loading surface uses quiet light without replaying launch art',
     (tester) async {
       await tester.pumpWidget(
         const MaterialApp(home: SplashScreen(text: 'Loading Bulka')),
       );
+      expect(find.byType(NativeLaunchArtwork), findsNothing);
+      expect(find.byType(BulkaLoading), findsOneWidget);
       expect(
-        tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
-        const Color(0xFFFFB329),
+        find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is DoughPainter,
+        ),
+        findsOneWidget,
       );
-      final artworkCount = kIsWeb ? findsNothing : findsOneWidget;
-      expect(find.byType(Image), artworkCount);
-      expect(find.byType(NativeLaunchArtwork), artworkCount);
-      if (!kIsWeb) {
-        final image = tester.widget<Image>(find.byType(Image));
-        expect(
-          (image.image as AssetImage).assetName,
-          NativeLaunchArtwork.asset,
-        );
-        expect(image.fit, BoxFit.cover);
-        expect(
-          tester
-              .widget<NativeLaunchArtwork>(find.byType(NativeLaunchArtwork))
-              .holdFirstFrame,
-          isFalse,
-          reason: 'Reusable loading screens must never defer ready frames.',
-        );
-      }
-      expect(find.byType(Icon), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.byType(LinearProgressIndicator), findsNothing);
-      expect(find.text('Loading Bulka'), findsNothing);
+      expect(find.text('Loading Bulka'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
-      expect(find.byType(Image), artworkCount);
+      expect(find.byType(Image), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('story viewer uses one spinner without a loading logo', (
+  testWidgets('story viewer uses one quiet light without a loading logo', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -419,10 +404,7 @@ void main() {
     expect(tester.getSize(loadingSpinner), const Size.square(48));
     final loadingContent = find.byKey(const ValueKey('story-loading-content'));
     expect(
-      find.descendant(
-        of: loadingContent,
-        matching: find.byType(CircularProgressIndicator),
-      ),
+      find.descendant(of: loadingContent, matching: find.byType(BulkaLoading)),
       findsOneWidget,
     );
     expect(
@@ -685,30 +667,31 @@ void main() {
 
 class _PromoGridApiClient extends BulkaApiClient {
   @override
-  Future<List<PromoStory>> getStories({bool includeBanners = false}) async => const [
-    PromoStory(
-      id: 1,
-      title: 'Banner',
-      imageUrl: '',
-      contentUrl: '',
-      groupId: 'ratio-check',
-      groupTitle: 'Banner',
-      groupCoverUrl: '',
-      duration: 1,
-      description: 'Краткое описание',
-      details: 'Полное описание акции',
-      qrValue: 'BULKA-PROMO-1',
-    ),
-    PromoStory(
-      id: 2,
-      title: 'Second banner',
-      imageUrl: '',
-      contentUrl: '',
-      groupId: 'next-story',
-      groupTitle: 'Second banner',
-      groupCoverUrl: '',
-      duration: 1,
-      sortOrder: 1,
-    ),
-  ];
+  Future<List<PromoStory>> getStories({bool includeBanners = false}) async =>
+      const [
+        PromoStory(
+          id: 1,
+          title: 'Banner',
+          imageUrl: '',
+          contentUrl: '',
+          groupId: 'ratio-check',
+          groupTitle: 'Banner',
+          groupCoverUrl: '',
+          duration: 1,
+          description: 'Краткое описание',
+          details: 'Полное описание акции',
+          qrValue: 'BULKA-PROMO-1',
+        ),
+        PromoStory(
+          id: 2,
+          title: 'Second banner',
+          imageUrl: '',
+          contentUrl: '',
+          groupId: 'next-story',
+          groupTitle: 'Second banner',
+          groupCoverUrl: '',
+          duration: 1,
+          sortOrder: 1,
+        ),
+      ];
 }

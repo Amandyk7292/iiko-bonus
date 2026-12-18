@@ -250,7 +250,7 @@ class _StaffCustomersState extends State<StaffCustomers>
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => BulkaRefresh(
     onRefresh: _load,
     child: ListView(
       padding: const EdgeInsets.all(18),
@@ -311,7 +311,7 @@ class _StaffCustomersState extends State<StaffCustomers>
               ),
           ],
         ),
-        if (_loading || _mutating) const LinearProgressIndicator(),
+        if (_loading || _mutating) const BulkaLoading.wide(),
         if (_error != null) _StaffError(message: _error!, onRetry: _load),
         const SizedBox(height: 12),
         for (final customer in _customers)
@@ -756,7 +756,7 @@ class _StaffCustomerEditorState extends State<_StaffCustomerEditor> {
           child: _busy
               ? const SizedBox.square(
                   dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: BulkaLoading(),
                 )
               : Text(staffText('Сохранить', 'Сақтау', 'Save')),
         ),

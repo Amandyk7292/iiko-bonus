@@ -664,7 +664,7 @@ class _StampDot extends StatelessWidget {
         ),
       ),
       child: Icon(
-        Icons.bakery_dining_outlined,
+        Icons.favorite_rounded,
         color: filled
             ? _bulkaBrown
             : const Color(0xFFE5E2DD).withValues(alpha: 0.78),

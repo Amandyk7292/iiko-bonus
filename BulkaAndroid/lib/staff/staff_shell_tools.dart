@@ -238,7 +238,7 @@ class StaffPushPanel extends StatelessWidget {
                   }
                 },
         ),
-        if (push.busy) const LinearProgressIndicator(),
+        if (push.busy) const BulkaLoading.wide(),
         if (push.error != null)
           Text(
             push.error!,
@@ -488,7 +488,7 @@ class _StaffGlobalSearchState extends State<StaffGlobalSearch> {
           },
         ),
         const SizedBox(height: 18),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading) const BulkaLoading.wide(),
         if (_error != null) Text(_error!),
         for (final row in _rows)
           Card(
@@ -576,7 +576,7 @@ class _StaffGlobalDetailState extends State<StaffGlobalDetail> {
           '${d?['title'] ?? staffText('Подробности', 'Толығырақ', 'Details')}',
         ),
       ),
-      body: RefreshIndicator(
+      body: BulkaRefresh(
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.all(18),
@@ -648,7 +648,7 @@ class _StaffGlobalDetailState extends State<StaffGlobalDetail> {
                   ),
                 ),
             ] else if (_error == null)
-              const Center(child: CircularProgressIndicator()),
+              const Center(child: BulkaLoading()),
           ],
         ),
       ),

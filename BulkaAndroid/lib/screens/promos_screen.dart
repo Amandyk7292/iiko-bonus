@@ -164,9 +164,8 @@ class _PromosScreenState extends State<PromosScreen> {
                   actionLabel: 'refresh_btn'.tr,
                   onAction: _load,
                 )
-              : RefreshIndicator(
+              : BulkaRefresh(
                   onRefresh: _load,
-                  color: _caramel,
                   child: ScrollConfiguration(
                     key: const ValueKey('promos-scroll-configuration'),
                     behavior: ScrollConfiguration.of(
@@ -802,7 +801,7 @@ class _PromoCardsLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
-    return ListView.separated(
+    return QuietLight(child: ListView.separated(
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 76, 20, 20),
       itemCount: 2,
@@ -853,7 +852,7 @@ class _PromoCardsLoading extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 

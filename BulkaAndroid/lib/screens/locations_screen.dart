@@ -264,7 +264,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
         body: SafeArea(
           child: _loading
               ? const Center(
-                  child: CircularProgressIndicator(color: Colors.orange),
+                  child: BulkaLoading(color: Colors.orange),
                 )
               : _loadFailed
               ? _LocationsState(
@@ -419,7 +419,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
         ),
         body: SafeArea(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: BulkaLoading())
               : _loadFailed || _cityLocations.isEmpty
               ? _LocationsState(
                   icon: Icons.location_off_outlined,

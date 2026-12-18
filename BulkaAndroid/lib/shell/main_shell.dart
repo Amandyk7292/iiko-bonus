@@ -515,7 +515,7 @@ class _MainShellState extends State<MainShell> {
             color: account ? Colors.white : context.bulkaColors.brandBrown,
           ),
         ),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const Center(child: BulkaLoading()),
       );
     }
     final pages = [
@@ -697,6 +697,7 @@ class _PersistentTabSwitcher extends StatefulWidget {
     this.onDismissOverlay,
     this.initiallyMountedSlots = const {},
     this.alwaysTickingSlots = const {},
+    this.shortSlide = false,
   });
 
   final int index;
@@ -707,6 +708,7 @@ class _PersistentTabSwitcher extends StatefulWidget {
   final VoidCallback? onDismissOverlay;
   final Set<int> initiallyMountedSlots;
   final Set<int> alwaysTickingSlots;
+  final bool shortSlide;
 
   @override
   State<_PersistentTabSwitcher> createState() => _PersistentTabSwitcherState();
@@ -803,6 +805,28 @@ class _PersistentTabSwitcherState extends State<_PersistentTabSwitcher>
         _fades[i] = i == base
             ? const AlwaysStoppedAnimation(1.0)
             : Tween<double>(begin: initial[i]!, end: end).animate(curve);
+      }
+      _transition.forward(from: 0);
+      return;
+    }
+    if (widget.shortSlide) {
+      final direction = widget.index > oldWidget.index ? 1.0 : -1.0;
+      final distance = min(.22, 70 / MediaQuery.sizeOf(context).width);
+      final initial = {for (final i in starts.keys) i: _opacity(i).value};
+      starts.putIfAbsent(widget.index, () => Offset(direction * distance, 0));
+      final curve = _transition.drive(
+        CurveTween(curve: const Cubic(.22, .77, .18, 1)),
+      );
+      for (final entry in starts.entries) {
+        final active = entry.key == widget.index;
+        _positions[entry.key] = Tween<Offset>(
+          begin: entry.value,
+          end: active ? Offset.zero : Offset(-direction * .06, 0),
+        ).animate(curve);
+        _fades[entry.key] = Tween<double>(
+          begin: initial[entry.key] ?? .18,
+          end: active ? 1.0 : 0.0,
+        ).animate(curve);
       }
       _transition.forward(from: 0);
       return;

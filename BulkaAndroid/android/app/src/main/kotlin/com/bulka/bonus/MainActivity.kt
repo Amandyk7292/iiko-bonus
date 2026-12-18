@@ -6,7 +6,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.view.View
+import android.widget.RemoteViews
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -164,6 +172,39 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun deliveryRoute(progress: Double): Bitmap {
+        val bitmap = Bitmap.createBitmap(780, 96, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val ink = Color.rgb(81, 39, 14)
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = ink
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 4f
+        }
+        canvas.drawPath(Path().apply {
+            moveTo(4f, 48f); lineTo(10f, 30f); lineTo(44f, 30f); lineTo(50f, 48f)
+            for (x in 50 downTo 16 step 12) quadTo(x - 6f, 57f, x - 12f, 48f)
+            quadTo(9f, 57f, 4f, 48f)
+            moveTo(9f, 54f); lineTo(9f, 70f); lineTo(45f, 70f); lineTo(45f, 54f)
+            moveTo(22f, 70f); lineTo(22f, 59f); lineTo(32f, 59f); lineTo(32f, 70f)
+            moveTo(733f, 47f); lineTo(753f, 29f); lineTo(774f, 47f); lineTo(774f, 70f)
+            lineTo(760f, 70f); lineTo(760f, 55f); lineTo(746f, 55f); lineTo(746f, 70f)
+            lineTo(733f, 70f); close()
+        }, pen)
+        pen.strokeWidth = 10f
+        pen.alpha = 48
+        canvas.drawLine(76f, 52f, 704f, 52f, pen)
+        pen.alpha = 255
+        val x = 76f + 628f * progress.toFloat()
+        canvas.drawLine(76f, 52f, x, 52f, pen)
+        val rider = BitmapFactory.decodeResource(resources, R.drawable.delivery_courier)
+        val center = x.coerceIn(103f, 677f)
+        canvas.drawBitmap(rider, null, RectF(center - 46, 1f, center + 46, 93f), pen)
+        return bitmap
+    }
+
     private fun showOrderStatus(payload: Map<*, *>) {
         val number = (payload["orderNumber"] as? Number)?.toInt() ?: return
         val language = payload["language"]?.toString()
@@ -172,7 +213,9 @@ class MainActivity : FlutterActivity() {
         val etaMillis = (payload["etaMillis"] as? Number)?.toLong()
         val progress = ((payload["progress"] as? Number)?.toDouble() ?: 0.0)
             .coerceIn(0.0, 1.0)
-        val eta = etaMillis?.let {
+        val delivery = payload["fulfillmentType"] == "delivery"
+        val orderId = payload["orderId"]?.toString().orEmpty()
+        val eta = etaMillis?.takeIf { !delivery || it > System.currentTimeMillis() }?.let {
             SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it))
         }
         val text = listOfNotNull(
@@ -181,7 +224,12 @@ class MainActivity : FlutterActivity() {
         ).joinToString(" · ")
         val openIntent = Intent(
             Intent.ACTION_VIEW,
-            Uri.parse("bulka://orders"),
+            Uri.parse("bulka://orders").buildUpon().apply {
+                if (delivery && orderId.isNotEmpty()) {
+                    appendQueryParameter("id", orderId)
+                    appendQueryParameter("track", "1")
+                }
+            }.build(),
             this,
             MainActivity::class.java,
         ).apply {
@@ -214,6 +262,26 @@ class MainActivity : FlutterActivity() {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
             .build()
+        if (delivery && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val heading = localizedString(language, R.string.order_notification_title, number)
+            val route = deliveryRoute(progress)
+            fun card(expanded: Boolean) = RemoteViews(packageName, R.layout.order_delivery).apply {
+                val visibility = if (expanded) View.VISIBLE else View.GONE
+                setViewVisibility(R.id.delivery_heading, visibility)
+                setViewVisibility(R.id.delivery_progress, visibility)
+                setTextViewText(R.id.delivery_heading, "Bulka Bakery    ·    $heading")
+                setTextViewText(R.id.delivery_state, status.ifBlank { heading })
+                setTextViewText(R.id.delivery_time, eta?.let {
+                    localizedString(language, R.string.order_notification_eta, it)
+                } ?: "")
+                if (expanded) setImageViewBitmap(R.id.delivery_progress, route)
+            }
+            builder.setStyle(Notification.DecoratedCustomViewStyle())
+                .setCustomContentView(card(false))
+                .setCustomBigContentView(card(true))
+        } else {
+            builder.setProgress(100, (progress * 100).toInt(), false)
+        }
         val notification = builder
             .setSmallIcon(R.drawable.ic_order_status)
             .setColor(Color.rgb(109, 51, 23))
@@ -226,7 +294,6 @@ class MainActivity : FlutterActivity() {
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setProgress(100, (progress * 100).toInt(), false)
             .also {
                 val expiresAt = (payload["liveActivityExpiresAtMillis"] as? Number)?.toLong()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && expiresAt != null) {

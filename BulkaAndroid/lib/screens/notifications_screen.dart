@@ -730,15 +730,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       future: future,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: BulkaLoading());
         }
         if (snapshot.hasError) {
           return _NotificationErrorState(onRetry: _reloadNotifications);
         }
         final items = snapshot.data ?? const <AppNotification>[];
         if (items.isEmpty) {
-          return RefreshIndicator(
-            color: _bulkaYellow,
+          return BulkaRefresh(
             onRefresh: _reloadNotifications,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -866,15 +865,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   child: Center(
                     child: SizedBox.square(
                       dimension: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: BulkaLoading(),
                     ),
                   ),
                 );
               },
             ),
           );
-        return RefreshIndicator(
-          color: _bulkaYellow,
+        return BulkaRefresh(
           onRefresh: _reloadNotifications,
           child: _CascadeList(
             key: const PageStorageKey('bulka-inbox'),
@@ -892,15 +890,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       future: _contactsFuture ??= _contactsRepository.load(),
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: BulkaLoading());
         }
         if (snapshot.hasError) {
           return _NotificationErrorState(onRetry: _reloadContacts);
         }
         final cards = snapshot.data ?? const <AppContactCard>[];
         if (cards.isEmpty) {
-          return RefreshIndicator(
-            color: _bulkaYellow,
+          return BulkaRefresh(
             onRefresh: _reloadContacts,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -924,8 +921,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             .titleFor(AppLang.current);
         return Material(
           color: Colors.white,
-          child: RefreshIndicator(
-            color: _bulkaYellow,
+          child: BulkaRefresh(
             onRefresh: _reloadContacts,
             child: _CascadeList(
               key: const PageStorageKey('bulka-contacts'),

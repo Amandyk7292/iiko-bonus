@@ -104,67 +104,15 @@ class _PhotoLoadingIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: CupertinoActivityIndicator(
-      radius: 12,
-      color: const Color(0xFF782B0E),
-      animating: !BulkaMotion.reduced(context),
-    ),
+    child: BulkaLoading(color: const Color(0xFF782B0E)),
   );
 }
 
-class _PhotoGlint extends StatefulWidget {
+class _PhotoGlint extends StatelessWidget {
   const _PhotoGlint();
-
   @override
-  State<_PhotoGlint> createState() => _PhotoGlintState();
-}
-
-class _PhotoGlintState extends State<_PhotoGlint>
-    with SingleTickerProviderStateMixin {
-  late final _clock = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1150),
-  );
-  static const _base = Color(0xFFF4ECDF);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (BulkaMotion.reduced(context) || !TickerMode.of(context)) {
-      _clock.stop();
-    } else if (!_clock.isAnimating) {
-      _clock.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _clock.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (BulkaMotion.reduced(context)) return const ColoredBox(color: _base);
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _clock,
-        builder: (_, _) {
-          final x = 3.2 * _clock.value - 1.6;
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment(x - 0.6, -0.22),
-                end: Alignment(x + 0.6, 0.22),
-                colors: const [_base, Colors.white, _base],
-              ),
-            ),
-            child: const SizedBox.expand(),
-          );
-        },
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      const QuietLight(child: ColoredBox(color: Color(0xFFF4ECDF)));
 }
 
 class _NetworkImage extends StatelessWidget {

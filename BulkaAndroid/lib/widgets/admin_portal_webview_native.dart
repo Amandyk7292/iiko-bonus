@@ -1,3 +1,4 @@
+import 'package:bulka_bonus/widgets/quiet_light.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -632,7 +633,7 @@ class _AdminPortalWebViewState extends State<AdminPortalWebView>
     final controller = _controller;
     if (controller == null) {
       return const Center(
-        child: CircularProgressIndicator(color: Color(0xFFFFB814)),
+        child: BulkaLoading(color: Color(0xFFFFB814)),
       );
     }
     return Semantics(

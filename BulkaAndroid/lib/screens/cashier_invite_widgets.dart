@@ -297,7 +297,7 @@ class _CashierRegistrationFieldState extends State<_CashierRegistrationField> {
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: BulkaLoading(),
                     )
                   : const Icon(Icons.qr_code_scanner_rounded, size: 20),
               label: Text(

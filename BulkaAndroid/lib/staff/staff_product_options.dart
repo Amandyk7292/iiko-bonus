@@ -448,7 +448,7 @@ class _StaffProductOptionsState extends State<StaffProductOptions> {
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          if (_loading) const LinearProgressIndicator(),
+          if (_loading) const BulkaLoading.wide(),
           if (_error != null)
             Text(
               _error!,
@@ -535,7 +535,7 @@ class _StaffProductOptionsState extends State<StaffProductOptions> {
               child: _busy
                   ? const SizedBox.square(
                       dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: BulkaLoading(),
                     )
                   : Text(
                       staffText(

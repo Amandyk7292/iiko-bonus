@@ -338,7 +338,7 @@ class _CheckoutField extends StatelessWidget {
                     key: ValueKey('checkout-field-loading'),
                     width: 22,
                     height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2.2),
+                    child: BulkaLoading(),
                   )
                 else
                   Icon(icon, color: _textDark.withValues(alpha: 0.72)),

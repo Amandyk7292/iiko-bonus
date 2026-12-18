@@ -165,8 +165,7 @@ class _OrderSupportScreenState extends State<OrderSupportScreen> {
         title: _BulkaPageTitle('support_title'.tr),
         actions: const [SizedBox(width: BulkaLayout.appBarSideSlot)],
       ),
-      body: RefreshIndicator(
-        color: colors.brandGold,
+      body: BulkaRefresh(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -302,7 +301,7 @@ class _OrderSupportScreenState extends State<OrderSupportScreen> {
                       icon: _submitting
                           ? const SizedBox.square(
                               dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: BulkaLoading(),
                             )
                           : const Icon(Icons.send_rounded),
                       label: Text(
@@ -327,7 +326,7 @@ class _OrderSupportScreenState extends State<OrderSupportScreen> {
             ),
             const SizedBox(height: 12),
             if (_loading)
-              const Center(child: CircularProgressIndicator())
+              const Center(child: BulkaLoading())
             else if (_error != null && _requests.isEmpty)
               _OrderNotice(
                 icon: Icons.cloud_off_rounded,
@@ -709,15 +708,14 @@ class _SupportThreadScreenState extends State<_SupportThreadScreen> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: BulkaLoading())
                   : _error != null && _messages.isEmpty
                   ? _OrderNotice(
                       icon: Icons.cloud_off_rounded,
                       text: _error!,
                       color: colors.danger,
                     )
-                  : RefreshIndicator(
-                      color: colors.brandGold,
+                  : BulkaRefresh(
                       onRefresh: _load,
                       child: ListView.separated(
                         controller: _scroll,
@@ -772,7 +770,7 @@ class _SupportThreadScreenState extends State<_SupportThreadScreen> {
                       icon: _sending
                           ? const SizedBox.square(
                               dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: BulkaLoading(),
                             )
                           : const Icon(Icons.send_rounded),
                     ),

@@ -205,7 +205,7 @@ class _CashierPosDevicesScreenState extends State<CashierPosDevicesScreen>
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(title: Text(title)),
-      body: RefreshIndicator(
+      body: BulkaRefresh(
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -248,7 +248,7 @@ class _CashierPosDevicesScreenState extends State<CashierPosDevicesScreen>
                   ),
                   ChoiceChip(
                     key: const ValueKey('pos-role-bakery'),
-                    avatar: const Icon(Icons.bakery_dining_outlined, size: 18),
+                    avatar: const Icon(Icons.storefront_outlined, size: 18),
                     label: Text(staffText('Пекарня', 'Наубайхана', 'Bakery')),
                     selected: _selectedRole == 'bakery',
                     onSelected: _code == null && !_creating
@@ -260,7 +260,7 @@ class _CashierPosDevicesScreenState extends State<CashierPosDevicesScreen>
             ),
             const SizedBox(height: 24),
             if (_loading)
-              const Center(child: CircularProgressIndicator())
+              const Center(child: BulkaLoading())
             else if (_devices.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
@@ -302,7 +302,7 @@ class _CashierPosDevicesScreenState extends State<CashierPosDevicesScreen>
                     ),
                     leading: Icon(
                       bakery
-                          ? Icons.bakery_dining_outlined
+                          ? Icons.storefront_outlined
                           : Icons.point_of_sale_outlined,
                     ),
                     title: Text(
@@ -443,7 +443,7 @@ class _CashierPosDevicesScreenState extends State<CashierPosDevicesScreen>
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: BulkaLoading(),
                     )
                   : const Icon(Icons.add_rounded),
               label: Text(

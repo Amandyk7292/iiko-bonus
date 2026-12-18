@@ -280,7 +280,7 @@ class _StaffAccessState extends State<StaffAccess> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => BulkaRefresh(
     onRefresh: _load,
     child: ListView(
       padding: const EdgeInsets.all(18),
@@ -293,7 +293,7 @@ class _StaffAccessState extends State<StaffAccess> {
           ),
         ),
         const SizedBox(height: 16),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading) const BulkaLoading.wide(),
         if (_error != null) _StaffError(message: _error!, onRetry: _load),
         for (final row in _profiles)
           Card(

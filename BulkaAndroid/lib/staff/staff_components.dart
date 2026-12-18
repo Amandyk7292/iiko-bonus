@@ -509,7 +509,7 @@ class _StaffEditorState extends State<_StaffEditor> {
           child: _busy
               ? const SizedBox.square(
                   dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: BulkaLoading(),
                 )
               : Text(
                   widget.submitLabel ??

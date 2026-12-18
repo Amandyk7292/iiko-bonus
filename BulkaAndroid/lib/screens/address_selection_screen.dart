@@ -491,7 +491,7 @@ class _AddressSelectionScreenState extends State<AddressSelectionScreen>
                     ),
                   Expanded(
                     child: _loading
-                        ? const Center(child: CircularProgressIndicator())
+                        ? const Center(child: BulkaLoading())
                         : _loadFailed
                         ? _AddressState(
                             icon: Icons.cloud_off_rounded,
@@ -574,10 +574,7 @@ class _AddressSelectionScreenState extends State<AddressSelectionScreen>
                         child: _continuing
                             ? const SizedBox.square(
                                 dimension: 21,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: ink,
-                                ),
+                                child: BulkaLoading(color: ink),
                               )
                             : Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -978,7 +975,7 @@ class _AddressListTile extends StatelessWidget {
                         padding: EdgeInsets.all(12),
                         child: SizedBox.square(
                           dimension: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: BulkaLoading(),
                         ),
                       )
                     else

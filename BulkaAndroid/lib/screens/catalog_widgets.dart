@@ -371,41 +371,11 @@ class _CatalogImageQuantityControl extends StatelessWidget {
   }
 }
 
-class _CatalogSkeletonCatalog extends StatefulWidget {
+class _CatalogSkeletonCatalog extends StatelessWidget {
   const _CatalogSkeletonCatalog();
-
-  @override
-  State<_CatalogSkeletonCatalog> createState() =>
-      _CatalogSkeletonCatalogState();
-}
-
-class _CatalogSkeletonCatalogState extends State<_CatalogSkeletonCatalog>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (BulkaMotion.reduced(context)) {
-      _controller.stop();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final reduced = BulkaMotion.reduced(context);
-    return Semantics(
+    return QuietLight(child: Semantics(
       container: true,
       liveRegion: true,
       label: 'catalog_loading'.tr,
@@ -427,7 +397,6 @@ class _CatalogSkeletonCatalogState extends State<_CatalogSkeletonCatalog>
                       (constraints.maxWidth - spacing * (columnCount - 1)) /
                       columnCount;
                   final textScale = MediaQuery.textScalerOf(context).scale(1);
-                  final shimmer = reduced ? null : _controller;
                   return GridView.builder(
                     shrinkWrap: true,
                     primary: false,
@@ -445,7 +414,7 @@ class _CatalogSkeletonCatalogState extends State<_CatalogSkeletonCatalog>
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          _CatalogSkeletonBox(radius: 24, animation: shimmer),
+                          _CatalogSkeletonBox(radius: 24),
                           Positioned(
                             left: 16,
                             top: 16,
@@ -453,7 +422,6 @@ class _CatalogSkeletonCatalogState extends State<_CatalogSkeletonCatalog>
                               width: index.isEven ? 112 : 86,
                               height: 18,
                               radius: 4,
-                              animation: shimmer,
                             ),
                           ),
                         ],
@@ -466,7 +434,7 @@ class _CatalogSkeletonCatalogState extends State<_CatalogSkeletonCatalog>
           ),
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -560,44 +528,18 @@ class _CatalogMessageState extends StatelessWidget {
 }
 
 class _CatalogSkeletonBox extends StatelessWidget {
-  const _CatalogSkeletonBox({
-    this.width,
-    this.height,
-    this.radius = 8,
-    this.animation,
-  });
-
+  const _CatalogSkeletonBox({this.width, this.height, this.radius = 8});
   final double? width;
   final double? height;
   final double radius;
-  final Animation<double>? animation;
-
   @override
-  Widget build(BuildContext context) {
-    final colors = context.bulkaColors;
-    Widget box(double value) => Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment(-1.5 + value * 3, -0.2),
-          end: Alignment(-0.5 + value * 3, 0.2),
-          colors: [
-            colors.skeletonBase,
-            colors.skeletonHighlight,
-            colors.skeletonBase,
-          ],
-        ),
-        borderRadius: BorderRadius.circular(radius),
-      ),
-    );
-    final source = animation;
-    if (source == null) return box(0.45);
-    return AnimatedBuilder(
-      animation: source,
-      builder: (context, _) => box(source.value),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: width, height: height,
+    decoration: BoxDecoration(
+      color: context.bulkaColors.skeletonBase,
+      borderRadius: BorderRadius.circular(radius),
+    ),
+  );
 }
 
 class _FlightQuantity extends StatelessWidget {
@@ -666,57 +608,14 @@ class _CategoryInk extends CustomPainter {
       old.selected != selected || old.state != state;
 }
 
-class _TabSkeleton extends StatefulWidget {
+class _TabSkeleton extends StatelessWidget {
   const _TabSkeleton({required this.height});
   final double height;
   @override
-  State<_TabSkeleton> createState() => _TabSkeletonState();
-}
-
-class _TabSkeletonState extends State<_TabSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final _shine = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  );
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (BulkaMotion.reduced(context)) {
-      _shine.stop();
-    } else if (!_shine.isAnimating) {
-      _shine.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _shine.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final h = widget.height;
+    final h = height;
     return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _shine,
-        builder: (context, child) => ShaderMask(
-          blendMode: BlendMode.srcATop,
-          shaderCallback: (r) {
-            final x = _shine.value * 3.4 - 1.7;
-            return LinearGradient(
-              begin: Alignment(x - .6, 0),
-              end: Alignment(x + .6, 0),
-              colors: const [
-                Color(0x00ffffff),
-                Color(0x55ffffff),
-                Color(0x00ffffff),
-              ],
-            ).createShader(r);
-          },
-          child: child,
-        ),
+      child: QuietLight(
         child: ClipRect(
           child: OverflowBox(
             alignment: Alignment.centerLeft,

@@ -56,7 +56,7 @@ void main() {
         final styles = File(
           'android/app/src/main/res/$folder/styles.xml',
         ).readAsStringSync();
-        expect(styles, contains('windowSplashScreenBackground">#782B0E'));
+        expect(styles, contains('windowSplashScreenBackground">#FFC238'));
         expect(
           styles,
           contains(
@@ -297,7 +297,7 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(BulkaLoading), findsOneWidget);
       final switcher = tester.widget<AnimatedSwitcher>(
         find.byType(AnimatedSwitcher),
       );

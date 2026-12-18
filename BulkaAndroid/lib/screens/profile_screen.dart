@@ -966,11 +966,7 @@ Widget _linkedPageFrame(String title, {required VoidCallback onBack}) =>
       body: SafeArea(
         child: Column(
           children: [
-            const LinearProgressIndicator(
-              minHeight: 3,
-              color: _bulkaYellow,
-              backgroundColor: Color(0xffffebbd),
-            ),
+            const BulkaLoading.wide(color: _bulkaYellow),
           ],
         ),
       ),

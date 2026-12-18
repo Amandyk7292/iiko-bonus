@@ -61,6 +61,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
+      // The guest starts on the home page and explicitly opens sign-in.
+      expect(find.byType(LoginScreen), findsNothing);
+      tester.widget<MainShell>(find.byType(MainShell)).onRequireAuth!();
+      await tester.pumpAndSettle();
       expect(find.byType(LoginScreen), findsOneWidget);
       final passwordTab = find.byKey(const ValueKey('auth-method-password'));
       await tester.ensureVisible(passwordTab);
@@ -128,7 +132,9 @@ void main() {
       );
       expect(find.byType(AdminPortalScreen), findsNothing);
       api.onUnauthorized!();
-      await tester.pumpAndSettle();
+      // Guest home has a looping animation. Wait for the route, not all frames.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       expect(find.byType(CashierWorkspace), findsNothing);
       expect(find.byType(MainShell), findsOneWidget);
       expect(find.byType(AdminPortalScreen), findsNothing);

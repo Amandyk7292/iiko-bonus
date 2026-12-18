@@ -854,7 +854,7 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
                         ),
                       ),
                       Expanded(
-                        child: RefreshIndicator(
+                        child: BulkaRefresh(
                           onRefresh: _load,
                           child: SingleChildScrollView(
                             controller: _list,
@@ -869,7 +869,7 @@ class _LocationDirectoryScreenState extends State<LocationDirectoryScreen> {
                             ),
                             child: _loading
                                 ? const Center(
-                                    child: CircularProgressIndicator(),
+                                    child: BulkaLoading(),
                                   )
                                 : branches.isEmpty
                                 ? Center(

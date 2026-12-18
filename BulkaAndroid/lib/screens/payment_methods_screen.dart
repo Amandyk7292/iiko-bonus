@@ -505,7 +505,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
         child: Center(
           child: SizedBox.square(
             dimension: 20,
-            child: CircularProgressIndicator(strokeWidth: 2),
+            child: BulkaLoading(),
           ),
         ),
       );
@@ -724,7 +724,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
           backgroundColor: const Color(0xfffffaf3),
           title: _BulkaPageTitle('payment_methods_title'.tr),
         ),
-        body: const Center(child: CircularProgressIndicator()),
+        body: const Center(child: BulkaLoading()),
       );
     }
     final primary = _methods.where((m) => m['isDefault'] == true).firstOrNull;
@@ -774,11 +774,10 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
                 color: paper,
                 child: SafeArea(
                   top: false,
-                  child: RefreshIndicator(
-                    color: context.bulkaColors.brandGold,
+                  child: BulkaRefresh(
                     onRefresh: _load,
                     child: _loading
-                        ? const Center(child: CircularProgressIndicator())
+                        ? const Center(child: BulkaLoading())
                         : ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
@@ -868,7 +867,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
                 child: _adding
                     ? const SizedBox(
                         height: 52,
-                        child: Center(child: CircularProgressIndicator()),
+                        child: Center(child: BulkaLoading()),
                       )
                     : _AccountButton(
                         label: 'payment_methods_add'.tr,

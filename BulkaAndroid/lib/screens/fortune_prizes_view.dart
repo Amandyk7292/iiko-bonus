@@ -1,3 +1,4 @@
+import 'package:bulka_bonus/widgets/quiet_light.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -136,12 +137,12 @@ class _FortunePrizesViewState extends State<FortunePrizesView> {
     appBar: AppBar(title: widget.pageTitle(fortuneText('title'))),
     body: SafeArea(
       child: _loading && !_claiming
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: BulkaLoading())
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [
                 if (_claiming) ...[
-                  const Center(child: CircularProgressIndicator()),
+                  const Center(child: BulkaLoading()),
                   const SizedBox(height: 16),
                   Text(fortuneText('claiming'), textAlign: TextAlign.center),
                 ],
@@ -360,7 +361,7 @@ class _FortunePrizeCard extends StatelessWidget {
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: BulkaLoading(),
                       )
                     : Text(
                         fortuneText('redeem').replaceAll(

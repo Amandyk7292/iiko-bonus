@@ -16,6 +16,7 @@ class CustomerOrdersScreen extends StatefulWidget {
     this.cacheScope = 'session',
     this.paymentReturnNotice,
     this.initialOrderId,
+    this.initialTracking = false,
     super.key,
   });
 
@@ -25,6 +26,7 @@ class CustomerOrdersScreen extends StatefulWidget {
   final String cacheScope;
   final PaymentReturnNotice? paymentReturnNotice;
   final String? initialOrderId;
+  final bool initialTracking;
 
   @override
   State<CustomerOrdersScreen> createState() => _CustomerOrdersScreenState();
@@ -343,7 +345,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
       final refreshOnOpen = _usingOfflineCache;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (current()) {
-          unawaited(_openDetails(match!, refreshOnOpen: refreshOnOpen));
+          unawaited(_openDetails(match!, refreshOnOpen: refreshOnOpen, fromLink: true));
         }
       });
       return;
@@ -354,7 +356,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
           .getCustomerOrder(id)
           .then((order) {
             if (current() && !order.needsDeliveryDecision) {
-              return _openDetails(order, refreshOnOpen: false);
+              return _openDetails(order, refreshOnOpen: false, fromLink: true);
             }
           })
           .catchError((Object error) {
@@ -472,7 +474,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
           name: _asString(item['name']),
           price: _asInt(item['price']),
           basePrice: _asInt(item['basePrice'] ?? item['price']),
-          imageUrl: _asString(item['imageUrl']),
+          imageUrl: repeatProductPhoto(item, order.items),
           configuration: configuration,
           modifiers: modifiers,
           quantity: quantity,
@@ -531,7 +533,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
     }
   }
 
-  Future<void> _openDetails(CustomerOrder order, {bool? refreshOnOpen}) async {
+  Future<void> _openDetails(CustomerOrder order, {bool? refreshOnOpen, bool fromLink = false}) async {
     final api = widget.api;
     final identity = api.sessionCacheScope;
     bool current() =>
@@ -542,10 +544,16 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
     _detailOpen = true;
     final key = kIsWeb ? null : _orderDetailKey(api, widget.cacheScope);
     if (key != null) {
-      unawaited(SharedPreferences.getInstance().then((prefs) async {
-        if (current() && _detailOpen) await prefs.setString(key, order.id);
-      }));
+      unawaited(
+        SharedPreferences.getInstance().then((prefs) async {
+          if (current() && _detailOpen) await prefs.setString(key, order.id);
+        }),
+      );
     }
+    final startTracking =
+        (kIsWeb && isOrderTrackingRoute(clientRouteNotifier.value, order.id)) ||
+        (fromLink && widget.initialTracking && widget.initialOrderId == order.id &&
+            order.usesDelivery && !order.isClosed && !order.hasDeliveryResolutionInProgress);
     final needsRefresh = refreshOnOpen ?? _usingOfflineCache;
     try {
       await _pushClientPage(
@@ -554,7 +562,8 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
           builder: (_) => OrderDetailsScreen(
             api: api,
             initialOrder: order,
-            refreshOnOpen: needsRefresh,
+            refreshOnOpen: needsRefresh || startTracking,
+            startTracking: startTracking,
             onRepeat: _repeatOrder,
             onOrderChanged: (updated) {
               if (!current()) return;
@@ -567,7 +576,8 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
             },
           ),
         ),
-        Uri(path: '/orders', queryParameters: {'id': order.id}),
+        orderTrackingRoute(order.id, tracking: startTracking),
+        matches: (uri) => _linkedOrderId(uri) == order.id,
         parent: Uri(path: '/orders'),
       );
     } finally {
@@ -726,7 +736,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
                         ),
                       ),
                     if (_refreshInFlight && !_loading)
-                      const LinearProgressIndicator(minHeight: 2),
+                      const BulkaLoading.wide(),
                     if (_usingOfflineCache && !_refreshInFlight)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
@@ -768,9 +778,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
 
   Widget _buildContent() {
     if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: _bulkaYellow),
-      );
+      return const Center(child: BulkaLoading(color: _bulkaYellow));
     }
     if (_error != null) {
       return Center(
@@ -830,8 +838,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
         ),
       );
     }
-    return RefreshIndicator(
-      color: _bulkaYellow,
+    return BulkaRefresh(
       onRefresh: _load,
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -845,7 +852,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
                 child: _loadingMore
                     ? const SizedBox.square(
                         dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: BulkaLoading(),
                       )
                     : Text(
                         staffText('Показать ещё', 'Тағы көрсету', 'Show more'),
@@ -1243,7 +1250,7 @@ class _OrdersEmptyState extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               child: const Icon(
-                Icons.bakery_dining_outlined,
+                Icons.receipt_long_outlined,
                 size: 68,
                 color: _almond,
               ),
@@ -1506,9 +1513,7 @@ class _CustomerOrderCard extends StatelessWidget {
                         child: repeatLoading
                             ? const SizedBox.square(
                                 dimension: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
+                                child: BulkaLoading(),
                               )
                             : const Icon(
                                 Icons.replay_rounded,

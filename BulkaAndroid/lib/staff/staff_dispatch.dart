@@ -394,12 +394,12 @@ class _StaffDispatchState extends State<StaffDispatch> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => BulkaRefresh(
     onRefresh: _load,
     child: ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading) const BulkaLoading.wide(),
         if (_error != null) _StaffError(message: _error!, onRetry: _load),
         for (final courier
             in widget.orderId == null ? _couriers : <Map<String, dynamic>>[])
@@ -524,7 +524,7 @@ class _StaffDispatchState extends State<StaffDispatch> {
                             color: Theme.of(context).colorScheme.error,
                           ),
                         ),
-                      if (busy) const LinearProgressIndicator(),
+                      if (busy) const BulkaLoading.wide(),
                       if (canCreate &&
                           blocked != null &&
                           delivery['active'] != true)

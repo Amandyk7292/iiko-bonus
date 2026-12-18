@@ -821,10 +821,7 @@ class _FamilyFormScreenState extends State<FamilyFormScreen> {
                     child: _loading
                         ? const SizedBox.square(
                             dimension: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: _ink,
-                            ),
+                            child: BulkaLoading(color: _ink),
                           )
                         : Text(
                             action,

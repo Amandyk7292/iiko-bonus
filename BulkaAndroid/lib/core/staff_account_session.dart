@@ -222,7 +222,7 @@ class StaffSessionRestorationScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     body: Center(
       child: loading
-          ? const CircularProgressIndicator()
+          ? const BulkaLoading()
           : Padding(
               padding: const EdgeInsets.all(24),
               child: Column(

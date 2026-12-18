@@ -91,10 +91,7 @@ class _PickupChoice extends StatelessWidget {
               ),
             ),
             if (loading)
-              const SizedBox.square(
-                dimension: 17,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
+              const SizedBox.square(dimension: 17, child: BulkaLoading())
             else if (onTap != null)
               const Icon(
                 Icons.chevron_right_rounded,
@@ -141,39 +138,30 @@ extension _PickupSheetLayout on _CheckoutScreenState {
         ? initial?.bonusMaximum ?? 0
         : 0;
     final details = discount > 0 || spent > 0;
-    const fallback = ColoredBox(
-      color: _pickupTint,
-      child: Center(
-        child: Icon(
-          Icons.bakery_dining_outlined,
-          size: 38,
-          color: _pickupMuted,
-        ),
-      ),
-    );
     return _card(
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: SizedBox.square(
-                  dimension: MediaQuery.sizeOf(context).width < 360 ? 80 : 106,
-                  child: preview.image.isEmpty
-                      ? fallback
-                      : ExcludeSemantics(
-                          child: _NetworkImage(
-                            url: preview.image,
-                            photo: true,
-                            fit: BoxFit.cover,
-                            errorPlaceholder: fallback,
-                          ),
-                        ),
+              if (preview.image.isNotEmpty) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: SizedBox.square(
+                    dimension: MediaQuery.sizeOf(context).width < 360
+                        ? 80
+                        : 106,
+                    child: ExcludeSemantics(
+                      child: _NetworkImage(
+                        url: preview.image,
+                        photo: true,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 16),
+                const SizedBox(width: 16),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -254,7 +242,7 @@ extension _PickupSheetLayout on _CheckoutScreenState {
         ],
       ),
       body: !_preferencesReady
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: BulkaLoading())
           : SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 11, 20, 18),
               child: Column(

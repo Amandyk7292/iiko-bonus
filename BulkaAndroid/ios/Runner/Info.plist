@@ -15,7 +15,9 @@
 		<key>UIPrerenderedIcon</key>
 		<true/>
 		<key>NSMicrophoneUsageDescription</key>
-		<string>Микрофон нужен сотруднику для записи голосового ответа клиенту в WhatsApp.</string>
+		<string>Микрофон нужен для поиска товаров по названию и голосовых ответов в WhatsApp.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Распознавание речи позволяет кассиру найти товар по произнесённому названию.</string>
 		<key>CFBundleDevelopmentRegion</key>
 		<string>$(DEVELOPMENT_LANGUAGE)</string>
 		<key>CFBundleDisplayName</key>

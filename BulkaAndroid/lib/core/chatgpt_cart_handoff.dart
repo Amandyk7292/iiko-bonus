@@ -227,10 +227,7 @@ class _ChatGptCartHandoffState extends State<ChatGptCartHandoff> {
             child: Semantics(
               label: _chatGptCartText('Загружаем корзину', 'Себет жүктелуде'),
               liveRegion: true,
-              child: const LinearProgressIndicator(
-                minHeight: 3,
-                color: _bulkaBrown,
-              ),
+              child: const BulkaLoading.wide(color: _bulkaBrown),
             ),
           ),
         ),

@@ -1030,9 +1030,7 @@ class _FortePaymentScreenState extends State<FortePaymentScreen> {
                         if (!paid && !terminalFailure) ...[
                           const SizedBox(height: 28),
                           if (_checking && !verifying)
-                            const CircularProgressIndicator(
-                              color: _bulkaYellow,
-                            ),
+                            const BulkaLoading(color: _bulkaYellow),
                           if (!verifying) ...[
                             const SizedBox(height: 24),
                             SizedBox(

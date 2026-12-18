@@ -175,7 +175,7 @@ class _NotificationSettingsScreenState
           actions: const [SizedBox(width: BulkaLayout.appBarSideSlot)],
         ),
         body: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(child: BulkaLoading())
             : ListView(
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 36),
                 children: [
@@ -284,7 +284,7 @@ class _NotificationSettingsScreenState
                     icon: _saving
                         ? const SizedBox.square(
                             dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: BulkaLoading(),
                           )
                         : const Icon(Icons.save_rounded),
                     label: Text('save_btn'.tr),
