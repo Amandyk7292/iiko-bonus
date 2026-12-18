@@ -29,7 +29,7 @@ class BulkaInitializationView extends StatelessWidget {
 class NativeLaunchArtwork extends StatefulWidget {
   const NativeLaunchArtwork({this.holdFirstFrame = false, super.key});
 
-  static const asset = 'assets/brand/bulka-launch.png';
+  static const asset = 'assets/brand/wrapper-start.png';
   static const background = Color(0xFFFFB329);
   final bool holdFirstFrame;
 
@@ -381,7 +381,7 @@ class _BulkaLaunchWrapperState extends State<BulkaLaunchWrapper>
         }
       if (!mounted || _done) return;
     } else {
-      await _motion.animateTo(.46, duration: const Duration(milliseconds: 880));
+      await _motion.animateTo(.46, duration: const Duration(milliseconds: 1350));
       if (mounted && !_done) {
         _motion.repeat(min: .46, max: .47, period: const Duration(seconds: 1));
       }
@@ -405,12 +405,7 @@ class _BulkaLaunchWrapperState extends State<BulkaLaunchWrapper>
     _motion
         .animateTo(
           1,
-          duration: Duration(
-            milliseconds:
-                widget.opened || defaultTargetPlatform == TargetPlatform.iOS
-                ? 380
-                : 670,
-          ),
+          duration: const Duration(milliseconds: 650),
         )
         .then((_) {
           if (mounted) setState(() => _done = true);

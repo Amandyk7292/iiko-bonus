@@ -40,6 +40,9 @@ struct BulkaOrderActivityAttributes: ActivityAttributes {
     GeneratedPluginRegistrant.register(with: self)
     if let controller = window?.rootViewController as? FlutterViewController {
       if !UIAccessibility.isReduceMotionEnabled, let window = window {
+        // The system storyboard already displays the closed wrapper.
+        // Keep just one cover as Flutter starts underneath it.
+        controller.splashScreenView = nil
         let cover = BulkaOpeningView(frame: window.bounds)
         cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         window.addSubview(cover)
@@ -52,7 +55,7 @@ struct BulkaOrderActivityAttributes: ActivityAttributes {
           default: result(FlutterMethodNotImplemented)
           }
         }
-        DispatchQueue.main.async { cover.open() }
+        cover.openWhenActive()
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak cover] in
           cover?.removeFromSuperview()
           channel.setMethodCallHandler(nil)
@@ -327,10 +330,21 @@ private final class BulkaOpeningView: UIView {
     lower.center = CGPoint(x: w/2, y: h*0.73)
   }
 
-  func open() {
+  func openWhenActive() {
+    if UIApplication.shared.applicationState == .active {
+      DispatchQueue.main.async { [weak self] in self?.open() }
+    } else {
+      NotificationCenter.default.addObserver(self, selector: #selector(open),
+        name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+  }
+
+  @objc private func open() {
+    NotificationCenter.default.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
+    guard superview != nil else { return }
     layoutIfNeeded()
     let dy = bounds.height * 0.42
-    UIView.animate(withDuration: 0.8, delay: 0, options: [.curveEaseInOut], animations: {
+    UIView.animate(withDuration: 1.35, delay: 0, options: [.curveEaseInOut], animations: {
       self.upper.transform = CGAffineTransform(translationX: 0, y: -dy)
       self.lower.transform = CGAffineTransform(translationX: 0, y: dy).rotated(by: .pi)
     }, completion: { _ in

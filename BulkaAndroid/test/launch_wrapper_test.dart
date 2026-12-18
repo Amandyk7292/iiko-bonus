@@ -13,7 +13,7 @@ void main() {
         for (final key in [
           'launch-brandbook-logo.webp',
           'launch-brandbook-pattern.webp',
-          'bulka-launch.png',
+          'wrapper-start.png',
         ]) {
           await precacheImage(AssetImage('assets/brand/$key'), context);
         }
@@ -37,7 +37,7 @@ void main() {
       // Widget tests have no raster thread. Advance through the safety timeout.
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 920));
+      await tester.pump(const Duration(milliseconds: 1400));
       expect(cover, findsOneWidget);
       if (slow) {
         await tester.pump(const Duration(seconds: 2));
