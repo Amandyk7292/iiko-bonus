@@ -418,6 +418,7 @@ class _QrDialogState extends State<QrDialog> with WidgetsBindingObserver {
         ),
         child: SafeArea(
           top: false,
+          bottom: false,
           child: DefaultTextStyle(
             style: const TextStyle(
               fontFamily: _descriptionFont,
@@ -465,353 +466,352 @@ class _QrDialogState extends State<QrDialog> with WidgetsBindingObserver {
                   ),
                 ),
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 24),
-                    child: ScrollConfiguration(
-                      behavior: ScrollConfiguration.of(
-                        context,
-                      ).copyWith(overscroll: false),
-                      child: ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: 1 + _history.length + (_hasMore ? 1 : 0),
-                        itemBuilder: (context, i) {
-                          if (i > _history.length) return _pageFooter();
-                          if (i > 0)
-                            return _operation(
-                              _history[i - 1],
-                              i == _history.length && !_hasMore,
-                            );
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(26),
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 18,
-                                ),
-                                child: Column(
-                                  children: [
-                                    LayoutBuilder(
-                                      builder: (context, box) {
-                                        final qrSize = min(
-                                          box.maxWidth,
-                                          _large
-                                              ? 360.0
-                                              : max(
-                                                  200.0,
-                                                  min(
-                                                    248.0,
-                                                    box.maxWidth * .68,
-                                                  ),
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(
+                      context,
+                    ).copyWith(overscroll: false),
+                    child: ListView.builder(
+                      padding: EdgeInsets.fromLTRB(
+                        16, 0, 16, MediaQuery.paddingOf(context).bottom + 24,
+                      ),
+                      itemCount: 1 + _history.length + (_hasMore ? 1 : 0),
+                      itemBuilder: (context, i) {
+                        if (i > _history.length) return _pageFooter();
+                        if (i > 0)
+                          return _operation(
+                            _history[i - 1],
+                            i == _history.length && !_hasMore,
+                          );
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(26),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 18,
+                              ),
+                              child: Column(
+                                children: [
+                                  LayoutBuilder(
+                                    builder: (context, box) {
+                                      final qrSize = min(
+                                        box.maxWidth,
+                                        _large
+                                            ? 360.0
+                                            : max(
+                                                200.0,
+                                                min(
+                                                  248.0,
+                                                  box.maxWidth * .68,
                                                 ),
-                                        );
-                                        return GestureDetector(
-                                          onTap: _token == null
-                                              ? null
-                                              : () => setState(
-                                                  () => _large = !_large,
+                                              ),
+                                      );
+                                      return GestureDetector(
+                                        onTap: _token == null
+                                            ? null
+                                            : () => setState(
+                                                () => _large = !_large,
+                                              ),
+                                        child: Semantics(
+                                          image: true,
+                                          label:
+                                              '${'my_qr'.tr}. ${'qr_update_in'.tr} $minutes:$seconds',
+                                          child: ExcludeSemantics(
+                                            child: BulkaHero(
+                                              tag: widget.heroTag,
+                                              child: Container(
+                                                key: const ValueKey(
+                                                  'customer-qr-code',
                                                 ),
-                                          child: Semantics(
-                                            image: true,
-                                            label:
-                                                '${'my_qr'.tr}. ${'qr_update_in'.tr} $minutes:$seconds',
-                                            child: ExcludeSemantics(
-                                              child: BulkaHero(
-                                                tag: widget.heroTag,
-                                                child: Container(
-                                                  key: const ValueKey(
-                                                    'customer-qr-code',
+                                                width: qrSize,
+                                                height: qrSize,
+                                                padding: const EdgeInsets.all(
+                                                  12,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        BulkaRadii.card,
+                                                      ),
+                                                  border: Border.all(
+                                                    color: _almond.withValues(
+                                                      alpha: 0.45,
+                                                    ),
                                                   ),
-                                                  width: qrSize,
-                                                  height: qrSize,
-                                                  padding: const EdgeInsets.all(
-                                                    12,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    color: Colors.white,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          BulkaRadii.card,
-                                                        ),
-                                                    border: Border.all(
-                                                      color: _almond.withValues(
-                                                        alpha: 0.45,
+                                                  boxShadow: [
+                                                    BoxShadow(
+                                                      color: _cocoa
+                                                          .withValues(
+                                                            alpha: 0.12,
+                                                          ),
+                                                      blurRadius: 22,
+                                                      offset: const Offset(
+                                                        0,
+                                                        12,
                                                       ),
                                                     ),
-                                                    boxShadow: [
-                                                      BoxShadow(
-                                                        color: _cocoa
-                                                            .withValues(
-                                                              alpha: 0.12,
-                                                            ),
-                                                        blurRadius: 22,
-                                                        offset: const Offset(
-                                                          0,
-                                                          12,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  alignment: Alignment.center,
-                                                  child:
-                                                      _token == null && !_failed
-                                                      ? const CircularProgressIndicator(
-                                                          color: _bulkaYellow,
-                                                        )
-                                                      : _failed
-                                                      ? SingleChildScrollView(
-                                                          child: Column(
-                                                            mainAxisSize:
-                                                                MainAxisSize
-                                                                    .min,
-                                                            children: [
-                                                              const Icon(
-                                                                Icons
-                                                                    .qr_code_2_rounded,
-                                                                color: _caramel,
-                                                                size: 64,
-                                                              ),
-                                                              const SizedBox(
-                                                                height: 8,
-                                                              ),
-                                                              Text(
-                                                                'qr_unavailable'
-                                                                    .tr,
-                                                                textAlign:
-                                                                    TextAlign
-                                                                        .center,
-                                                                style: const TextStyle(
-                                                                  color:
-                                                                      _errorRed,
-                                                                  fontSize:
-                                                                      BulkaTypeScale
-                                                                          .caption,
-                                                                ),
-                                                              ),
-                                                              TextButton(
-                                                                onPressed: () {
-                                                                  _failedWindow =
-                                                                      null;
-                                                                  _failed =
-                                                                      false;
-                                                                  unawaited(
-                                                                    _tick(),
-                                                                  );
-                                                                },
-                                                                child: Text(
-                                                                  'retry_btn'
-                                                                      .tr,
-                                                                ),
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        )
-                                                      : Stack(
-                                                          alignment:
-                                                              Alignment.center,
+                                                  ],
+                                                ),
+                                                alignment: Alignment.center,
+                                                child:
+                                                    _token == null && !_failed
+                                                    ? const CircularProgressIndicator(
+                                                        color: _bulkaYellow,
+                                                      )
+                                                    : _failed
+                                                    ? SingleChildScrollView(
+                                                        child: Column(
+                                                          mainAxisSize:
+                                                              MainAxisSize
+                                                                  .min,
                                                           children: [
-                                                            QrImageView(
-                                                              data: _token!,
-                                                              size: qrSize - 24,
-                                                              backgroundColor:
-                                                                  Colors.white,
-                                                              errorCorrectionLevel:
-                                                                  QrErrorCorrectLevel
-                                                                      .H,
-                                                              eyeStyle: const QrEyeStyle(
-                                                                eyeShape:
-                                                                    QrEyeShape
-                                                                        .square,
-                                                                color: Color(
-                                                                  0xFF4E2C1E,
-                                                                ),
-                                                              ),
-                                                              dataModuleStyle: const QrDataModuleStyle(
-                                                                dataModuleShape:
-                                                                    QrDataModuleShape
-                                                                        .circle,
-                                                                color: Color(
-                                                                  0xFF4E2C1E,
-                                                                ),
+                                                            const Icon(
+                                                              Icons
+                                                                  .qr_code_2_rounded,
+                                                              color: _caramel,
+                                                              size: 64,
+                                                            ),
+                                                            const SizedBox(
+                                                              height: 8,
+                                                            ),
+                                                            Text(
+                                                              'qr_unavailable'
+                                                                  .tr,
+                                                              textAlign:
+                                                                  TextAlign
+                                                                      .center,
+                                                              style: const TextStyle(
+                                                                color:
+                                                                    _errorRed,
+                                                                fontSize:
+                                                                    BulkaTypeScale
+                                                                        .caption,
                                                               ),
                                                             ),
-                                                            Container(
-                                                              width:
-                                                                  qrSize *
-                                                                  38 /
-                                                                  216,
-                                                              height:
-                                                                  qrSize *
-                                                                  38 /
-                                                                  216,
-                                                              decoration: BoxDecoration(
-                                                                color: Colors
-                                                                    .white,
-                                                                shape: BoxShape
-                                                                    .circle,
-                                                                border: Border.all(
-                                                                  color: Colors
-                                                                      .white,
-                                                                  width: 3,
-                                                                ),
-                                                              ),
-                                                              child: ClipOval(
-                                                                child: Image.asset(
-                                                                  'assets/brand/qr_logo.png',
-                                                                  fit: BoxFit
-                                                                      .cover,
-                                                                ),
+                                                            TextButton(
+                                                              onPressed: () {
+                                                                _failedWindow =
+                                                                    null;
+                                                                _failed =
+                                                                    false;
+                                                                unawaited(
+                                                                  _tick(),
+                                                                );
+                                                              },
+                                                              child: Text(
+                                                                'retry_btn'
+                                                                    .tr,
                                                               ),
                                                             ),
                                                           ],
                                                         ),
-                                                ),
+                                                      )
+                                                    : Stack(
+                                                        alignment:
+                                                            Alignment.center,
+                                                        children: [
+                                                          QrImageView(
+                                                            data: _token!,
+                                                            size: qrSize - 24,
+                                                            backgroundColor:
+                                                                Colors.white,
+                                                            errorCorrectionLevel:
+                                                                QrErrorCorrectLevel
+                                                                    .H,
+                                                            eyeStyle: const QrEyeStyle(
+                                                              eyeShape:
+                                                                  QrEyeShape
+                                                                      .square,
+                                                              color: Color(
+                                                                0xFF4E2C1E,
+                                                              ),
+                                                            ),
+                                                            dataModuleStyle: const QrDataModuleStyle(
+                                                              dataModuleShape:
+                                                                  QrDataModuleShape
+                                                                      .circle,
+                                                              color: Color(
+                                                                0xFF4E2C1E,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          Container(
+                                                            width:
+                                                                qrSize *
+                                                                38 /
+                                                                216,
+                                                            height:
+                                                                qrSize *
+                                                                38 /
+                                                                216,
+                                                            decoration: BoxDecoration(
+                                                              color: Colors
+                                                                  .white,
+                                                              shape: BoxShape
+                                                                  .circle,
+                                                              border: Border.all(
+                                                                color: Colors
+                                                                    .white,
+                                                                width: 3,
+                                                              ),
+                                                            ),
+                                                            child: ClipOval(
+                                                              child: Image.asset(
+                                                                'assets/brand/qr_logo.png',
+                                                                fit: BoxFit
+                                                                    .cover,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
                                               ),
                                             ),
                                           ),
-                                        );
-                                      },
-                                    ),
-                                    const SizedBox(height: 14),
-                                    Text(
-                                      'pinned_show_qr'.tr,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      "${'qr_update_in'.tr} $minutes:$seconds",
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-                              Wrap(
-                                alignment: WrapAlignment.spaceBetween,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'guest_balance'.tr,
-                                        style: const TextStyle(fontSize: 13),
-                                      ),
-                                      Text(
-                                        '${formatMoney(widget.customer.balance)} Б',
-                                        style: const TextStyle(
-                                          fontSize: 29,
-                                          fontWeight: FontWeight.bold,
                                         ),
-                                      ),
-                                    ],
+                                      );
+                                    },
                                   ),
-                                  if (rate > 0)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 9,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white54,
-                                        borderRadius: BorderRadius.circular(26),
-                                      ),
-                                      child: Text(
-                                        'pinned_qr_reward'.trArgs({
-                                          'rate': '$rate',
-                                        }),
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              if (_expiry != null) _expiryLine(_expiry!),
-                              const SizedBox(height: 16),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 54,
-                                ),
-                                child: TextButton.icon(
-                                  onPressed: () => _openWallet(platform),
-                                  style: TextButton.styleFrom(
-                                    backgroundColor: _paper,
-                                    foregroundColor: _ink,
-                                    iconColor: _ink,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 10,
-                                      horizontal: 8,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                  ),
-                                  icon: const Icon(
-                                    Icons.account_balance_wallet_outlined,
-                                    size: 20,
-                                  ),
-                                  label: Text(
-                                    walletLabel,
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    'pinned_show_qr'.tr,
+                                    textAlign: TextAlign.center,
                                     style: const TextStyle(
-                                      fontSize: 13,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-                              Container(
-                                padding: const EdgeInsets.fromLTRB(
-                                  17,
-                                  18,
-                                  17,
-                                  12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _paper,
-                                  borderRadius: BorderRadius.vertical(
-                                    top: const Radius.circular(24),
-                                    bottom: Radius.circular(
-                                      _history.isEmpty ? 24 : 0,
-                                    ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    "${'qr_update_in'.tr} $minutes:$seconds",
+                                    style: const TextStyle(fontSize: 12),
                                   ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'guest_history'.tr,
+                                      'guest_balance'.tr,
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                    Text(
+                                      '${formatMoney(widget.customer.balance)} Б',
                                       style: const TextStyle(
-                                        fontSize: 19,
-                                        fontWeight: FontWeight.w700,
+                                        fontSize: 29,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    if (_history.isEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 14,
-                                        ),
-                                        child: Text('balance_history_empty'.tr),
-                                      ),
                                   ],
                                 ),
+                                if (rate > 0)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white54,
+                                      borderRadius: BorderRadius.circular(26),
+                                    ),
+                                    child: Text(
+                                      'pinned_qr_reward'.trArgs({
+                                        'rate': '$rate',
+                                      }),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            if (_expiry != null) _expiryLine(_expiry!),
+                            const SizedBox(height: 16),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minHeight: 54,
                               ),
-                            ],
-                          );
-                        },
-                      ),
+                              child: TextButton.icon(
+                                onPressed: () => _openWallet(platform),
+                                style: TextButton.styleFrom(
+                                  backgroundColor: _paper,
+                                  foregroundColor: _ink,
+                                  iconColor: _ink,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                    horizontal: 8,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.account_balance_wallet_outlined,
+                                  size: 20,
+                                ),
+                                label: Text(
+                                  walletLabel,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            Container(
+                              padding: const EdgeInsets.fromLTRB(
+                                17,
+                                18,
+                                17,
+                                12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _paper,
+                                borderRadius: BorderRadius.vertical(
+                                  top: const Radius.circular(24),
+                                  bottom: Radius.circular(
+                                    _history.isEmpty ? 24 : 0,
+                                  ),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'guest_history'.tr,
+                                    style: const TextStyle(
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  if (_history.isEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 14,
+                                      ),
+                                      child: Text('balance_history_empty'.tr),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),

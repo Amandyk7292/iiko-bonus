@@ -594,6 +594,20 @@ void main() {
       api.dispose();
     }, variant: TargetPlatformVariant.only(device));
   }
+  testWidgets('QR history scrolls to the screen edge with safe end padding', (tester) async {
+    _viewport(tester, size: const Size(390, 800));
+    tester.view.padding = FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpWidget(_app(Scaffold(body: QrDialog(
+      api: _Pages(), customer: _customer, heroTag: 'audit',
+      transactions: [for (int i = 1; i <= 10; i++) _entry(i)],
+    ))));
+    await tester.pumpAndSettle();
+    final list = find.byType(ListView);
+    expect(tester.getBottomLeft(list).dy, 800);
+    expect(tester.widget<ListView>(list).padding, const EdgeInsets.fromLTRB(16, 0, 16, 58));
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('QR history pages retry and stop at last entry', (tester) async {
     _viewport(tester,size:const Size(390,800));
     final api=_Pages();
