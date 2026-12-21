@@ -21,7 +21,13 @@ class BulkaOrientationPolicy with WidgetsBindingObserver {
   static final instance = BulkaOrientationPolicy();
   bool _playing = false;
   void setPlaying(bool value) {
+    if (_playing == value) return;
     _playing = value;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      unawaited(SystemChrome.setEnabledSystemUIMode(
+        value ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+      ));
+    }
     didChangeMetrics();
   }
 

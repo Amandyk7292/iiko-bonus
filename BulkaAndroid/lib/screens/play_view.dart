@@ -64,6 +64,10 @@ class _PlayViewState extends State<PlayView> {
     child: Scaffold(
       backgroundColor: const Color(0xfff8f4ec),
       body: SafeArea(
+        left: !playing,
+        right: !playing,
+        top: !playing,
+        bottom: !playing,
         child: Column(
           children: [
             Offstage(

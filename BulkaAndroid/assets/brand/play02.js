@@ -395,6 +395,18 @@ main.running header{display:none}
 .pixelRun .pixelKeys button.px{height:clamp(48px,18vh,78px);width:74px;font-size:11px;gap:1px}
 .pixelRun .pixelKeys svg{width:24px;height:24px}}
 @media(max-height:350px){.pixelRun .pixelKeys button.px{height:45px;font-size:10px}.pixelRun .pixelKeys svg{height:19px}}
+@media (orientation:landscape) {
+  .course.pixelRun .hud {
+    left:calc(12px + env(safe-area-inset-left,0px));
+    right:calc(12px + env(safe-area-inset-right,0px));
+    top:calc(7px + env(safe-area-inset-top,0px));
+  }
+  .course.pixelRun .pixelKeys {
+    left:max(3%,calc(8px + env(safe-area-inset-left,0px)));
+    right:max(3%,calc(8px + env(safe-area-inset-right,0px)));
+    bottom:max(4%,calc(6px + env(safe-area-inset-bottom,0px)));
+  }
+}
 </style><div class="course pixelRun">
    <canvas width=256 height=300></canvas>
    <div class=hud>
