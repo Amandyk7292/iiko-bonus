@@ -27,6 +27,7 @@ class BulkaDesktopPhoneViewport extends StatelessWidget {
         desktopModeOverride ??
         (kIsWeb &&
             !bulkaBrowserIsTablet &&
+            !bulkaBrowserIsPhone &&
             browserSize.width >= desktopBreakpoint);
 
     if (staffDesktopMode || !usePhoneViewport) return child;

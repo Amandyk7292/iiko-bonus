@@ -166,11 +166,11 @@ void main() {
       expect(sends, 1);
       expect(requestedChannels, ['sms']);
       expect(find.byKey(const ValueKey('otp-change-phone')), findsOneWidget);
-      expect(find.text('auth_sms_code_notice'.tr), findsOneWidget);
+      expect(find.text('sms_minimal_sent'.trArgs({'count': '6'})), findsOneWidget);
       expect(find.text('Открыть WhatsApp ещё раз'), findsNothing);
       expect(find.text('Введите 6 цифр из сообщения'), findsNothing);
       final resend = find.byKey(const ValueKey('otp-resend-button'));
-      expect(resend, findsNothing);
+      expect(tester.widget<FilledButton>(resend).onPressed, isNull);
       final rect = tester.getRect(find.byKey(const ValueKey('auth-otp-field')));
       expect(rect.left, greaterThanOrEqualTo(0));
       expect(rect.right, lessThanOrEqualTo(320));
@@ -189,7 +189,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(verifiedCode, '123456');
-      expect(find.text('Завершение регистрации'), findsOneWidget);
+      expect(find.text('reg_finish_card'.tr), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

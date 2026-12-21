@@ -576,7 +576,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           await _reloadNotifications();
         }
         return;
+      case NotificationTargetKind.catalogLink:
+        Navigator.of(context).pop();
+        publishClientRoute(target.uri!);
+        return;
       case NotificationTargetKind.promos:
+        if (target.resourceId != null) {
+          await Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => PromosScreen(api:widget.api,initialPromoId:target.resourceId)));
+          return;
+        }
         if (widget.onOpenTab != null) {
           Navigator.of(context).pop();
           widget.onOpenTab!(3);

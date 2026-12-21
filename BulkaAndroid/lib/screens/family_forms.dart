@@ -246,7 +246,7 @@ class _FamilyFormScreenState extends State<FamilyFormScreen> {
           style: TextStyle(
             fontSize: 12.5,
             letterSpacing: -0.25,
-            fontFamily: selected ? _headingFont : 'Montserrat',
+            fontFamily: selected ? _headingFont : _descriptionFont,
             fontWeight: FontWeight.w600,
           ),
         ),

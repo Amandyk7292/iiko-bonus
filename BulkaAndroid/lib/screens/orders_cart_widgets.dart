@@ -105,6 +105,7 @@ class _CartProductRow extends StatelessWidget {
                         ),
                       ),
                       _CartQuantityStepper(
+                        key: ValueKey(item.cartKey),
                         quantity: item.quantity,
                         unit: item.quantityStep < 1 ? item.unit : '',
                         onDecrease: onDecrease,
@@ -124,6 +125,7 @@ class _CartProductRow extends StatelessWidget {
 
 class _CartQuantityStepper extends StatelessWidget {
   const _CartQuantityStepper({
+    super.key,
     required this.quantity,
     required this.onDecrease,
     required this.onIncrease,
@@ -145,15 +147,19 @@ class _CartQuantityStepper extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            onPressed: onDecrease,
-            tooltip: 'cart_decrease'.tr,
-            constraints: const BoxConstraints.tightFor(
-              width: BulkaTouch.minimum,
-              height: BulkaTouch.minimum,
+          QuantityHold(
+            value: quantity,
+            step: onDecrease,
+            builder: (press) => IconButton(
+              onPressed: press,
+              tooltip: 'cart_decrease'.tr,
+              constraints: const BoxConstraints.tightFor(
+                width: BulkaTouch.minimum,
+                height: BulkaTouch.minimum,
+              ),
+              padding: EdgeInsets.zero,
+              icon: const Icon(Icons.remove_rounded, size: 20),
             ),
-            padding: EdgeInsets.zero,
-            icon: const Icon(Icons.remove_rounded, size: 20),
           ),
           Semantics(
             label: 'cart_quantity'.tr,
@@ -175,15 +181,19 @@ class _CartQuantityStepper extends StatelessWidget {
               ),
             ),
           ),
-          IconButton(
-            onPressed: onIncrease,
-            tooltip: 'cart_increase'.tr,
-            constraints: const BoxConstraints.tightFor(
-              width: BulkaTouch.minimum,
-              height: BulkaTouch.minimum,
+          QuantityHold(
+            value: quantity,
+            step: onIncrease,
+            builder: (press) => IconButton(
+              onPressed: press,
+              tooltip: 'cart_increase'.tr,
+              constraints: const BoxConstraints.tightFor(
+                width: BulkaTouch.minimum,
+                height: BulkaTouch.minimum,
+              ),
+              padding: EdgeInsets.zero,
+              icon: const Icon(Icons.add_rounded, size: 20),
             ),
-            padding: EdgeInsets.zero,
-            icon: const Icon(Icons.add_rounded, size: 20),
           ),
         ],
       ),

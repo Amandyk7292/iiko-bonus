@@ -52,7 +52,7 @@ class _CatalogProductImage extends StatelessWidget {
               borderRadius: BorderRadius.circular(BulkaRadii.control),
               child: _NetworkImage(
                 url: imageUrl,
-                fit: BoxFit.cover,
+                fit: BoxFit.contain,
                 photo: true,
                 semanticLabel: semanticLabel,
                 errorPlaceholder: DecoratedBox(
@@ -294,18 +294,22 @@ class _CatalogImageQuantityControl extends StatelessWidget {
                 button: true,
                 label: 'catalog_decrease_quantity'.tr,
                 child: ExcludeSemantics(
-                  child: IconButton(
-                    onPressed: onDecrease,
-                    style: IconButton.styleFrom(
-                      minimumSize: fullWidth
-                          ? const Size.square(44)
-                          : const Size(44, 48),
-                      tapTargetSize: fullWidth
-                          ? MaterialTapTargetSize.shrinkWrap
-                          : null,
-                      foregroundColor: colors.brandBrown,
+                  child: QuantityHold(
+                    value: quantity,
+                    step: onDecrease,
+                    builder: (press) => IconButton(
+                      onPressed: press,
+                      style: IconButton.styleFrom(
+                        minimumSize: fullWidth
+                            ? const Size.square(44)
+                            : const Size(44, 48),
+                        tapTargetSize: fullWidth
+                            ? MaterialTapTargetSize.shrinkWrap
+                            : null,
+                        foregroundColor: colors.brandBrown,
+                      ),
+                      icon: const Icon(Icons.remove_rounded, size: 22),
                     ),
-                    icon: const Icon(Icons.remove_rounded, size: 22),
                   ),
                 ),
               ),
@@ -343,23 +347,27 @@ class _CatalogImageQuantityControl extends StatelessWidget {
                       })
                     : 'catalog_increase_quantity'.tr,
                 child: ExcludeSemantics(
-                  child: IconButton(
-                    onPressed: onIncrease,
-                    tooltip: onIncrease == null
-                        ? 'catalog_quantity_limit_reached'.trArgs({
-                            'count': CartProvider.maxItemQuantity,
-                          })
-                        : null,
-                    style: IconButton.styleFrom(
-                      minimumSize: fullWidth
-                          ? const Size.square(44)
-                          : const Size(44, 48),
-                      tapTargetSize: fullWidth
-                          ? MaterialTapTargetSize.shrinkWrap
+                  child: QuantityHold(
+                    value: quantity,
+                    step: onIncrease,
+                    builder: (press) => IconButton(
+                      onPressed: press,
+                      tooltip: onIncrease == null
+                          ? 'catalog_quantity_limit_reached'.trArgs({
+                              'count': CartProvider.maxItemQuantity,
+                            })
                           : null,
-                      foregroundColor: colors.brandBrown,
+                      style: IconButton.styleFrom(
+                        minimumSize: fullWidth
+                            ? const Size.square(44)
+                            : const Size(44, 48),
+                        tapTargetSize: fullWidth
+                            ? MaterialTapTargetSize.shrinkWrap
+                            : null,
+                        foregroundColor: colors.brandBrown,
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 22),
                     ),
-                    icon: const Icon(Icons.add_rounded, size: 22),
                   ),
                 ),
               ),
@@ -375,66 +383,68 @@ class _CatalogSkeletonCatalog extends StatelessWidget {
   const _CatalogSkeletonCatalog();
   @override
   Widget build(BuildContext context) {
-    return QuietLight(child: Semantics(
-      container: true,
-      liveRegion: true,
-      label: 'catalog_loading'.tr,
-      child: ExcludeSemantics(
-        child: IgnorePointer(
-          child: RepaintBoundary(
-            key: const ValueKey('catalog-skeleton-categories'),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  const spacing = _CatalogFeedLayout.spacing;
-                  final columnCount = constraints.maxWidth >= 980
-                      ? 4
-                      : constraints.maxWidth >= 620
-                      ? 3
-                      : 2;
-                  final cardWidth =
-                      (constraints.maxWidth - spacing * (columnCount - 1)) /
-                      columnCount;
-                  final textScale = MediaQuery.textScalerOf(context).scale(1);
-                  return GridView.builder(
-                    shrinkWrap: true,
-                    primary: false,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columnCount,
-                      mainAxisSpacing: spacing,
-                      crossAxisSpacing: spacing,
-                      mainAxisExtent: cardWidth + (textScale > 1.2 ? 24 : 0),
-                    ),
-                    itemCount: columnCount * 2,
-                    itemBuilder: (context, index) => ClipRRect(
-                      key: ValueKey('catalog-skeleton-category-$index'),
-                      borderRadius: BorderRadius.circular(BulkaRadii.card),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          _CatalogSkeletonBox(radius: 24),
-                          Positioned(
-                            left: 16,
-                            top: 16,
-                            child: _CatalogSkeletonBox(
-                              width: index.isEven ? 112 : 86,
-                              height: 18,
-                              radius: 4,
-                            ),
-                          ),
-                        ],
+    return QuietLight(
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        label: 'catalog_loading'.tr,
+        child: ExcludeSemantics(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              key: const ValueKey('catalog-skeleton-categories'),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    const spacing = _CatalogFeedLayout.spacing;
+                    final columnCount = constraints.maxWidth >= 980
+                        ? 4
+                        : constraints.maxWidth >= 620
+                        ? 3
+                        : 2;
+                    final cardWidth =
+                        (constraints.maxWidth - spacing * (columnCount - 1)) /
+                        columnCount;
+                    final textScale = MediaQuery.textScalerOf(context).scale(1);
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      primary: false,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columnCount,
+                        mainAxisSpacing: spacing,
+                        crossAxisSpacing: spacing,
+                        mainAxisExtent: cardWidth + (textScale > 1.2 ? 24 : 0),
                       ),
-                    ),
-                  );
-                },
+                      itemCount: columnCount * 2,
+                      itemBuilder: (context, index) => ClipRRect(
+                        key: ValueKey('catalog-skeleton-category-$index'),
+                        borderRadius: BorderRadius.circular(BulkaRadii.card),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            _CatalogSkeletonBox(radius: 24),
+                            Positioned(
+                              left: 16,
+                              top: 16,
+                              child: _CatalogSkeletonBox(
+                                width: index.isEven ? 112 : 86,
+                                height: 18,
+                                radius: 4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ),
         ),
       ),
-    ));
+    );
   }
 }
 
@@ -534,7 +544,8 @@ class _CatalogSkeletonBox extends StatelessWidget {
   final double radius;
   @override
   Widget build(BuildContext context) => Container(
-    width: width, height: height,
+    width: width,
+    height: height,
     decoration: BoxDecoration(
       color: context.bulkaColors.skeletonBase,
       borderRadius: BorderRadius.circular(radius),

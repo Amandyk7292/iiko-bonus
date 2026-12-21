@@ -1,3 +1,4 @@
+import 'pump_transition.dart';
 import 'package:bulka_bonus/core/cart_provider.dart';
 import 'package:bulka_bonus/main.dart';
 import 'package:flutter/material.dart';
@@ -28,7 +29,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
 
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(FloatingNavBar), findsNothing);
@@ -64,7 +65,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
 
     expect(
       find.byKey(const ValueKey('bulka-desktop-phone-frame')),
@@ -100,7 +101,7 @@ void main() {
         home: const _DesktopViewportProbe(),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
 
     final frameRect = tester.getRect(
       find.byKey(const ValueKey('bulka-desktop-phone-frame')),

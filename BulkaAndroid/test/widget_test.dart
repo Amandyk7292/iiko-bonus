@@ -1,3 +1,4 @@
+import 'pump_transition.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
@@ -295,7 +296,9 @@ void main() {
       final source = entity.readAsStringSync();
       for (final match in familyPattern.allMatches(source)) {
         final role = match.group(1)!.trim();
-        if (role != '_headingFont' && role != '_descriptionFont') {
+        if (!RegExp(
+          r'^(?:[^?:]+\?\s*_(?:heading|description)Font\s*:\s*)?_(?:heading|description)Font$',
+        ).hasMatch(role)) {
           violations.add('${entity.path}: $role');
         }
       }
@@ -315,9 +318,9 @@ void main() {
     }
   });
 
-  test('the global app and text field surfaces are white', () {
+  test('cream storefront keeps white cards and fields', () {
     final theme = buildBulkaTheme();
-    expect(theme.scaffoldBackgroundColor, Colors.white);
+    expect(theme.scaffoldBackgroundColor, const Color(0xFFF7F3EC));
     expect(theme.colorScheme.surface, Colors.white);
     expect(theme.inputDecorationTheme.fillColor, Colors.white);
   });
@@ -559,7 +562,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Выберите адрес'), findsOneWidget);
+    expect(find.text('Куда доставить?'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -607,8 +610,8 @@ void main() {
     await tester.tap(find.text('Оформить заказ'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Оформление заказа'), findsOneWidget);
-    expect(find.text('Самовывоз'), findsNothing);
+    expect(find.text('Оформление'), findsOneWidget);
+    expect(find.text('1 товар · Самовывоз'), findsOneWidget);
     expect(find.text('Ассортимент выбран для этого типа заказа'), findsNothing);
     expect(find.text('Если товара не будет'), findsNothing);
     expect(
@@ -616,7 +619,7 @@ void main() {
       findsNothing,
     );
 
-    expect(find.text('•••• 1328'), findsOneWidget);
+    expect(find.text('Карта •••• 1328'), findsOneWidget);
     await tester.ensureVisible(
       find.byKey(const ValueKey('checkout-choose-card')),
     );
@@ -636,13 +639,13 @@ void main() {
       addCard,
       100,
       scrollable: find.descendant(
-        of: find.byType(BottomSheet),
+        of: find.byType(BottomSheet).last,
         matching: find.byType(Scrollable),
       ),
     );
     await tester.pumpAndSettle();
     expect(addCard.hitTestable(), findsOneWidget);
-    expect(find.text('Способ оплаты'), findsOneWidget);
+    expect(find.text('Способ оплаты'), findsNWidgets(2));
     expect(find.text('Kaspi Pay'), findsNothing);
     expect(find.text('Оплатить картой'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -687,18 +690,18 @@ void main() {
       find.byKey(const ValueKey('checkout-add-saved-card')),
       findsOneWidget,
     );
-    expect(find.text('Добавить новую карту'), findsOneWidget);
+    expect(find.text('Добавить карту'), findsOneWidget);
     final oneTimeCard = find.byKey(const ValueKey('checkout-new-card'));
-    expect(tester.widget<ListTile>(oneTimeCard).selected, isTrue);
+    expect(isChosen(tester, oneTimeCard), isTrue);
     expect(
       find.descendant(
-        of: find.byKey(const ValueKey('checkout-payment-selector')),
+        of: oneTimeCard,
         matching: find.byIcon(Icons.credit_card_outlined),
       ),
       findsOneWidget,
     );
     expect(find.text('Сохранённых карт пока нет.'), findsNothing);
-    expect(find.text('Способ оплаты'), findsOneWidget);
+    expect(find.text('Способ оплаты'), findsNWidgets(2));
     expect(find.text('Kaspi Pay'), findsNothing);
     expect(find.text('Оплатить картой'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -812,33 +815,18 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('checkout-choose-card')));
       await tester.pumpAndSettle();
 
-      expect(
-        find.descendant(
-          of: firstCard,
-          matching: find.byIcon(Icons.radio_button_checked),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: secondCard,
-          matching: find.byIcon(Icons.radio_button_off),
-        ),
-        findsOneWidget,
-      );
+      expect(isChosen(tester, firstCard), isTrue);
+      expect(isChosen(tester, secondCard), isFalse);
 
       await tester.tap(secondCard);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('pickup-confirm-choice')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('checkout-choose-card')));
       await tester.pumpAndSettle();
 
-      expect(
-        find.descendant(
-          of: secondCard,
-          matching: find.byIcon(Icons.radio_button_checked),
-        ),
-        findsOneWidget,
-      );
+      expect(isChosen(tester, secondCard), isTrue);
+
       expect(
         find.byKey(const ValueKey('checkout-add-saved-card')),
         findsNothing,
@@ -907,7 +895,7 @@ void main() {
         );
         await tester.tap(selectTime);
         await tester.pump(const Duration(milliseconds: 500));
-        expect(find.byType(BottomSheet), findsOneWidget);
+        expect(find.byType(BottomSheet), findsNWidgets(2));
         final continueButton = tester.widget<GradientButton>(
           find.ancestor(
             of: find.text('Продолжить'),
@@ -921,7 +909,7 @@ void main() {
         if (rejectInitialQuote) {
           expect(
             find.text('Минимальная сумма заказа для доставки — 2 000 ₸.'),
-            findsOneWidget,
+            findsNWidgets(2),
           );
           final blockedButton = tester.widget<GradientButton>(
             find.byKey(const ValueKey('checkout-submit')),
@@ -944,24 +932,21 @@ void main() {
         }
 
         final submitButton = tester.widget<GradientButton>(
-          find.ancestor(
-            of: find.text('Оформить заказ'),
-            matching: find.byType(GradientButton),
-          ),
+          find.byKey(const ValueKey('checkout-submit')),
         );
         expect(submitButton.onPressed, isNotNull);
         submitButton.onPressed!();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
 
-        expect(api.forteQuoteCalls, rejectInitialQuote ? 2 : 1);
+        expect(api.forteQuoteCalls, rejectInitialQuote ? 3 : 2);
         expect(api.forteCreateCalls, 1);
         expect(
           api.savedPaymentMethodId,
           '31f0d793-0102-4d2f-a5a1-744d12cffe7c',
         );
         expect(
-          find.byKey(const ValueKey('checkout-payment-selector')),
+          find.byKey(const ValueKey('checkout-choose-card')),
           findsOneWidget,
         );
 
@@ -1016,19 +1001,21 @@ void main() {
       420,
       scrollable: find.byType(Scrollable).last,
     );
-    await tester.tap(selectTime);
-    await tester.tap(selectTime);
+    final center = tester.getCenter(selectTime);
+    expect(selectTime.hitTestable(), findsOneWidget);
+    await tester.tapAt(center);
+    await tester.tapAt(center);
     await tester.pump();
 
-    expect(api.slotRequests, 1);
+    expect(api.slotRequests, 2); // Basket pricing and checkout prefetch.
     expect(find.byKey(const ValueKey('checkout-field-loading')), findsNothing);
-    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNWidgets(2));
 
     api.releaseSlots();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(api.slotRequests, 1);
-    expect(find.byType(BottomSheet), findsOneWidget);
-    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    expect(api.slotRequests, 2); // Basket pricing and checkout prefetch.
+    expect(find.byType(BottomSheet), findsNWidgets(2));
+    Navigator.of(tester.element(find.byType(BottomSheet).last)).pop();
     await tester.pumpAndSettle();
   });
 
@@ -1059,12 +1046,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.delete_outline_rounded).first);
+    await tester.tap(find.text('Очистить').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Очистить корзину?'), findsOneWidget);
     expect(find.text('Все добавленные товары будут удалены.'), findsNothing);
-    expect(find.text('Очистить'), findsOneWidget);
+    expect(find.text('Очистить'), findsNWidgets(2));
     expect(find.text('Отмена'), findsOneWidget);
   });
 
@@ -1104,7 +1091,7 @@ void main() {
       await tester.tap(find.text('Оформить заказ'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Доставка'), findsNothing);
+      expect(find.text('Доставка').hitTestable(), findsNothing);
       expect(
         find.textContaining('Адрес доставки', findRichText: true),
         findsWidgets,
@@ -1164,7 +1151,7 @@ void main() {
 
     expect(find.text('Предзаказ'), findsNothing);
     expect(
-      find.textContaining('Выберите время самовывоза', findRichText: true),
+      find.textContaining('Время самовывоза', findRichText: true),
       findsOneWidget,
     );
     expect(
@@ -1176,17 +1163,12 @@ void main() {
       findsNothing,
     );
 
-    var redRequiredStar = false;
-    for (final richText in tester.widgetList<RichText>(find.byType(RichText))) {
-      richText.text.visitChildren((span) {
-        if (span.toPlainText().trim() == '*' &&
-            span.style?.color == const Color(0xFFD14343)) {
-          redRequiredStar = true;
-        }
-        return true;
-      });
-    }
-    expect(redRequiredStar, isTrue);
+    expect(
+      tester
+          .widget<GradientButton>(find.byKey(const ValueKey('checkout-submit')))
+          .onPressed,
+      isNull,
+    );
   });
 
   testWidgets('all main tabs fit 320px with larger text', (tester) async {
@@ -1216,7 +1198,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
     expect(tester.takeException(), isNull);
     expect(find.byType(BulkaNavIcon), findsNWidgets(5));
     expect(
@@ -1231,7 +1213,7 @@ void main() {
 
     for (final tab in [1, 3, 4]) {
       await tester.tap(find.byKey(ValueKey('nav-$tab')));
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(tester.takeException(), isNull, reason: 'tab $tab overflowed');
       if (tab == 1) {
         expect(
@@ -1267,7 +1249,7 @@ void main() {
             widget is Image &&
             widget.image is AssetImage &&
             (widget.image as AssetImage).assetName ==
-                'assets/brand/bulka_logo.png',
+                'assets/brand/launch-brandbook-logo.webp',
       ),
       findsOneWidget,
     );
@@ -1387,7 +1369,10 @@ void main() {
     expect(startedPhone, '+77012345678');
     expect(startedPassword, 'Register2026');
     expect(find.byKey(const ValueKey('otp-change-phone')), findsOneWidget);
-    expect(find.text('auth_sms_code_notice'.tr), findsOneWidget);
+    expect(
+      find.text('sms_minimal_sent'.trArgs({'count': '6'})),
+      findsOneWidget,
+    );
     expect(find.textContaining('WhatsApp'), findsNothing);
 
     await tester.enterText(
@@ -1396,7 +1381,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(verifiedCode, '123456');
-    expect(find.text('Завершение регистрации'), findsOneWidget);
+    expect(find.text('reg_finish_card'.tr), findsOneWidget);
   });
 
   testWidgets('legacy WhatsApp recovery never opens OTP or resets password', (
@@ -1447,9 +1432,7 @@ void main() {
     expect(resetPassword, isNull);
   });
 
-  testWidgets('keeps the branded splash during minimum boot time', (
-    tester,
-  ) async {
+  testWidgets('opens the public shell without a second splash', (tester) async {
     final staff = _RestoredGuestStaffSession();
     addTearDown(staff.dispose);
     await tester.pumpWidget(
@@ -1463,14 +1446,14 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.byType(MainShell), findsOneWidget);
     expect(find.byKey(const ValueKey('splash-clean-logo')), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 699));
-    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.byType(MainShell), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 1));
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
     await tester.pump();
     expect(find.byType(MainShell), findsOneWidget);
     expect(find.byType(LoginScreen), findsNothing);
@@ -1517,7 +1500,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(authRequests, 1);
-    expect(find.text('Оформление заказа'), findsNothing);
+    expect(find.text('Оформление'), findsNothing);
     expect(cart.itemCount, 1);
     semantics.dispose();
   });
@@ -1571,56 +1554,51 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets(
-    'purchases show active orders first and retain branch and type',
-    (tester) async {
-      final api = _MixedOrdersApiClient();
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildBulkaTheme(),
-          home: ChangeNotifierProvider(
-            create: (_) => CartProvider(),
-            child: CustomerOrdersScreen(api: api),
-          ),
+  testWidgets('purchases show newest orders first and retain branch and type', (
+    tester,
+  ) async {
+    final api = _MixedOrdersApiClient();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildBulkaTheme(),
+        home: ChangeNotifierProvider(
+          create: (_) => CartProvider(),
+          child: CustomerOrdersScreen(api: api),
         ),
-      );
-      await tester.pumpAndSettle();
-      expect(api.scopes, containsAll([false, true]));
-      expect(find.text('Активные'), findsOneWidget);
-      expect(find.text('Завершённые'), findsOneWidget);
-      expect(find.text('Самовывоз'), findsOneWidget);
-      expect(find.text('Доставка'), findsOneWidget);
-      expect(find.textContaining('17-й микрорайон, 1'), findsNothing);
-      expect(find.textContaining('9-й микрорайон, 30/3'), findsNothing);
-      expect(find.text('ЖК Дукат'), findsOneWidget);
-      expect(find.text('ТЦ Ardager'), findsOneWidget);
-      final active = find.byKey(
-        const ValueKey('customer-order-active-fixture'),
-      );
-      final closed = find.byKey(
-        const ValueKey('customer-order-closed-fixture'),
-      );
-      expect(
-        tester.getTopLeft(closed).dy,
-        greaterThan(tester.getTopLeft(active).dy),
-      );
-      expect(find.byTooltip('Повторить'), findsOneWidget);
-      await tester.tap(find.text('Активные'));
-      await tester.pumpAndSettle();
-      expect(active, findsOneWidget);
-      expect(closed, findsNothing);
-      expect(find.byTooltip('Повторить'), findsNothing);
-      await tester.tap(find.text('Завершённые'));
-      await tester.pumpAndSettle();
-      expect(active, findsNothing);
-      expect(closed, findsOneWidget);
-      await tester.tap(find.text('Все'));
-      await tester.pumpAndSettle();
-      expect(closed, findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(api.scopes, containsAll([false, true]));
+    expect(find.text('Активные'), findsOneWidget);
+    expect(find.text('Завершённые'), findsOneWidget);
+    expect(find.text('Самовывоз'), findsOneWidget);
+    expect(find.text('Доставка'), findsOneWidget);
+    expect(find.textContaining('17-й микрорайон, 1'), findsNothing);
+    expect(find.textContaining('9-й микрорайон, 30/3'), findsNothing);
+    expect(find.text('ЖК Дукат'), findsOneWidget);
+    expect(find.text('ТЦ Ardager'), findsOneWidget);
+    final active = find.byKey(const ValueKey('customer-order-active-fixture'));
+    final closed = find.byKey(const ValueKey('customer-order-closed-fixture'));
+    expect(
+      tester.getTopLeft(closed).dy,
+      lessThan(tester.getTopLeft(active).dy),
+    );
+    expect(find.byTooltip('Повторить'), findsOneWidget);
+    await tester.tap(find.text('Активные'));
+    await tester.pumpAndSettle();
+    expect(active, findsOneWidget);
+    expect(closed, findsNothing);
+    expect(find.byTooltip('Повторить'), findsNothing);
+    await tester.tap(find.text('Завершённые'));
+    await tester.pumpAndSettle();
+    expect(active, findsNothing);
+    expect(closed, findsOneWidget);
+    await tester.tap(find.text('Все'));
+    await tester.pumpAndSettle();
+    expect(closed, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('customer orders omit arrival, handoff and receipt controls', (
     tester,
@@ -1884,6 +1862,7 @@ void main() {
   ) async {
     appLanguageNotifier.value = 'ru';
     final api = _FakeBulkaApiClient()..setSession(accessToken: 'fixture-token');
+    final productCart = CartProvider();
     num selectedQuantity = 0;
     final liveProducts = ValueNotifier<Map<String, CatalogProduct>>(const {});
     addTearDown(liveProducts.dispose);
@@ -1901,13 +1880,26 @@ void main() {
       MaterialApp(
         theme: buildBulkaTheme(),
         home: ChangeNotifierProvider(
-          create: (_) => CartProvider(),
+          create: (_) => productCart,
           child: ProductDetailsScreen(
             api: api,
             product: product,
             liveProducts: liveProducts,
             initialQuantity: 0,
-            onQuantityChanged: (_, quantity) => selectedQuantity = quantity,
+            onQuantityChanged: (item, quantity) {
+              selectedQuantity = quantity;
+              if (quantity > 0 && productCart.getQuantity(item.id) == 0) {
+                productCart.addItem(
+                  productId: item.id,
+                  name: item.title,
+                  price: item.price,
+                  imageUrl: item.imageUrl,
+                  quantity: quantity,
+                );
+              } else {
+                productCart.setQuantity(item.id, quantity);
+              }
+            },
           ),
         ),
       ),
@@ -1924,7 +1916,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.remove_rounded));
     await tester.pumpAndSettle();
     expect(selectedQuantity, 0);
-    expect(find.text('В корзину'), findsOneWidget);
+    expect(find.textContaining('В корзину'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -2181,7 +2173,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
 
     final headerRect = tester.getRect(
       find.byKey(const ValueKey('home-header')),
@@ -2291,7 +2283,7 @@ void main() {
           home: BalanceHistoryScreen(transactions: records),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(
         find.byKey(const ValueKey('balance-day-2026-9-2')),
         findsOneWidget,
@@ -2310,50 +2302,56 @@ void main() {
       );
       expect(records.first.id, 'old');
       await tester.tap(find.text('+10 бонусов'));
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(find.text('Плюшка x1'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
-  for(final width in [320.0,390.0,430.0]) {
-    testWidgets('pinned loyalty card on mobile $width',(tester) async {
-      tester.view.devicePixelRatio=1;
-      tester.view.physicalSize=Size(width,760);
+  for (final width in [320.0, 390.0, 430.0]) {
+    testWidgets('pinned loyalty card on mobile $width', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 760);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildBulkaTheme(),
-        home: ChangeNotifierProvider(
-          create: (_) => CartProvider(),
-          child: MainShell(
-            api: _FakeBulkaApiClient(),
-            customer: _testCustomer,
-            transactions: _testTransactions,
-            onLogout: () async {},
-            onRefreshProfile: () async {},
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildBulkaTheme(),
+          home: ChangeNotifierProvider(
+            create: (_) => CartProvider(),
+            child: MainShell(
+              api: _FakeBulkaApiClient(),
+              customer: _testCustomer,
+              transactions: _testTransactions,
+              onLogout: () async {},
+              onRefreshProfile: () async {},
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await pumpTransition(tester);
 
-      final card=find.byKey(const ValueKey('qr-preview-button'));
-      final nav=find.byType(FloatingNavBar);
-      final rect=tester.getRect(card);
-      expect(rect.center.dx,closeTo(width/2,.1));
-      expect(rect.bottom,lessThan(tester.getRect(nav).top));
+      final card = find.byKey(const ValueKey('qr-preview-button'));
+      final nav = find.byType(FloatingNavBar);
+      final rect = tester.getRect(card);
+      expect(rect.center.dx, closeTo(width / 2, .1));
+      expect(rect.bottom, lessThan(tester.getRect(nav).top));
       await tester.tap(card);
-      await tester.pumpAndSettle();
-      expect(tester.getRect(card).width,greaterThan(rect.width));
-      expect(tester.getRect(card).bottom,closeTo(rect.bottom,.1));
-      await tester.drag(find.byKey(const PageStorageKey('home-scroll')),const Offset(0,-500));
-      await tester.pumpAndSettle();
-      expect(tester.getRect(card),rect);
-      expect(find.byKey(const ValueKey('balance-history-button')),findsNothing);
-      expect(tester.takeException(),isNull);
+      await pumpTransition(tester);
+      expect(tester.getRect(card).width, greaterThan(rect.width));
+      expect(tester.getRect(card).bottom, closeTo(rect.bottom, .1));
+      await tester.drag(
+        find.byKey(const PageStorageKey('home-scroll')),
+        const Offset(0, -500),
+      );
+      await pumpTransition(tester);
+      expect(tester.getRect(card), rect);
+      expect(
+        find.byKey(const ValueKey('balance-history-button')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
     });
   }
 
@@ -2374,7 +2372,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
 
     expect(find.byType(Image), findsWidgets);
     expect(find.text(homeGreetingKey(DateTime.now().hour).tr), findsOneWidget);
@@ -2405,15 +2403,18 @@ void main() {
         matching: find.byIcon(Icons.close_rounded),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
 
     final qrButton = find.byKey(const ValueKey('qr-preview-button'));
     final pinned = tester.getRect(qrButton);
-    await tester.drag(find.byKey(const PageStorageKey('home-scroll')),const Offset(0,-200));
-    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const PageStorageKey('home-scroll')),
+      const Offset(0, -200),
+    );
+    await pumpTransition(tester);
     expect(tester.getRect(qrButton), pinned);
     await tester.tap(qrButton);
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
     expect(find.text('Покажите QR на кассе'), findsOneWidget);
     expect(find.byType(QrDialog), findsNothing);
     await tester.tap(qrButton);
@@ -2433,7 +2434,7 @@ void main() {
       isTrue,
     );
     await tester.tap(find.byIcon(Icons.close_rounded));
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
 
     expect(find.byTooltip('Свернуть'), findsNothing);
     expect(find.textContaining('Баланс:'), findsNothing);
@@ -2453,13 +2454,13 @@ void main() {
         )
         .first;
     expect(tester.widget<HeroMode>(outgoingHero).enabled, isFalse);
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
     await tester.tap(find.byKey(const ValueKey('nav-0')));
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
     expect(find.byKey(const ValueKey('balance-history-button')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('nav-4')));
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
     expect(find.byType(ProfileScreen).hitTestable(), findsOneWidget);
     for (final removed in ['История баланса', 'Личные данные', 'Мои адреса']) {
       expect(
@@ -2478,7 +2479,7 @@ void main() {
     );
 
     await tester.tap(find.byKey(const ValueKey('nav-0')));
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
 
     expect(
       tester
@@ -2526,7 +2527,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
 
     final stories = tester.widget<ListView>(
       find.byKey(const ValueKey('home-stories-list')),
@@ -2584,12 +2585,12 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
 
       final card = find.byKey(ValueKey('order-card-$orderType'));
       await tester.ensureVisible(card);
       await tester.tap(card);
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
 
       if (orderType == 'delivery') {
         expect(find.byType(AddressSelectionScreen), findsOneWidget);
@@ -2627,29 +2628,29 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
 
       final card = find.byKey(ValueKey('order-card-$orderType'));
       await tester.ensureVisible(card);
       await tester.tap(card);
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(attempts, 1);
       expect(find.byType(AddressSelectionScreen), findsNothing);
       expect(find.byType(LocationsScreen), findsNothing);
       await tester.tap(card);
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(attempts, 1);
 
       authentication.complete(false);
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(find.byType(AddressSelectionScreen), findsNothing);
       expect(find.byType(LocationsScreen), findsNothing);
       authentication = Completer<bool>();
       await tester.tap(card);
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(attempts, 2);
       authentication.complete(true);
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
 
       if (orderType == 'delivery') {
         expect(find.byType(AddressSelectionScreen), findsOneWidget);
@@ -2687,12 +2688,12 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       await tester.ensureVisible(
         find.byKey(const ValueKey('order-card-delivery')),
       );
       await tester.tap(find.byKey(const ValueKey('order-card-delivery')));
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(find.byType(AddressSelectionScreen), findsOneWidget);
       expect(find.byType(LocationsScreen), findsNothing);
       expect(openedType, isNull);
@@ -2709,7 +2710,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(openedType, 'delivery');
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('selected_bakery_location_id_delivery'), isNull);
@@ -2736,9 +2737,9 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       await tester.tap(find.byTooltip('Мои адреса'));
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(find.byType(AddressSelectionScreen), findsOneWidget);
       expect(find.text('Адреса пока не добавлены'), findsOneWidget);
       expect(find.byIcon(Icons.add_rounded), findsOneWidget);
@@ -3457,3 +3458,17 @@ class _MixedOrdersApiClient extends _FakeBulkaApiClient {
     ];
   }
 }
+
+bool isChosen(WidgetTester tester, Finder item) => tester
+    .widget<Semantics>(
+      find
+          .ancestor(
+            of: item,
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.selected != null,
+            ),
+          )
+          .first,
+    )
+    .properties
+    .selected!;

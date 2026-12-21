@@ -125,10 +125,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('registration-legal-close')));
     await tester.pumpAndSettle();
     expect(tester.widget<Checkbox>(find.byKey(_consentKey)).value, isFalse);
-    final name = find.widgetWithText(TextField, 'reg_name_hint'.tr);
+    final name = find.widgetWithText(TextField, "${'reg_name_hint'.tr} *");
     await tester.ensureVisible(name);
     await tester.enterText(name, 'Покупатель');
-    final submit = find.text('reg_next_btn'.tr);
+    final submit = find.text('auth_create_account'.tr);
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await tester.pumpAndSettle();
@@ -173,6 +173,10 @@ void main() {
           addTearDown(tester.view.resetPhysicalSize);
           addTearDown(tester.view.resetDevicePixelRatio);
           await _openProfile(tester, textScale: 1.8, dark: dark);
+          final invite = find.text('reg_invite_toggle'.tr);
+          await tester.ensureVisible(invite);
+          await tester.tap(invite);
+          await tester.pumpAndSettle();
           for (final key in [_referralKey, _consentKey, _conditionsKey]) {
             await tester.ensureVisible(find.byKey(key));
             await tester.pumpAndSettle();

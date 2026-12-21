@@ -453,37 +453,30 @@ class _LentaState extends State<_LentaScreen>
               if (visitor.isNotEmpty) ...[
                 const SizedBox(height: 15),
                 if (subscribed)
-                  _profileActions(
-                    context, widget.api, visitor, following ? null : follow,
-                    () => Navigator.pop(context),
-                    caption: _friends(visitor) ? _st('Друг', 'Дос') : _followTitle(visitor),
+                  Container(
+                    decoration: const ShapeDecoration(
+                      color: Color(0xffffefc9),
+                      shape: StadiumBorder(),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                    child: Text(
+                      _friends(visitor) ? _st('Друг', 'Дос') : _followTitle(visitor),
+                      style: const TextStyle(color: _bulkaBrown, fontWeight: FontWeight.bold),
+                    ),
                   )
                 else
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Flexible(
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: gold,
-                            foregroundColor: _bulkaBrown,
-                            minimumSize: const Size(180, 46),
-                            shape: const StadiumBorder(),
-                          ),
-                          onPressed: following ? null : follow,
-                          child: Text(
-                            _followTitle(visitor),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      _profileActions(
-                        context, widget.api, visitor, following ? null : follow,
-                        () => Navigator.pop(context),
-                      ),
-                    ],
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: gold,
+                      foregroundColor: _bulkaBrown,
+                      minimumSize: const Size(180, 46),
+                    ),
+                    onPressed: following ? null : follow,
+                    child: Text(
+                      _followTitle(visitor),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
                   ),
                 const SizedBox(height: 18),
                 Row(
@@ -630,6 +623,7 @@ class _LentaState extends State<_LentaScreen>
                                 nick,
                                 style: bold.copyWith(
                                   fontSize: title.isEmpty ? 16 : 13,
+                                  fontWeight: FontWeight.normal,
                                 ),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
@@ -1987,8 +1981,8 @@ class _LentaState extends State<_LentaScreen>
                                             const SizedBox(height: 12),
                                             Text(
                                               _st(
-                                                'Поделитесь первым впечатлением.\n+100 Б за пост с покупкой и +1 Б за каждый уникальный лайк.',
-                                                'Алғашқы пікіріңізді жазыңыз.\nСатып алуыңыз тіркелген жазба үшін +100 Б, әр бірегей лайк үшін +1 Б.',
+                                                'Поделитесь первым впечатлением.\n+10 Б за пост с покупкой и +1 Б за каждый уникальный лайк.',
+                                                'Алғашқы пікіріңізді жазыңыз.\nСатып алуыңыз тіркелген жазба үшін +10 Б, әр бірегей лайк үшін +1 Б.',
                                               ),
                                               textAlign: TextAlign.center,
                                               style: const TextStyle(
@@ -2044,77 +2038,113 @@ class _LentaState extends State<_LentaScreen>
               ),
             ),
           ),
-        if (animate)
-          TweenAnimationBuilder<double>(
-            duration: const Duration(milliseconds: 1900),
-            tween: Tween(begin: 0, end: 1900),
-            onEnd: () {
-              if (mounted) setState(() => entering = false);
-            },
-            child: SafeArea(
-              child: Stack(
-                children: [
-                  Positioned(
-                    right: 16,
-                    top: 14,
-                    child: IconButton.filled(
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.white54,
-                        foregroundColor: _bulkaBrown,
-                      ),
-                      onPressed: () => Navigator.maybePop(context),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ),
-                  // The brand asset has a separate tagline below row 264 of 350.
-                  Align(
-                    alignment: const Alignment(0, .86),
-                    child: ClipRect(
-                      child: Align(
-                        heightFactor: 264 / 350,
-                        widthFactor: .45,
-                        alignment: Alignment.topCenter,
-                        child: Image.asset(
-                          'assets/brand/bulka_logo.png',
-                          key: const ValueKey('lenta-entry-logo'),
-                          width: 260,
-                          height: 91,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+        if (visiting != null && visitor.isNotEmpty)
+          Positioned(
+            key: const ValueKey('guest-actions'),
+            top: MediaQuery.paddingOf(context).top + 12,
+            right: 12,
+            child: Material(
+              shape: const CircleBorder(),
+              color: const Color(0xfffff6e2),
+              child: _profileActions(
+                context, widget.api, visitor, following ? null : follow,
+                () => Navigator.pop(context),
+                buttonColor: Colors.transparent,
               ),
             ),
-            builder: (context, t, child) {
-              if (t >= 1520) return const SizedBox.shrink();
-              return FractionalTranslation(
-                translation: Offset(
-                  0,
-                  1 - Curves.easeOutCubic.transform((t / 240).clamp(0, 1)),
-                ),
-                child: Opacity(
-                  opacity: ((1520 - t) / 180).clamp(0, 1),
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      gradient: RadialGradient(
-                        radius: .93,
-                        colors: [Color(0xffffcc48), Color(0xffffb315)],
-                      ),
-                    ),
-                    child: CustomPaint(painter: _ReviewRipple(t), child: child),
-                  ),
-                ),
-              );
-            },
           ),
+        if (animate)
+          _BrandEntry(onDone: () {
+            if (mounted) setState(() => entering = false);
+          }),
       ],
     );
   }
 }
 
+class _BrandEntry extends StatelessWidget {
+  const _BrandEntry({required this.onDone, this.game = false});
+  final VoidCallback onDone;
+  final bool game;
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    duration: Duration(milliseconds: game ? 1520 : 1900),
+    tween: Tween(begin: 0, end: game ? 1520.0 : 1900.0),
+    onEnd: onDone,
+    child: SafeArea(
+      child: Stack(
+        children: [
+          Positioned(
+            right: 16,
+            top: 14,
+            child: IconButton.filled(
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.white54,
+                foregroundColor: _bulkaBrown,
+              ),
+              onPressed: () => Navigator.maybePop(context),
+              icon: const Icon(Icons.close),
+            ),
+          ),
+          // The brand asset has a separate tagline below row 264 of 350.
+          Align(
+            alignment: const Alignment(0, .86),
+            child: ClipRect(
+              child: Align(
+                heightFactor: 264 / 350,
+                widthFactor: .45,
+                alignment: Alignment.topCenter,
+                child: Image.asset(
+                  'assets/brand/bulka_logo.png',
+                  key: ValueKey(game ? 'play-entry-logo' : 'lenta-entry-logo'),
+                  width: 260,
+                  height: 91,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+    builder: (context, t, child) {
+      if (t >= 1520) return const SizedBox.shrink();
+      return FractionalTranslation(
+        translation: Offset(
+          0,
+          game ? 0 : 1 - Curves.easeOutCubic.transform((t / 240).clamp(0, 1)),
+        ),
+        child: Opacity(
+          opacity: (game ? min(t / 126, (1520 - t) / 152) : (1520 - t) / 180)
+              .clamp(0.0, 1.0),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: RadialGradient(
+                radius: .93,
+                colors: [Color(0xffffcc48), Color(0xffffb315)],
+              ),
+            ),
+            child: CustomPaint(painter: _ReviewRipple(t, game), child: game
+                ? Stack(fit: StackFit.expand, children: [
+                    Center(child: LayoutBuilder(builder: (context, box) {
+                      final phase = t * 2 * pi / 940;
+                      final lift = pow(max(0.0,sin(phase)),2).toDouble();
+                      final side = min(box.biggest.shortestSide * .47,210.0);
+                      return Transform.translate(offset:Offset(0,side*(.035-.105*lift)),
+                        child:Transform.rotate(angle:.09*sin(phase),
+                          child:SizedBox.square(dimension:side,child:_DancingBaker(phase))));
+                    })),
+                    child!,
+                  ]) : child),
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class _ReviewRipple extends CustomPainter {
-  const _ReviewRipple(this.t);
+  const _ReviewRipple(this.t, this.game);
+  final bool game;
   final double t;
   @override
   void paint(Canvas c, Size size) {
@@ -2136,9 +2166,43 @@ class _ReviewRipple extends CustomPainter {
               Colors.white.withValues(alpha: .36 * 4 * u * (1 - u)),
               const Color(0x00ffffff),
             ],
-            stops: const [.62, .89, 1],
+            stops: game ? const [.78, .85, 1] : const [.62, .89, 1],
           ).createShader(Rect.fromCircle(center: Offset.zero, radius: r)),
       );
+    }
+    if (game) {
+      final progress = (t / 1520).clamp(0.0, 1.0);
+      final angle = progress * 2 * pi;
+      final pulse = sin(pi * progress);
+      final edge = size.shortestSide;
+      final paint = Paint()..color = Colors.white.withValues(alpha: pulse);
+      final crown = Path()
+        ..moveTo(-10, -6)
+        ..lineTo(-5, 0)
+        ..lineTo(0, -9)
+        ..lineTo(5, 0)
+        ..lineTo(10, -6)
+        ..lineTo(7, 6)
+        ..lineTo(-7, 6)
+        ..close()
+        ..addRect(const Rect.fromLTWH(-7, 7, 14, 2));
+      final star = Path()
+        ..moveTo(0, -10)
+        ..quadraticBezierTo(1, -1, 10, 0)
+        ..quadraticBezierTo(1, 1, 0, 10)
+        ..quadraticBezierTo(-1, 1, -10, 0)
+        ..quadraticBezierTo(-1, -1, 0, -10)
+        ..close();
+      for (var j = 0; j < 10; j++) {
+        final orbit = j * pi / 5 + angle / 4;
+        c.save();
+        c.translate(edge * .34 * cos(orbit), edge * .39 * sin(orbit));
+        c.rotate(pi / 15 * sin(angle + j));
+        c.scale(edge * .003 * (.45 + .5 * sin(j + angle).abs()));
+        c.drawPath(j % 3 == 0 ? crown : star, paint);
+        c.restore();
+      }
+      return;
     }
     final edge = (size.shortestSide * .19).clamp(56.0, 74.0);
     c.scale(edge / 64);
@@ -2201,7 +2265,7 @@ class _ReviewRipple extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ReviewRipple old) => old.t != t;
+  bool shouldRepaint(_ReviewRipple old) => old.t != t || old.game != game;
 }
 
 class _FeedSkeleton extends StatelessWidget {
@@ -2387,7 +2451,7 @@ class _LentaEditorState extends State<_LentaEditor> {
         return;
       }
       final amount = response['credited'];
-      if (purchase != null && amount != 100 && response['attached'] != true) {
+      if (purchase != null && amount != 10 && response['attached'] != true) {
         final feed = await widget.api._get('/api/customer/lenta/feed?mine=1');
         if (!(feed['posts'] as List).any(
           (p) => p['id'] == id && p['product'] != null && p['rating'] == rating,
@@ -2699,7 +2763,7 @@ class _LentaEditorState extends State<_LentaEditor> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Text(
-                          '+100 Б',
+                          '+10 $_bonusUnit',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
@@ -3326,7 +3390,7 @@ Widget _lentaRow(Map item, bool list) {
               ),
             if (list)
               const Text(
-                '+100 Б',
+                '+10 $_bonusUnit',
                 style: TextStyle(fontSize: 12, color: Color(0xff905310)),
               ),
           ],
@@ -3380,8 +3444,8 @@ Widget _lentaReceipt(
               ),
               child: Text(
                 _st(
-                  'Бонус за отзыв  +${100 - (item["reversed"] ?? 0)} Б',
-                  'Пікір үшін  +${100 - (item["reversed"] ?? 0)} Б',
+                  'Бонус за отзыв  +${(item["post_reward"] ?? 10) - (item["reversed"] ?? 0)} Б',
+                  'Пікір үшін  +${(item["post_reward"] ?? 10) - (item["reversed"] ?? 0)} Б',
                 ),
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
@@ -3395,7 +3459,7 @@ Widget _lentaReceipt(
           Text(
             stars > 0
                 ? '★' * stars
-                : _st('За отзыв  +100 Б', 'Пікір үшін  +100 Б'),
+                : _st('За отзыв  +10 Б', 'Пікір үшін  +10 Б'),
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: stars > 0 ? 16 : 13,
@@ -3477,7 +3541,7 @@ class _LentaStylesState extends State<_LentaStyles> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: const Text(
-                      '+100 Б',
+                      '+10 $_bonusUnit',
                       style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
@@ -3663,7 +3727,7 @@ class _LentaPublished extends StatelessWidget {
                       curve: Curves.easeOutCubic,
                       tween: IntTween(begin: 0, end: value),
                       builder: (_, v, child) => Text(
-                        '+$v Б',
+                        '+$v $_bonusUnit',
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 17,
@@ -5552,7 +5616,7 @@ class _LentaAlertsState extends State<_LentaAlerts> {
                     radius: 22,
                     backgroundColor: _LentaState.gold,
                     child: Text(
-                      'Б',
+                      _bonusUnit,
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
@@ -5639,7 +5703,7 @@ class _LentaAlertsState extends State<_LentaAlerts> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      like ? '+$group Б' : '+100 Б',
+                      like ? '+$group Б' : '+${m["post_reward"] ?? 10} Б',
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
@@ -6346,7 +6410,7 @@ class _LentaAccountState extends State<_LentaAccountPage> {
                   children: [
                     Text(_st('К переводу', 'Аударуға'), style: bold),
                     Text(
-                      '${money(pending)} Б',
+                      '${money(pending)} $_bonusUnit',
                       style: bold.copyWith(fontSize: 34),
                     ),
                   ],
@@ -6361,7 +6425,7 @@ class _LentaAccountState extends State<_LentaAccountPage> {
                   color: _LentaState.gold,
                   border: Border.all(color: Colors.white70, width: 3),
                 ),
-                child: Text('Б', style: bold.copyWith(fontSize: 30)),
+                child: Text(_bonusUnit, style: bold.copyWith(fontSize: 30)),
               ),
             ],
           ),
@@ -6424,8 +6488,8 @@ class _LentaAccountState extends State<_LentaAccountPage> {
           children: [
             Text(
               _st(
-                '100 Б за пост с уникальной подтверждённой покупкой, 1 Б за уникальный лайк другого гостя. Первого числа переводим бонусы на основной баланс, если за прошлый месяц покупки онлайн и во всех точках Bulka за вычетом возвратов составили от 10 000 ₸. Иначе бонусы сохраняются, а покупки считаются заново.',
-                'Расталған бірегей сатып алу туралы жазбаға 100 Б, басқа қонақтың бірегей лайкына 1 Б. Өткен айдағы онлайн және барлық Bulka нүктелеріндегі сатып алулар қайтарымдарды шегергенде кемінде 10 000 ₸ болса, айдың бірінші күні бонустар негізгі балансқа аударылады. Әйтпесе бонустар сақталады, сатып алулар қайта есептеледі.',
+                '10 Б за пост с уникальной подтверждённой покупкой, 1 Б за уникальный лайк другого гостя. Первого числа переводим бонусы на основной баланс, если за прошлый месяц покупки онлайн и во всех точках Bulka за вычетом возвратов составили от 10 000 ₸. Иначе бонусы сохраняются, а покупки считаются заново.',
+                'Расталған бірегей сатып алу туралы жазбаға 10 Б, басқа қонақтың бірегей лайкына 1 Б. Өткен айдағы онлайн және барлық Bulka нүктелеріндегі сатып алулар қайтарымдарды шегергенде кемінде 10 000 ₸ болса, айдың бірінші күні бонустар негізгі балансқа аударылады. Әйтпесе бонустар сақталады, сатып алулар қайта есептеледі.',
               ),
             ),
           ],
@@ -6956,7 +7020,9 @@ Widget _profileActions(
   VoidCallback? toggle,
   VoidCallback blocked, {
   String? caption,
+  Color? buttonColor,
 }) => BulkaActionMenu(
+      buttonColor: buttonColor,
       caption: caption,
       enabled: toggle != null,
       actions: [

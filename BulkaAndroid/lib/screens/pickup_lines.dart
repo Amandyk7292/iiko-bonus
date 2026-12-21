@@ -251,7 +251,7 @@ class _PaymentLinesState extends State<_PaymentLines> {
             AppLang.current == 'kk' ? 'Сақталмайды' : 'Без сохранения',
           ),
         if (d.methods.length >= _maximumSavedPaymentMethods)
-          const _CheckoutSavedCardsLimitNotice(),
+          const _CheckoutSavedCardsLimitNotice(key: ValueKey('checkout-saved-cards-limit')),
       ],
     ];
     return _LineSheet(

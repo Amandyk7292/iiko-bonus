@@ -720,10 +720,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
     if (_returning) {
       return Scaffold(
         backgroundColor: const Color(0xfffffaf3),
-        appBar: AppBar(
-          backgroundColor: const Color(0xfffffaf3),
-          title: _BulkaPageTitle('payment_methods_title'.tr),
-        ),
+        appBar: _cardsBar(context),
         body: const Center(child: BulkaLoading()),
       );
     }
@@ -733,27 +730,10 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
     final barHeight = BulkaLayout.appBarHeight(context);
     final headerHeight = MediaQuery.paddingOf(context).top + barHeight;
     const paper = Color(0xfffffaf3);
-    const cocoa = Color(0xff52260f);
+
     return Scaffold(
       backgroundColor: paper,
-      appBar: AppBar(
-        toolbarHeight: barHeight,
-        centerTitle: true,
-        foregroundColor: cocoa,
-        backgroundColor: const Color(0xffffbc10),
-        flexibleSpace: const SizedBox.expand(child: _AccountPattern()),
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          tooltip: 'back_tooltip'.tr,
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        title: _BulkaPageTitle('payment_methods_title'.tr, color: cocoa),
-        actions: const [SizedBox(width: BulkaLayout.appBarSideSlot)],
-      ),
+      appBar: _cardsBar(context),
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -1875,7 +1855,7 @@ class _RemovalSparks extends CustomPainter {
           text: TextSpan(
             text: value,
             style: TextStyle(
-              fontFamily: 'Montserrat',
+              fontFamily: _descriptionFont,
               fontWeight: FontWeight.w700,
               fontSize: fontSize,
               color: const Color(0xff4a210f),
@@ -1964,4 +1944,24 @@ class _RemovalSparks extends CustomPainter {
   @override
   bool shouldRepaint(_RemovalSparks old) =>
       old.t != t || old.success != success || old.label != label;
+}
+
+AppBar _cardsBar(BuildContext context,{VoidCallback? back}){const cocoa=Color(0xff52260f); final barHeight=BulkaLayout.appBarHeight(context); return AppBar(
+        toolbarHeight: barHeight,
+        centerTitle: true,
+        foregroundColor: cocoa,
+        backgroundColor: const Color(0xffffbc10),
+        flexibleSpace: const SizedBox.expand(child: _AccountPattern()),
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          tooltip: 'back_tooltip'.tr,
+          onPressed: back ?? () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.arrow_back_rounded),
+        ),
+        title: _BulkaPageTitle('payment_methods_title'.tr, color: cocoa),
+        actions: const [SizedBox(width: BulkaLayout.appBarSideSlot)],
+       );
 }

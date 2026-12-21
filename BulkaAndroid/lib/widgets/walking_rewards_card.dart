@@ -824,7 +824,7 @@ class _RewardOrbit extends StatelessWidget {
       ],
     ),
     child: Text(
-      'Б',
+      _bonusUnit,
       textScaler: TextScaler.noScaling,
       style: TextStyle(
         fontSize: size * .56,

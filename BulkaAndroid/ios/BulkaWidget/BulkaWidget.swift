@@ -361,7 +361,7 @@ struct BulkaOrderLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 7) {
                         HStack {
-                            Label(activityHeadline(context), systemImage: liveStatusIcon(liveOrderStatus(context.state)))
+                            Label { Text(activityHeadline(context)) } icon: { liveDeliveryIcon(liveOrderStatus(context.state)) }
                                 .font(.system(size: 13, weight: .semibold))
                             Spacer()
                             if !context.state.courierName.isEmpty {
@@ -382,7 +382,7 @@ struct BulkaOrderLiveActivity: Widget {
                 if context.attributes.fulfillmentType == "delivery" {
                     Image("DeliveryCourier").resizable().scaledToFit().frame(width: 23, height: 23)
                 } else {
-                    Image(systemName: liveStatusIcon(liveOrderStatus(context.state)))
+                    liveDeliveryIcon(liveOrderStatus(context.state))
                         .foregroundStyle(BulkaWidgetPalette.gold)
                 }
             } compactTrailing: {
@@ -391,7 +391,7 @@ struct BulkaOrderLiveActivity: Widget {
                 if context.attributes.fulfillmentType == "delivery" {
                     Image("DeliveryCourier").resizable().scaledToFit().frame(width: 23, height: 23)
                 } else {
-                    Image(systemName: liveStatusIcon(liveOrderStatus(context.state)))
+                    liveDeliveryIcon(liveOrderStatus(context.state))
                         .foregroundStyle(BulkaWidgetPalette.gold)
                 }
             }
@@ -435,12 +435,37 @@ private func liveOrderStatus(_ state: BulkaOrderActivityAttributes.ContentState)
     return state.orderStatus
 }
 
+@ViewBuilder
+private func liveDeliveryIcon(_ status: String) -> some View {
+    if status == "picked_up" || status == "en_route" {
+        Path { path in
+            for (x, y, end) in [(2, 10, 9), (1, 14, 7), (3, 18, 5)] {
+                path.move(to: CGPoint(x: x, y: y))
+                path.addLine(to: CGPoint(x: end, y: y))
+            }
+            path.move(to: CGPoint(x: 8, y: 7))
+            path.addLine(to: CGPoint(x: 21, y: 7))
+            path.addLine(to: CGPoint(x: 20, y: 20))
+            path.addLine(to: CGPoint(x: 8, y: 20))
+            path.move(to: CGPoint(x: 12, y: 10))
+            path.addLine(to: CGPoint(x: 12, y: 6))
+            path.addCurve(to: CGPoint(x: 18, y: 6), control1: CGPoint(x: 12, y: 2), control2: CGPoint(x: 18, y: 2))
+            path.addLine(to: CGPoint(x: 18, y: 10))
+        }
+        .stroke(style: StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
+        .frame(width: 24, height: 24)
+        .scaleEffect(0.75)
+        .frame(width: 18, height: 18)
+    } else {
+        Image(systemName: liveStatusIcon(status))
+    }
+}
+
 private func liveStatusIcon(_ status: String) -> String {
     switch status {
     case "accepted", "confirmed": return "checkmark.seal.fill"
     case "preparing", "cooking": return "flame.fill"
     case "ready", "ready_for_pickup": return "shippingbox.fill"
-    case "picked_up", "en_route": return "scooter"
     case "delivered", "completed": return "checkmark.circle.fill"
     case "cancelled", "canceled": return "xmark.circle.fill"
     default: return "bag.fill"
@@ -569,7 +594,7 @@ private struct BulkaLiveOrderView: View {
                 .minimumScaleFactor(0.8)
             }
             HStack(alignment: .center, spacing: 12) {
-                Image(systemName: liveStatusIcon(liveOrderStatus(context.state)))
+                liveDeliveryIcon(liveOrderStatus(context.state))
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(BulkaWidgetPalette.gold)
                     .frame(width: 36, height: 36)

@@ -114,7 +114,7 @@ extension _CatalogDataController on _CatalogScreenState {
       }
       final first = await _api._get('$endpoint&limit=20&offset=0');
       if (!_isCurrentMenuRequest(revision, endpoint)) return;
-      _menuReceived = DateTime.now();
+      _menuReceived = clock.now();
       final page = _asMap(first['page']);
       final token = _asString(page['snapshot']);
       final same =
@@ -507,6 +507,8 @@ extension _CatalogDataController on _CatalogScreenState {
       ingredients: _asString(product['ingredients']),
       allergens: _productStringList(product, 'allergens'),
       dietaryTags: _productStringList(product, 'dietaryTags'),
+      categoryRank: (product['categoryRank'] as num?)?.toInt(),
+      popularRank: (product['popularRank'] as num?)?.toInt(),
       badges: (product['badges'] is List ? product['badges'] as List : const [])
           .whereType<Map>()
           .take(4)
@@ -669,6 +671,8 @@ extension _CatalogDataController on _CatalogScreenState {
           ingredients: previous.ingredients,
           allergens: previous.allergens,
           dietaryTags: previous.dietaryTags,
+          categoryRank: previous.categoryRank,
+          popularRank: previous.popularRank,
           badges: previous.badges,
           searchKeywords: previous.searchKeywords,
           weightGrams: previous.weightGrams,

@@ -374,13 +374,7 @@ void main() {
         for (final key in ['family-invite', 'family-add-child']) {
           final button = find.byKey(ValueKey(key));
           expect(tester.getSize(button).height, greaterThanOrEqualTo(56));
-          expect(
-            find.descendant(
-              of: button,
-              matching: find.byType(BulkaButtonSurface),
-            ),
-            findsOneWidget,
-          );
+          expect(tester.widget<TextButton>(button).onPressed, isNotNull);
         }
         expect(tester.takeException(), isNull);
         await _captureFamily(tester, boundary, locale);

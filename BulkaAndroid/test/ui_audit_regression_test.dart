@@ -323,14 +323,14 @@ void main() {
       await _tap(tester, find.byType(FilledButton));
       final resend = find.byKey(const ValueKey('recovery-link-resend-button'));
       await _tap(tester, resend, settle: false);
-      expect(tester.widget<TextButton>(resend).onPressed, isNull);
+      expect(tester.widget<FilledButton>(resend).onPressed, isNull);
       expect(find.byKey(const ValueKey('auth-password-field')), findsNothing);
       expect(find.byKey(const ValueKey('auth-otp-field')), findsNothing);
       pending.complete(const OtpRequestResult(error: 'send failure'));
       await tester.pumpAndSettle();
       expect(find.text('send failure'), findsOneWidget);
-      expect(tester.widget<TextButton>(resend).onPressed, isNotNull);
-      final changePhone = find.widgetWithText(TextButton, 'Изменить номер');
+      expect(tester.widget<FilledButton>(resend).onPressed, isNotNull);
+      final changePhone = find.byKey(const ValueKey('recovery-link-change-phone'));
       expect(tester.widget<TextButton>(changePhone).onPressed, isNotNull);
       await _tap(tester, changePhone);
       expect(find.byKey(const ValueKey('auth-phone-field')), findsOneWidget);

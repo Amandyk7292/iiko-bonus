@@ -1,5 +1,8 @@
+import 'screens/play_view.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'dart:async';
+import 'widgets/quantity_hold.dart';
+import 'package:clock/clock.dart' show clock;
 import 'package:local_auth/local_auth.dart' as biometric;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart' as vault;
 import 'package:cryptography/cryptography.dart' as crypt;
@@ -199,9 +202,11 @@ part 'screens/admin_portal_screen.dart';
 part 'screens/welcome_screen.dart';
 part 'screens/permission_welcome.dart';
 part 'screens/home_screen.dart';
+part 'screens/launch_offer.dart';
 part 'screens/lenta_screen.dart';
 part 'screens/home_feed_controller.dart';
 part 'screens/login_screen.dart';
+part 'screens/welcome_award.dart';
 part 'screens/login_actions.dart';
 part 'screens/login_recovery_link.dart';
 part 'screens/login_forms.dart';
@@ -400,7 +405,7 @@ void main([List<String> args = const []]) {
     () {
       if (kIsWeb) useClientHistory();
       WidgetsFlutterBinding.ensureInitialized();
-      BulkaOrientationPolicy().start();
+      BulkaOrientationPolicy.instance.start();
       if (kIsWeb) {
         final uri = currentClientUri();
         _initialFamilyInvitation = familyInvitationFromUri(uri);

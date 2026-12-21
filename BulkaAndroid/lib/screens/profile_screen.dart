@@ -385,6 +385,13 @@ class _ProfileScreenState extends State<ProfileScreen>
         _initialSection != null &&
         _initialSection == _section &&
         !widget.profileNeedsRecovery) {
+      if (_section == 'settings') {
+        return _Settings07(
+          api: widget.api,
+          onChanged: widget.onPasswordChanged ?? widget.onLogout,
+          restoreBack: () => publishClientRoute(Uri(path: '/profile'), replace: true),
+        );
+      }
       if (_section == 'gifts') {
         return RewardsScreen(
           api: widget.api,
@@ -393,7 +400,7 @@ class _ProfileScreenState extends State<ProfileScreen>
         );
       }
       return _linkedPageFrame(
-        _sectionTitles[_section]!,
+        context, _section!,
         onBack: () => publishClientRoute(Uri(path: '/profile'), replace: true),
       );
     }
@@ -948,26 +955,19 @@ Map<String, String> get _sectionTitles => {
   'cashback': _st('Кешбэк Bulka', 'Bulka кешбэгі'),
 };
 
-Widget _linkedPageFrame(String title, {required VoidCallback onBack}) =>
-    Scaffold(
-      backgroundColor: const Color(0xfff8f4ee),
-      appBar: AppBar(
-        centerTitle: true,
-        leading: IconButton(
-          tooltip: _st('Назад', 'Артқа'),
-          onPressed: onBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-        backgroundColor: const Color(0xffffcf55),
-        foregroundColor: const Color(0xff52260f),
-        flexibleSpace: const SizedBox.expand(child: _AccountPattern()),
-        title: _BulkaPageTitle(title, color: const Color(0xff52260f)),
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            const BulkaLoading.wide(color: _bulkaYellow),
-          ],
-        ),
-      ),
-    );
+Widget _linkedPageFrame(BuildContext context,String key,{required VoidCallback onBack}){
+ const loader=Center(child:BulkaLoading());
+ if(key=='invite')return Scaffold(backgroundColor:_inviteMilk,body:SafeArea(top:false,child:Column(children:[_InviteHeader(back:onBack),const Expanded(child:loader)])));
+ if(key=='personal')return Scaffold(backgroundColor:const Color(0xfffffdfa),body:Column(children:[
+ Stack(children:[const Positioned.fill(child:_AccountPattern()),SafeArea(bottom:false,child:Column(children:[_personalHeader(context,onBack),const SizedBox(height:130)]))]),const Expanded(child:loader)]));
+ final (color,bar)=switch(key){
+ 'family'=>(_FamilyScreenState._overviewBackground,_familyBar(context,back:onBack)),
+ 'documents'=>(Theme.of(context).scaffoldBackgroundColor,_documentsBar(context,back:onBack)),
+ 'cards'=>(const Color(0xfffffaf3),_cardsBar(context,back:onBack)),
+ 'account'=>(const Color(0xfffff9f1),_accountBar(context,back:onBack)),
+ 'cashback'=>(context.bulkaColors.surfaceCream,_cashbackBar(context,back:onBack)),
+ 'orders'=>(context.bulkaColors.surfaceCream,_ordersBar(context,back:onBack)),
+ _=>throw ArgumentError.value(key),
+ };
+ return Scaffold(backgroundColor:color,appBar:bar,body:loader);
+}

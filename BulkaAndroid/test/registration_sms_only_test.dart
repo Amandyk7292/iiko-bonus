@@ -103,7 +103,7 @@ void main() {
       expect(find.text('otp_sms_delivery_note'.tr), findsOneWidget);
       await _requestCode(tester);
       _expectNoWhatsApp();
-      expect(find.text('auth_sms_code_notice'.tr), findsOneWidget);
+      expect(find.text('sms_minimal_sent'.trArgs({'count': '6'})), findsOneWidget);
       final otp = find.byKey(const ValueKey('auth-otp-field'));
       expect(tester.widget<Pinput>(otp).length, 6);
       final input = tester.state(otp) as AutofillClient;
@@ -114,7 +114,7 @@ void main() {
       final rect = tester.getRect(otp);
       expect(rect.left, greaterThanOrEqualTo(0));
       expect(rect.right, lessThanOrEqualTo(320));
-      expect(find.byKey(const ValueKey('otp-resend-button')), findsNothing);
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('otp-resend-button'))).onPressed, isNull);
       expect(find.text('auth_continue_registration'.tr), findsNothing);
       expect(sends, 1);
       await tester.ensureVisible(otp);
@@ -127,7 +127,7 @@ void main() {
           selection: TextSelection.collapsed(offset: 6),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(codes, ['123456']);
       _expectNoWhatsApp();
       expect(tester.takeException(), isNull);
@@ -177,7 +177,7 @@ void main() {
       await _requestCode(tester);
       _expectNoChannelOptions();
       expect(find.byKey(const ValueKey('auth-otp-field')), findsNothing);
-      expect(find.text('auth_sms_code_notice'.tr), findsNothing);
+      expect(find.text('sms_minimal_sent'.trArgs({'count': '6'})), findsNothing);
       expect(find.text('auth_registration_verify_title'.tr), findsNothing);
       expect(
         find.text(entry.value.error ?? 'error_send_code'.tr),
@@ -208,13 +208,13 @@ void main() {
         verify: (_, _) async => null,
       );
       await _requestCode(tester);
-      expect(find.text('auth_sms_code_notice'.tr), findsOneWidget);
+      expect(find.text('sms_minimal_sent'.trArgs({'count': '6'})), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('otp-change-phone')));
       await tester.pumpAndSettle();
       await _requestCode(tester);
       expect(sends, 2);
       expect(find.byKey(const ValueKey('auth-otp-field')), findsNothing);
-      expect(find.text('auth_sms_code_notice'.tr), findsNothing);
+      expect(find.text('sms_minimal_sent'.trArgs({'count': '6'})), findsNothing);
       expect(find.text('error_send_code'.tr), findsOneWidget);
       _expectNoChannelOptions();
       final button = find.byType(FilledButton);
@@ -222,7 +222,7 @@ void main() {
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(sends, 3);
-      expect(find.text('auth_sms_code_notice'.tr), findsOneWidget);
+      expect(find.text('sms_minimal_sent'.trArgs({'count': '6'})), findsOneWidget);
       _expectNoWhatsApp();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

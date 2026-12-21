@@ -18,6 +18,13 @@ List<DeviceOrientation> bulkaOrientationsForDisplay(
     : const [];
 
 class BulkaOrientationPolicy with WidgetsBindingObserver {
+  static final instance = BulkaOrientationPolicy();
+  bool _playing = false;
+  void setPlaying(bool value) {
+    _playing = value;
+    didChangeMetrics();
+  }
+
   List<DeviceOrientation>? _last;
   bool _started = false;
 
@@ -44,10 +51,12 @@ class BulkaOrientationPolicy with WidgetsBindingObserver {
     final display =
         WidgetsBinding.instance.platformDispatcher.views.firstOrNull?.display;
     if (display == null) return;
-    final orientations = bulkaOrientationsForDisplay(
-      display.size,
-      display.devicePixelRatio,
-    );
+    final orientations = _playing
+        ? const [
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ]
+        : bulkaOrientationsForDisplay(display.size, display.devicePixelRatio);
     if (listEquals(_last, orientations)) return;
     _last = orientations;
     unawaited(

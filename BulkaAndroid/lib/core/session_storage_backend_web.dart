@@ -8,6 +8,10 @@ import 'package:web/web.dart' as web;
 /// backend owns the refresh token in an HttpOnly, Secure, SameSite cookie.
 class SessionStorageBackend {
   const SessionStorageBackend();
+  String? tabValue(String key) {
+    try { return web.window.sessionStorage.getItem(key); }
+    catch (_) { return null; }
+  }
 
   bool get persistsRefreshToken => false;
 

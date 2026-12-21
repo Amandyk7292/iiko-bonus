@@ -37,6 +37,7 @@ extension _CatalogProductCard on _CatalogScreenState {
     num quantity,
     ValueChanged<bool> confirm,
     Animation<double> pulse,
+    bool featured,
   ) {
     final colors = context.bulkaColors;
 
@@ -99,7 +100,7 @@ extension _CatalogProductCard on _CatalogScreenState {
                               ),
                               url: product.imageUrl,
                               semanticLabel: product.title,
-                              heroTag: 'catalog-product-${product.id}',
+                              heroTag: featured ? null : 'catalog-product-${product.id}',
                               borderRadius: BorderRadius.circular(20),
                               safePadding: const EdgeInsets.fromLTRB(
                                 5,

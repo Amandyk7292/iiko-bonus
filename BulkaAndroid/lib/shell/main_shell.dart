@@ -534,6 +534,7 @@ class _MainShellState extends State<MainShell> {
         onRequireAuth: _requireAuth,
         onOpenCatalog: _openCatalogFor,
         onOpenNotificationTab: _changeTab,
+        onOfferProduct: _openCatalogProduct,
         onOpenOrders: widget.onOpenOrder,
         activeOrder: widget.activeOrder,
       ),
@@ -674,9 +675,18 @@ class _MainShellState extends State<MainShell> {
                 body: BulkaAdaptiveFrame(child: tabSwitcher),
                 bottomNavigationBar: _tab == 2
                     ? null
-                    : FloatingNavBar(
-                        selectedIndex: _tab,
-                        onChanged: _selectTab,
+                    : ValueListenableBuilder<Uri>(
+                        valueListenable: clientRouteNotifier,
+                        builder: (_, uri, nav) => kIsWeb && _tab == 4 &&
+                            widget.restoringProfile && !widget.profileNeedsRecovery &&
+                            widget.staff?.isAuthenticated != true &&
+                            uri.path == '/profile' && !isProfileBankReturn(uri) &&
+                            _sectionTitles.containsKey(uri.queryParameters['section'])
+                            ? const SizedBox.shrink() : nav!,
+                        child: FloatingNavBar(
+                          selectedIndex: _tab,
+                          onChanged: _selectTab,
+                        ),
                       ),
               );
             },

@@ -248,6 +248,8 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
 
   @override
   void dispose() {
+    _snapshotTimer?.cancel();
+    _snapshotCart?.removeListener(_cartChanged);
     _authenticationRevision++;
     WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
@@ -447,8 +449,38 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
     }
   }
 
+  Timer? _snapshotTimer;
+  CartProvider? _snapshotCart;
+  String? _lastCartRevision;
+  Future<void> _snapshotWrite = Future.value();
+  void _cartChanged() {
+    final cart = _snapshotCart;
+    if (cart==null || cart.checkoutRevision==_lastCartRevision) return;
+    _lastCartRevision=cart.checkoutRevision;
+    _snapshotTimer?.cancel();
+    final id=_customer?.id;
+    if(id==null || !_api.isAuthenticated || _api.isFamilyChildSession) return;
+    final revision=cart.checkoutRevision;
+    _snapshotTimer=Timer(Duration(milliseconds:cart.items.isEmpty?0:1200),(){
+      _snapshotWrite=_snapshotWrite.then((_) async {
+        if(!mounted || _customer?.id!=id || !_api.isAuthenticated || cart.checkoutRevision!=revision) return;
+        try {
+          await _api._post('/api/customer/cart-snapshot',{'items':cart.items.values.map((x)=> {
+            'id':x.id,'quantity':x.quantity,if(x.configuration!=null)'configuration':x.configuration,
+            if(x.modifiers.isNotEmpty)'modifiers':x.modifiers,
+          }).toList()});
+        } catch (_) { /* Checkout must work offline. */ }
+      });
+    });
+  }
   Future<void> _bootstrap() async {
     final cart = context.read<CartProvider>();
+    unawaited(cart.restored.then((_) {
+      if (!mounted || _snapshotCart!=null) return;
+      _snapshotCart=cart;
+      _lastCartRevision=cart.checkoutRevision;
+      cart.addListener(_cartChanged);
+    }));
     final requiredUpdateFuture = widget.appReleaseChecksEnabled
         ? resolveRequiredAppUpdate(_api)
         : Future<RequiredAppUpdate?>.value();
@@ -918,7 +950,15 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
       case NotificationTargetKind.cart:
         publishClientRoute(Uri(path: '/cart'));
         return;
+      case NotificationTargetKind.catalogLink:
+        publishClientRoute(target.uri!);
+        return;
       case NotificationTargetKind.promos:
+        if(target.resourceId!=null){
+          await _navigatorKey.currentState?.push<void>(MaterialPageRoute(
+            builder: (_) => PromosScreen(api:_api,initialPromoId:target.resourceId)));
+          return;
+        }
         publishClientRoute(Uri(path: '/promos'));
         return;
       case NotificationTargetKind.support:
@@ -1451,6 +1491,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
   }
 
   Future<String?> _registerCustomer({
+    required ValueChanged<int> onAward,
     required String phone,
     required String name,
     String? surname,
@@ -1475,6 +1516,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
         return 'error_session_changed'.tr;
       }
       _registrationToken = null;
+      onAward(profile.welcomeAward);
       return await _acceptAuthenticatedProfile(
         phone,
         profile,
@@ -1517,7 +1559,10 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
     if (!current()) return false;
     await SessionStore.write(accessToken, refreshToken);
     if (!current()) return false;
-    if (kIsWeb) return profileChanged;
+    if (kIsWeb) {
+      SessionStore.rememberPalette(accessToken, customer);
+      return profileChanged;
+    }
     if (prefs.getString('customer') != customerJson) {
       await prefs.setString('customer', customerJson);
     }
@@ -1539,6 +1584,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
           token != _api.accessToken ||
           revision != _profileMutationRevision)
         return;
+      if (token != null) SessionStore.rememberPalette(token, updated);
       setState(() => _customer = updated);
     } on ApiException catch (error) {
       if (error.code != 'SESSION_IDENTITY_CHANGED') rethrow;
@@ -1697,6 +1743,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
             !_staff.isAuthenticated &&
             isRegistrationClientUri(clientUri));
 
+    var welcomeAward = 0;
     late final MaterialPageRoute<bool> authenticationRoute;
     Future<void> finishAuthentication(
       int revision, {
@@ -1711,10 +1758,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
       if (!current()) return;
       final show = !_api.isFamilyChildSession;
       if (show) {
-        await _showLoginResult(
-          navigator,
-          created: created,
-          reveal: () {
+        void reveal() {
             if (!current()) return;
             // Preserve pending checkout, invite and deep-link flows.
             if (kIsWeb && (automaticGuestLogin ||
@@ -1724,8 +1768,17 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
               publishClientRoute(Uri(path: '/profile'), replace: true);
             }
             navigator.pop(true);
-          },
-        );
+        }
+        final customer = _customer;
+        if (created && welcomeAward == 3000 && customer != null) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          await navigator.push<void>(MaterialPageRoute<void>(
+            builder: (_) => WelcomeAward(balance: customer.personalBonusBalance ?? customer.balance),
+          ));
+          reveal();
+        } else {
+          await _showLoginResult(navigator, created: created, reveal: reveal);
+        }
       } else {
         await WidgetsBinding.instance.endOfFrame;
         if (current()) navigator.pop(true);
@@ -1789,6 +1842,7 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
                 cashierInviteToken,
               }) async {
                 final operation = _registerCustomer(
+                  onAward: (amount) => welcomeAward = amount,
                   phone: phone,
                   name: name,
                   surname: surname,
@@ -2112,6 +2166,10 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
       );
     }
     await SessionStore.write(accessToken, refreshToken);
+    final current = _customer;
+    if (current != null && verifiedPhone != null && _sameSessionPhone(current.phone, verifiedPhone)) {
+      SessionStore.rememberPalette(accessToken, current);
+    }
   }
 
   Future<void> _clearSession() async {
@@ -2199,10 +2257,10 @@ class _BulkaBonusAppState extends State<BulkaBonusApp>
     if (kIsWeb &&
         (_openingSavedOrders || _booting) &&
         currentClientUri().path == '/orders') {
-      return _linkedPageFrame(
-        'orders_title'.tr,
+      return Builder(builder:(context)=>_linkedPageFrame(
+        context, 'orders',
         onBack: () => navigateCurrentWindow(Uri(path: '/profile')),
-      );
+      ));
     }
     if (!kIsWeb && _booting && !_publicShellReady) {
       return SplashScreen(

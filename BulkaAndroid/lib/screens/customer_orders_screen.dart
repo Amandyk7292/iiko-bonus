@@ -602,19 +602,7 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
     };
     return Scaffold(
       backgroundColor: cream,
-      appBar: AppBar(
-        toolbarHeight: barHeight,
-        centerTitle: true,
-        foregroundColor: cocoa,
-        backgroundColor: const Color(0xFFFFBC10),
-        flexibleSpace: const SizedBox.expand(child: _AccountPattern()),
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        title: _BulkaPageTitle('orders_title'.tr, color: cocoa),
-        actions: const [SizedBox(width: BulkaLayout.appBarSideSlot)],
-      ),
+      appBar: _ordersBar(context),
       body: Stack(
         children: [
           Positioned(
@@ -1744,4 +1732,19 @@ Widget _repeatFailure(Object error, CustomerOrder order, String? branch) {
       'Could not repeat this order. Check items and prices in the menu.',
     ),
   );
+}
+
+AppBar _ordersBar(BuildContext context,{VoidCallback? back}){const cocoa=Color(0xff52260f);final barHeight=BulkaLayout.appBarHeight(context); return AppBar(leading: back == null ? null : BackButton(onPressed:back),
+        toolbarHeight: barHeight,
+        centerTitle: true,
+        foregroundColor: cocoa,
+        backgroundColor: const Color(0xFFFFBC10),
+        flexibleSpace: const SizedBox.expand(child: _AccountPattern()),
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        title: _BulkaPageTitle('orders_title'.tr, color: cocoa),
+        actions: const [SizedBox(width: BulkaLayout.appBarSideSlot)],
+       );
 }

@@ -124,7 +124,7 @@ void main() {
     await tester.tap(invitation);
     await tester.pumpAndSettle();
     expect(find.byType(ReferralScreen), findsOneWidget);
-    expect(find.text('1 000 ₸'), findsOneWidget);
+    expect(find.text('1 000 ₸'), findsNWidgets(2));
     expect(find.text('WhatsApp'), findsOneWidget);
     await tester.tap(find.byTooltip('Скопировать код'));
     await tester.pump();

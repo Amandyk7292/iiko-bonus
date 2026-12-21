@@ -277,19 +277,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
         .firstOrNull;
     return Scaffold(
       backgroundColor: _overviewBackground,
-      appBar: AppBar(
-        backgroundColor: _overviewBackground,
-        centerTitle: true,
-        scrolledUnderElevation: 0,
-        title: _BulkaPageTitle(_familyText('title')),
-        actions: [
-          IconButton(
-            onPressed: _working || _loading || _refreshing ? null : _load,
-            tooltip: 'retry_btn'.tr,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
+      appBar: _familyBar(context,refresh:_working || _loading || _refreshing ? null : _load),
       body: SafeArea(
         child: _loading
             ? const Center(child: BulkaLoading())
@@ -774,4 +762,19 @@ class _FamilyPortrait extends StatelessWidget {
             ),
     ),
   );
+}
+
+AppBar _familyBar(BuildContext context,{VoidCallback? back,VoidCallback? refresh}){ return AppBar(leading: back == null ? null : BackButton(onPressed:back),
+        backgroundColor: _FamilyScreenState._overviewBackground,
+        centerTitle: true,
+        scrolledUnderElevation: 0,
+        title: _BulkaPageTitle(_familyText('title')),
+        actions: [
+          IconButton(
+            onPressed: refresh,
+            tooltip: 'retry_btn'.tr,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+       );
 }

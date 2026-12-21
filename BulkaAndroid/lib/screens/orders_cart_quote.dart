@@ -45,7 +45,7 @@ int _quoteBonusMaximum(Map<String, dynamic> quote, int fallbackSubtotal) {
       (quote['bonusMaximum'] as num?)?.floor() ?? 0,
       min(
         (quote['bonusAvailable'] as num?)?.floor() ?? 0,
-        (subtotal - discount) ~/ 2,
+        (subtotal - discount) * 30 ~/ 100,
       ),
     ),
   );
@@ -116,7 +116,7 @@ extension _OrdersCartQuote on _OrdersScreenState {
     if (!_cartUseBonuses || _requestedBalance == null) return 0;
     final subtotal = _cartQuote?.subtotal ?? _cartProvider?.totalAmount ?? 0;
     final discount = _cartQuote?.discount ?? 0;
-    return min(_requestedBalance!, max(0, (subtotal - discount) ~/ 2));
+    return min(_requestedBalance!, max(0, (subtotal - discount) * 30 ~/ 100));
   }
 
   Future<void> _toggleCartBonus(bool enabled) async {

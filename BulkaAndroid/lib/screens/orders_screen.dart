@@ -434,8 +434,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
             paidOrderId = id;
             closed = wasClosed;
           });
-          if (!mounted || scope != widget.api.sessionCacheScope) return FortePaymentOutcome.pending;
-          if (outcome == FortePaymentOutcome.failed && closed) return FortePaymentOutcome.closed;
+          if (!mounted || scope != widget.api.sessionCacheScope)
+            return FortePaymentOutcome.pending;
+          if (outcome == FortePaymentOutcome.failed && closed)
+            return FortePaymentOutcome.closed;
           return outcome;
         },
       );
@@ -493,9 +495,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
     if (scope != widget.api.sessionCacheScope) return;
     widget.onClose?.call();
     if (!context.mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => CustomerOrdersScreen(api: widget.api, initialOrderId: paidOrderId),
-    ));
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            CustomerOrdersScreen(api: widget.api, initialOrderId: paidOrderId),
+      ),
+    );
   }
 
   Future<void> _confirmClear(BuildContext context, CartProvider cart) async {
@@ -618,7 +623,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       onPressed: () => _confirmClear(context, cart),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text('cart_clear'.tr, maxLines: 1, softWrap: false),
+                        child: Text(
+                          'cart_clear'.tr,
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
                       ),
                     ),
               actions: [
@@ -636,7 +645,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
           duration: const Duration(milliseconds: 200),
           scale: 1,
           offset: Offset.zero,
-          child: KeyedSubtree(
+          child: Semantics(
+            container: true,
+            label: 'basket_label'.tr,
             key: ValueKey(isEmpty ? 'cart-empty-body' : 'cart-items-body'),
             child: isEmpty
                 ? _buildEmptyState(context)

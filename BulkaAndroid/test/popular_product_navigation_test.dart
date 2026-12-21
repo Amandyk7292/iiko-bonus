@@ -1,3 +1,4 @@
+import 'pump_transition.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'package:bulka_bonus/main.dart';
@@ -106,16 +107,16 @@ Future<void> openCart(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  await pumpTransition(tester);
 }
 
 Future<void> tapPopular(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('empty-cart-handle')));
-  await tester.pumpAndSettle();
+  await pumpTransition(tester);
   final card = find.byKey(const ValueKey('cart-popular-product-bun-1'));
   await tester.ensureVisible(card);
   await tester.tap(card);
-  await tester.pumpAndSettle();
+  await pumpTransition(tester);
 }
 
 void main() {
@@ -127,11 +128,11 @@ void main() {
           await openCart(tester, reduced: reduced);
           if (warm) {
             await tester.tap(find.byIcon(Icons.close_rounded).first);
-            await tester.pumpAndSettle();
+            await pumpTransition(tester);
             await tester.tap(find.byKey(const ValueKey('nav-1')));
-            await tester.pumpAndSettle();
+            await pumpTransition(tester);
             await tester.tap(find.byKey(const ValueKey('nav-2')));
-            await tester.pumpAndSettle();
+            await pumpTransition(tester);
           }
           await tapPopular(tester);
           expect(find.byType(ProductDetailsScreen), findsOneWidget);

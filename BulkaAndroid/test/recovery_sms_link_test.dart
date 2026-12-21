@@ -251,7 +251,7 @@ void main() {
     final resend = find.byKey(const ValueKey('recovery-link-resend-button'));
     await _tap(tester, resend);
     expect(calls, 2);
-    expect(tester.widget<TextButton>(resend).onPressed, isNull);
+    expect(tester.widget<FilledButton>(resend).onPressed, isNull);
     expect(
       find.text(
         'auth_recovery_retry_hours'.trArgs({'hours': 23, 'minutes': 59}),
@@ -316,12 +316,12 @@ void main() {
         final logo = tester.getRect(
           find.byKey(const ValueKey('auth-brand-logo')),
         );
-        expect(logo.width, closeTo(168, 1));
+        expect(logo.width, closeTo(155, 1));
         expect(logo.top, lessThan(160));
         final phone = tester.getRect(
           find.byKey(const ValueKey('auth-phone-field')),
         );
-        expect(phone.top - logo.bottom, inInclusiveRange(18, 28));
+        expect(phone.top - logo.bottom, inInclusiveRange(100, 130));
         final alternateLogin = tester.getRect(
           find.byKey(const ValueKey('auth-method-password')),
         );
@@ -342,9 +342,9 @@ void main() {
           find.byKey(const ValueKey('auth-admin-username')),
         );
         final adminTitle = tester.getRect(
-          find.byKey(const ValueKey('admin-auth-title')),
+          find.text('auth_sign_in_by_login'.tr),
         );
-        expect(username.top - adminTitle.bottom, inInclusiveRange(18, 28));
+        expect(username.top - adminTitle.bottom, inInclusiveRange(40, 50));
         expect(tester.takeException(), isNull);
       },
     );
@@ -377,11 +377,11 @@ void main() {
         final resend = find.byKey(
           const ValueKey('recovery-link-resend-button'),
         );
-        expect(tester.widget<TextButton>(resend).onPressed, isNull);
+        expect(tester.widget<FilledButton>(resend).onPressed, isNull);
         await tester.pump(const Duration(seconds: 60));
         await _tap(tester, resend);
         expect(calls, 2);
-        expect(tester.widget<TextButton>(resend).onPressed, isNull);
+        expect(tester.widget<FilledButton>(resend).onPressed, isNull);
         final change = find.byKey(const ValueKey('recovery-link-change-phone'));
         await tester.ensureVisible(change);
         final rect = tester.getRect(change);
@@ -520,11 +520,11 @@ void main() {
       final resend = find.byKey(const ValueKey('recovery-link-resend-button'));
       await _tap(tester, resend);
       expect(find.text('offline'), findsOneWidget);
-      expect(tester.widget<TextButton>(resend).onPressed, isNotNull);
+      expect(tester.widget<FilledButton>(resend).onPressed, isNotNull);
       await _tap(tester, resend);
       expect(calls, 3);
       expect(find.text('offline'), findsNothing);
-      expect(tester.widget<TextButton>(resend).onPressed, isNull);
+      expect(tester.widget<FilledButton>(resend).onPressed, isNull);
       _noLegacy();
       await tester.pumpWidget(const SizedBox());
     },

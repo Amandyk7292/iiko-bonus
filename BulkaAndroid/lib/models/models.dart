@@ -45,6 +45,7 @@ class ProfileResponse {
     this.refreshToken,
     this.refreshExpiresAt,
     this.registrationToken,
+    this.welcomeAward = 0,
   });
 
   final bool success;
@@ -57,10 +58,12 @@ class ProfileResponse {
   final String? refreshToken;
   final String? refreshExpiresAt;
   final String? registrationToken;
+  final int welcomeAward;
 
   factory ProfileResponse.fromJson(Map<String, dynamic> json) {
     final transactions = json['transactions'];
     return ProfileResponse(
+      welcomeAward: json['welcomeAward'] == 3000 ? 3000 : 0,
       success: json['success'] != false,
       exists: json['exists'] == true,
       customer: json['customer'] is Map

@@ -15,6 +15,7 @@ class HomeScreen extends StatefulWidget {
     this.hasStaffSession = false,
     this.restoringProfile = false,
     this.onOpenNotificationTab,
+    this.onOfferProduct,
     this.onOpenOrders,
     this.onRefreshProfile,
     this.activeOrder,
@@ -31,6 +32,7 @@ class HomeScreen extends StatefulWidget {
   final Future<bool> Function() onRequireAuth;
   final Future<void> Function(String orderType) onOpenCatalog;
   final ValueChanged<int>? onOpenNotificationTab;
+  final ValueChanged<String>? onOfferProduct;
   final Future<void> Function(String? orderId)? onOpenOrders;
   final Future<void> Function()? onRefreshProfile;
   final CustomerOrder? activeOrder;
@@ -45,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Set<String> _viewedStoryGroups = const {};
   late final _LiveRefresh _live;
   bool _feedVisible = true;
+  bool _offerChecked = false;
   bool _feedLoading = false;
   bool _initialLoading = true;
   bool _storiesLoadFailed = false;
@@ -70,6 +73,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final visible = TickerMode.of(context);
     if (visible && !_feedVisible) _live.request(immediate: true);
     _feedVisible = visible;
+    if (!visible) _offerChecked = false;
+    if (visible && !_launchPresented && !_offerChecked) {
+      _offerChecked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) { if(mounted) unawaited(_checkLaunchOffer()); });
+    }
   }
 
   @override
@@ -357,7 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       if (!widget.hasStaffSession)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                          child: _LentaEntryCard(
+                          child: Row(children:[Expanded(child: _LentaEntryCard(play:true,onTap:()=>_navigationGate.run(()async{if(!widget.api.isAuthenticated && !await widget.onRequireAuth())return;if(!mounted)return;await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>_GameEntry(builder: (show) => PlayView(send:widget.api.play, entering: show, language: AppLang.current))));}))), const SizedBox(width:10), Expanded(child: _LentaEntryCard(
                           onTap: () => _navigationGate.run(() async {
                             if (widget.customer == null && !await widget.onRequireAuth()) return;
                             if (!mounted) return;
@@ -366,7 +374,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             );
                             if (mounted) await widget.onRefreshProfile?.call();
                           }),
-                          ),
+                          ))]),
                         ),
                       if (customer != null && customer.tier == null)
                         Padding(
@@ -969,11 +977,12 @@ class _OrderCardTitle extends StatelessWidget {
   }
 }
 class _LentaEntryCard extends StatelessWidget {
-  const _LentaEntryCard({required this.onTap});
+  const _LentaEntryCard({required this.onTap,this.play=false});
+  final bool play;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-    key: const ValueKey('home-lenta-card'),
+    key: ValueKey(play?'home-play-card':'home-lenta-card'),
     child: ClipRRect(
       borderRadius: BorderRadius.circular(24),
       child: Material(
@@ -997,35 +1006,14 @@ class _LentaEntryCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Positioned(
-                  bottom: 0,
-                  right: 3,
-                  child: _FloatingLentaArt(),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 15, 126, 15),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      _st('Bulka\nЛента', 'Bulka\nТаспа'),
-                      style: const TextStyle(
-                        fontSize: 24,
-                        height: 1.16,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -.6,
-                        color: _bulkaBrown,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
+SizedBox(height:106,child:Row(children:[
+const SizedBox(width:12),
+Expanded(child:FittedBox(fit:BoxFit.scaleDown,alignment:Alignment.centerLeft,child:Text(
+play?_st('Bulka\nИгры','Bulka\nОйындар'):'Bulka\nLenta',
+style: const TextStyle(fontSize:21,height:1.13,fontWeight:FontWeight.w700,letterSpacing:-.6,color:_bulkaBrown)))),
+Expanded(child:Align(alignment:play?Alignment.center:Alignment.bottomRight,child:play?const _HomeBaker():const FittedBox(fit:BoxFit.contain,child:SizedBox(width:123,height:102,child:_FloatingLentaArt()))))
+])),
+],),),),),),);
 }
 
 class _LentaFeedArt extends CustomPainter {
@@ -1315,3 +1303,126 @@ class _FloatingReactions extends CustomPainter {
   @override
   bool shouldRepaint(_FloatingReactions old) => phase != old.phase;
 }
+
+class _HomeBaker extends StatefulWidget {
+  const _HomeBaker();
+  @override
+  State<_HomeBaker> createState() => _HomeBakerState();
+}
+
+class _HomeBakerState extends State<_HomeBaker>
+    with SingleTickerProviderStateMixin {
+  late final clock = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 4800),
+  );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      clock.stop();
+      clock.value = 2.2 / 4.8;
+    } else if (!clock.isAnimating) {
+      clock.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: AspectRatio(
+      aspectRatio: 1,
+      child: AnimatedBuilder(
+        animation: clock,
+        builder: (context, child) {
+          final t = clock.value;
+          final jump = pow(max(0.0, sin(4 * pi * t)), 2).toDouble();
+          final heart = ((t - .48) * 3).clamp(0.0, 1.0);
+          return Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+            Positioned(bottom: 1, child: Transform.scale(scaleX: 1 - .32 * jump,
+              child: Container(width: 46, height: 5, decoration: BoxDecoration(
+                color: const Color(0x2461370c), borderRadius: BorderRadius.circular(20))))),
+            Positioned.fill(child: Transform.translate(offset: Offset(-2, 2 - 7 * jump),
+              child: Transform.rotate(angle: .07 * sin(4 * pi * t), child: _DancingBaker(4*pi*t)))),
+            Positioned(right: 6, top: 12 - 19 * heart,
+              child: Transform.scale(scale: sin(pi * heart),
+                child: const Icon(Icons.favorite_rounded, color: Color(0xffff5065), size: 16))),
+          ]);
+        },
+      ),
+    ),
+  );
+}
+
+// Joint pivots and silhouette masks in the chef artwork's 1254px coordinate space.
+const _chefParts = <List<int>>[[791, 604, 767, 544, 795, 690, 838, 660, 918, 492, 1041, 432, 1050, 170, 800, 205, 798, 458], [532, 990, 464, 986, 508, 1000, 614, 1010, 554, 1254, 309, 1254, 335, 1090], [795, 950, 724, 977, 778, 930, 824, 882, 861, 880, 892, 891, 1040, 805, 1070, 1100, 831, 1132], [627, 627, 187, 0, 790, 0, 775, 270, 724, 316, 780, 537, 810, 678, 846, 798, 893, 890, 855, 895, 826, 913, 788, 955, 745, 988, 661, 1030, 590, 1026, 521, 1018, 463, 1003, 375, 976, 460, 796, 481, 757, 493, 746, 498, 711, 486, 686, 466, 661, 390, 394, 186, 375], [478, 711, 56, 384, 399, 396, 424, 646, 470, 666, 496, 675, 511, 700, 510, 734, 499, 756, 473, 771, 157, 790]];
+
+class _BakerMask extends CustomClipper<Path> {
+  final List<int> part;
+  const _BakerMask(this.part);
+  @override
+  Path getClip(Size size) {
+    final scale = size.width / 1254;
+    final path = Path()..moveTo(part[2]*scale, part[3]*scale);
+    for (int i=4; i<part.length; i+=2) {
+      path.lineTo(part[i]*scale, part[i+1]*scale);
+    }
+    return path..close();
+  }
+  @override
+  bool shouldReclip(_BakerMask old) => part != old.part;
+}
+
+class _DancingBaker extends StatelessWidget {
+  final double phase;
+  const _DancingBaker(this.phase);
+  @override
+  Widget build(BuildContext context) {
+    final stride = sin(phase);
+    final angles = [.29*sin(phase*2), -.32*stride, .36*stride, 0.0, .17*sin(phase+.55)];
+    return Stack(fit:StackFit.expand,clipBehavior:Clip.none,children:[
+      for (var i=0;i<_chefParts.length;i++)
+        Transform.rotate(angle:angles[i],
+          alignment:Alignment(_chefParts[i][0]/627-1,_chefParts[i][1]/627-1),
+          child:ClipPath(clipper:_BakerMask(_chefParts[i]),
+            child:Image.asset('assets/brand/welcome-chef.png',fit:BoxFit.fill,excludeFromSemantics:true))),
+    ]);
+  }
+}
+
+class _GameEntry extends StatefulWidget {
+  const _GameEntry({required this.builder});
+  final Widget Function(bool) builder;
+  @override
+  State<_GameEntry> createState() => _GameEntryState();
+}
+
+class _GameEntryState extends State<_GameEntry> {
+  bool entering = true;
+  @override
+  Widget build(BuildContext context) {
+    final show = entering && !MediaQuery.disableAnimationsOf(context);
+    return Material(
+      color: const Color(0xffffb315),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(ignoring: show, child: widget.builder(show)),
+          if (show)
+            _BrandEntry(
+              game: true,
+              onDone: () {
+                if (mounted) setState(() => entering = false);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+

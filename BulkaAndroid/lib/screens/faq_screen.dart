@@ -112,7 +112,6 @@ class _FaqScreenState extends State<FaqScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
-    const chocolate = Color(0xFF4C240F);
     final tier = _tier ?? widget.tier;
     final levels = _levels.isNotEmpty
         ? _levels
@@ -127,32 +126,7 @@ class _FaqScreenState extends State<FaqScreen> {
     return Scaffold(
       key: const ValueKey('faq-screen'),
       backgroundColor: colors.surfaceCream,
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFFFBC10),
-        flexibleSpace: const SizedBox.expand(child: _AccountPattern()),
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
-        elevation: 0,
-        foregroundColor: chocolate,
-        iconTheme: const IconThemeData(color: chocolate),
-        actionsIconTheme: const IconThemeData(color: chocolate),
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        toolbarHeight: BulkaLayout.appBarHeight(context),
-        centerTitle: true,
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text('cashback_page'.tr, style: _cashStyle(18, chocolate)),
-        ),
-        actions: [
-          IconButton(
-            key: const ValueKey('faq-refresh'),
-            tooltip: 'faq_refresh'.tr,
-            onPressed: _loading ? null : _refresh,
-            icon: const Icon(Icons.refresh_rounded, color: chocolate),
-          ),
-          const SizedBox(width: 6),
-        ],
-      ),
+      appBar: _cashbackBar(context,refresh:_loading ? null : _refresh),
       body: SafeArea(
         top: false,
         child: BulkaRefresh(
@@ -387,7 +361,7 @@ class _CashbackProgress extends StatelessWidget {
                         ),
                       ),
                       child: Text(
-                        'Б',
+                        _bonusUnit,
                         textScaler: TextScaler.noScaling,
                         style: _cashStyle(
                           38,
@@ -685,4 +659,32 @@ class _FaqQuestion extends StatelessWidget {
       ],
     );
   }
+}
+
+AppBar _cashbackBar(BuildContext context,{VoidCallback? back,VoidCallback? refresh}){const chocolate=Color(0xff4c240f); return AppBar(leading: back == null ? null : BackButton(onPressed:back),
+        backgroundColor: const Color(0xFFFFBC10),
+        flexibleSpace: const SizedBox.expand(child: _AccountPattern()),
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        elevation: 0,
+        foregroundColor: chocolate,
+        iconTheme: const IconThemeData(color: chocolate),
+        actionsIconTheme: const IconThemeData(color: chocolate),
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        toolbarHeight: BulkaLayout.appBarHeight(context),
+        centerTitle: true,
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('cashback_page'.tr, style: _cashStyle(18, chocolate)),
+        ),
+        actions: [
+          IconButton(
+            key: const ValueKey('faq-refresh'),
+            tooltip: 'faq_refresh'.tr,
+            onPressed: refresh,
+            icon: const Icon(Icons.refresh_rounded, color: chocolate),
+          ),
+          const SizedBox(width: 6),
+        ],
+       );
 }

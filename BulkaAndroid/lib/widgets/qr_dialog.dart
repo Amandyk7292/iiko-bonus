@@ -209,7 +209,7 @@ class _QrDialogState extends State<QrDialog> with WidgetsBindingObserver {
                                       ),
                                       const SizedBox(height: 5),
                                       Text(
-                                        '${formatMoney(day.value)} Б',
+                                        '${formatMoney(day.value)} $_bonusUnit',
                                         style: const TextStyle(
                                           fontSize: 28,
                                           fontWeight: FontWeight.w700,
@@ -267,7 +267,7 @@ class _QrDialogState extends State<QrDialog> with WidgetsBindingObserver {
                             ),
                           ),
                           Text(
-                            '${formatMoney(day.value)} Б',
+                            '${formatMoney(day.value)} $_bonusUnit',
                             style: const TextStyle(
                               color: _ink,
                               fontSize: 15,
@@ -707,7 +707,7 @@ class _QrDialogState extends State<QrDialog> with WidgetsBindingObserver {
                                       style: const TextStyle(fontSize: 13),
                                     ),
                                     Text(
-                                      '${formatMoney(widget.customer.balance)} Б',
+                                      '${formatMoney(widget.customer.balance)} $_bonusUnit',
                                       style: const TextStyle(
                                         fontSize: 29,
                                         fontWeight: FontWeight.bold,

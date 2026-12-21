@@ -25,6 +25,24 @@ String customerPreferenceKey(String base, String? scope) {
 abstract final class SessionStore {
   static const _storage = SessionStorageBackend();
   static const _accessKey = 'bulka_access_token';
+  static const _paletteKey = 'bulka_wallet_palette_v1';
+  static String _scope(String token) => digests.sha256.convert(utf8.encode(token)).toString();
+  static String? get walletPalette {
+    if (!kIsWeb) return null;
+    final token = _storage.tabValue(_accessKey);
+    final saved = _storage.tabValue(_paletteKey);
+    if (token == null || saved == null || !saved.startsWith('${_scope(token)}:')) return null;
+    return saved.split(':').last;
+  }
+  static void rememberPalette(String token, Customer customer) {
+    if (!kIsWeb || token != _storage.tabValue(_accessKey)) return;
+    final code = customer.tier?.code ?? switch(customer.cashbackPercent) {
+      3 => 'bronze', 4 => 'silver', 5 => 'gold', _ => null,
+    };
+    if (code != null && code.isNotEmpty) {
+      unawaited(_storage.write(key: _paletteKey, value: '${_scope(token)}:$code'));
+    }
+  }
   static const _refreshKey = 'bulka_refresh_token';
   static const _recordKey = 'bulka_customer_session_v2';
   static Future<void>? _pendingWrite;
@@ -181,6 +199,7 @@ abstract final class SessionStore {
 
   static Future<void> clear() => _serialize(() async {
     await Future.wait([
+      if (kIsWeb) _storage.delete(key: _paletteKey),
       _storage.delete(key: _recordKey),
       _storage.delete(key: _accessKey),
       _storage.delete(key: _refreshKey),

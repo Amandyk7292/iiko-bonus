@@ -19,6 +19,7 @@ class _CatalogFeedLayout {
     required this.locale,
     required this.showStock,
     required this.grouped,
+    this.manualOrder = true,
     required this.formatPrice,
     required this.cashbackPercent,
   }) {
@@ -31,10 +32,24 @@ class _CatalogFeedLayout {
       for (final product in products) {
         groups.putIfAbsent(product.category, () => []).add(product);
       }
-      for (final group in catalogCategoriesAvailableFirst(
-        groups.entries.toList(),
-        categoryOrder: categoryOrder,
-      )) {
+      if (manualOrder) {
+        for (final items in groups.values) {
+          if (!items.any((p) => p.categoryRank != null)) continue;
+          final original = {for (var i=0;i<items.length;i++) items[i].id:i};
+          items.sort((a,b) {
+            final diff=(a.categoryRank ?? 0x7fffffff).compareTo(b.categoryRank ?? 0x7fffffff);
+            return diff!=0?diff:original[a.id]!.compareTo(original[b.id]!);
+          });
+        }
+      }
+      final popular = products.where((p) => p.popularRank != null).toList()
+        ..sort((a,b) => a.popularRank!.compareTo(b.popularRank!));
+      final label = locale.toString().startsWith('kk') ? 'Танымал' : 'Популярное';
+      final featured = popular.isNotEmpty && !groups.containsKey(label);
+      for (final group in [
+        if (featured) MapEntry(label, popular),
+        ...catalogCategoriesAvailableFirst(groups.entries.toList(), categoryOrder: categoryOrder),
+      ]) {
         firstRows[group.key] = rows.length + 1;
         categoryOffsets[group.key] = totalExtent;
         _add(
@@ -56,12 +71,14 @@ class _CatalogFeedLayout {
           ),
         );
         _addProducts(group.value);
+        if (identical(group.value,popular)) popularEnd=rows.length;
       }
     } else {
       _addProducts(products);
     }
   }
 
+  int popularEnd=0;
   static const spacing = 12.0;
   final List<CatalogProduct> products;
   final List<String> categoryOrder;
@@ -72,6 +89,7 @@ class _CatalogFeedLayout {
   final int cashbackPercent;
   final bool showStock;
   final bool grouped;
+  final bool manualOrder;
   final String Function(int) formatPrice;
   late final int columns;
   late final double cardWidth;
@@ -229,6 +247,7 @@ extension _CatalogFeedView on _CatalogScreenState {
         cached.locale != AppLang.current ||
         cached.showStock != _selectedBakeryId.isNotEmpty ||
         cached.grouped != grouped ||
+        cached.manualOrder != (_sort == _CatalogSort.menu) ||
         !listEquals(cached.products, products)) {
       _catalogClampedSelection = null;
       _catalogFeedLayout = _CatalogFeedLayout(
@@ -242,6 +261,7 @@ extension _CatalogFeedView on _CatalogScreenState {
         formatPrice: (price) => formatUiInteger(context, price),
         showStock: _selectedBakeryId.isNotEmpty,
         grouped: grouped,
+        manualOrder: _sort == _CatalogSort.menu,
       );
     }
     _scheduleCatalogScrollSync();
@@ -357,6 +377,7 @@ extension _CatalogFeedView on _CatalogScreenState {
                                           quantity,
                                           confirm,
                                           pulse,
+                                          index < feed.popularEnd,
                                         ),
                                   ),
                                 );

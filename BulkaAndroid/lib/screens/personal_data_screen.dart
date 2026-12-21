@@ -747,45 +747,7 @@ class _PersonalDataScreenState extends State<PersonalDataScreen> {
                   bottom: false,
                   child: Column(
                     children: [
-                      // Top Bar
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        child: Row(
-                          children: [
-                            IconButton(
-                              key: const ValueKey('personal-data-back'),
-                              style: IconButton.styleFrom(
-                                backgroundColor: const Color(0x99ffffff),
-                                minimumSize: const Size.square(36),
-                              ),
-                              icon: Icon(
-                                Icons.arrow_back_rounded,
-                                color: _isLoading || _isAvatarSaving
-                                    ? scheme.onSurface.withValues(alpha: 0.38)
-                                    : colors.brandBrown,
-                                size: 22,
-                              ),
-                              onPressed: _isLoading || _isAvatarSaving
-                                  ? null
-                                  : _handleBack,
-                              tooltip: 'back_tooltip'.tr,
-                            ),
-                            Expanded(
-                              child: Center(
-                                child: _BulkaPageTitle(
-                                  'personal_title'.tr,
-                                  color: scheme.onSurface,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 48), // Balance for centering
-                          ],
-                        ),
-                      ),
-
+                      _personalHeader(context,_handleBack,disabled:_isLoading || _isAvatarSaving),
                       // Avatar
                       Center(
                         child: Semantics(
@@ -1093,3 +1055,41 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
     );
   }
 }
+
+Widget _personalHeader(BuildContext context, VoidCallback back,{bool disabled=false}){final scheme=Theme.of(context).colorScheme;final colors=context.bulkaColors;return Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              key: const ValueKey('personal-data-back'),
+                              style: IconButton.styleFrom(
+                                backgroundColor: const Color(0x99ffffff),
+                                minimumSize: const Size.square(36),
+                              ),
+                              icon: Icon(
+                                Icons.arrow_back_rounded,
+                                color: disabled
+                                    ? scheme.onSurface.withValues(alpha: 0.38)
+                                    : colors.brandBrown,
+                                size: 22,
+                              ),
+                              onPressed: disabled
+                                  ? null
+                                  : back,
+                              tooltip: 'back_tooltip'.tr,
+                            ),
+                            Expanded(
+                              child: Center(
+                                child: _BulkaPageTitle(
+                                  'personal_title'.tr,
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 48), // Balance for centering
+                          ],
+                        ),
+                      );}

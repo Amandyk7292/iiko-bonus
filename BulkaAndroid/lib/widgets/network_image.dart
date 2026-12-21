@@ -112,7 +112,7 @@ class _PhotoGlint extends StatelessWidget {
   const _PhotoGlint();
   @override
   Widget build(BuildContext context) =>
-      const QuietLight(child: ColoredBox(color: Color(0xFFF4ECDF)));
+      const ColoredBox(color: Colors.white);
 }
 
 class _NetworkImage extends StatelessWidget {
@@ -138,7 +138,12 @@ class _NetworkImage extends StatelessWidget {
   final bool animate;
   final bool photo;
   final Widget Function(Widget)? loadedBuilder;
-  Widget _ready(Widget image) => loadedBuilder?.call(image) ?? image;
+  Widget _ready(Widget image) {
+    final content = loadedBuilder?.call(image) ?? image;
+    return photo && fit == BoxFit.contain
+        ? ColoredBox(color: Colors.white, child: content)
+        : content;
+  }
 
   Widget get _placeholder =>
       loadingPlaceholder ??
@@ -245,7 +250,7 @@ class _NetworkImage extends StatelessWidget {
                 imageUrl: effectiveUrl,
                 cacheManager: productImageCache,
                 fit: fit,
-                memCacheWidth: pixelWidth,
+                memCacheWidth: photo && fit == BoxFit.contain ? null : pixelWidth,
                 memCacheHeight: pixelHeight,
                 fadeInDuration: transitionDuration,
                 fadeOutDuration: transitionDuration,
@@ -265,7 +270,7 @@ class _NetworkImage extends StatelessWidget {
                             : (_, provider) =>
                                   _ready(Image(image: provider, fit: fit)),
                         cacheManager: productImageCache,
-                        memCacheWidth: pixelWidth,
+                        memCacheWidth: photo && fit == BoxFit.contain ? null : pixelWidth,
                         memCacheHeight: pixelHeight,
                         fadeInDuration: transitionDuration,
                         fadeOutDuration: transitionDuration,

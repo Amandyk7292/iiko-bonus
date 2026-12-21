@@ -1,8 +1,9 @@
 part of '../main.dart';
 
 class PromosScreen extends StatefulWidget {
-  const PromosScreen({required this.api, super.key});
+  const PromosScreen({required this.api, this.initialPromoId, super.key});
 
+  final String? initialPromoId;
   final BulkaApiClient api;
 
   @override
@@ -53,6 +54,10 @@ class _PromosScreenState extends State<PromosScreen> {
         _loading = false;
         _loadFailed = false;
       });
+      if (!silent && widget.initialPromoId != null) {
+        final matches = stories.where((s) => s.id.toString()==widget.initialPromoId && _isCurrentlyVisible(s)).toList();
+        if (matches.isNotEmpty) await _open(_group(matches).first);
+      }
     } catch (_) {
       if (!mounted || silent) return;
       setState(() {

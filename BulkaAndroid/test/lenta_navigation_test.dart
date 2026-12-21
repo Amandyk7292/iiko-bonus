@@ -104,7 +104,7 @@ void main() {
           if (r.url.path.endsWith('/lenta/post'))
             return http.Response(
               r.body.contains('"purchase"')
-                  ? '{"success":true,"credited":100}'
+                  ? '{"success":true,"credited":10}'
                   : '{"success":true,"credited":0}',
               200,
             );
@@ -133,6 +133,10 @@ void main() {
       );
       await t.pump(const Duration(seconds: 1));
       final tile = find.byKey(const ValueKey('home-lenta-card'));
+      final play = find.byKey(const ValueKey('home-play-card'));
+      expect(t.getCenter(play).dy, t.getCenter(tile).dy);
+      expect(t.getSize(play).width, t.getSize(tile).width);
+      expect(t.getCenter(play).dx, lessThan(t.getCenter(tile).dx));
       await t.ensureVisible(tile);
       await t.pump();
       await t.pump(const Duration(milliseconds: 100));
@@ -365,7 +369,7 @@ void main() {
         await t.tap(find.text('Опубликовать'));
         await t.pumpAndSettle();
         expect(find.text('Пост опубликован'), findsOneWidget);
-        expect(find.text('+100 Б'), withOrder ? findsOneWidget : findsNothing);
+        expect(find.text('+10 Б'), withOrder ? findsOneWidget : findsNothing);
         expect(
           find.text('Ваша оценка'),
           withOrder ? findsOneWidget : findsNothing,
@@ -635,7 +639,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('lenta-close')));
       await t.pump();
       await t.pump(const Duration(seconds: 1));
-      expect(find.text('Bulka\nЛента'), findsOneWidget);
+      expect(find.text('Bulka\nLenta'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
 }

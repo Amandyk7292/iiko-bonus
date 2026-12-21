@@ -13,10 +13,11 @@ class _SushiBannerState extends State<SushiBanner>
     with SingleTickerProviderStateMixin {
   late final clock = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 61600),
+    duration: const Duration(milliseconds: 123200),
   );
   static const curve = Cubic(.38, 0, .22, 1);
   static const plate = AssetImage('assets/order/sushi05-plate.png');
+  static const logo = AssetImage('assets/brand/kamaji-logo.png');
   ScrollPosition? scroll;
   bool pending = false;
   bool ready = false, enabled = false;
@@ -63,7 +64,11 @@ class _SushiBannerState extends State<SushiBanner>
   Future<void> load(String lang) async {
     bool failed = false;
     await Future.wait([
-      for (final image in [plate, AssetImage('assets/order/sushi05-$lang.png')])
+      for (final image in [
+        plate,
+        logo,
+        AssetImage('assets/order/sushi05-$lang.png'),
+      ])
         precacheImage(image, context, onError: (_, __) => failed = true),
     ]);
     if (!mounted || language != lang || failed) return;
@@ -123,9 +128,11 @@ class _SushiBannerState extends State<SushiBanner>
                 height: 270,
                 child: AnimatedBuilder(
                   animation: clock,
-                  child: const Image(image: plate, fit: BoxFit.contain),
+
                   builder: (_, child) {
-                    final t = clock.value * 11 % 1;
+                    final phase = clock.value * 22;
+                    final t = phase % 1;
+                    final showLogo = phase.floor().isOdd;
                     double ease(double x) => curve.transform(x.clamp(0.0, 1.0));
                     final angle = 1 - ease(t / .23) + ease((t - .86) / .14);
                     return Opacity(
@@ -134,7 +141,15 @@ class _SushiBannerState extends State<SushiBanner>
                         scale: 1 - .16 * angle,
                         child: Transform.rotate(
                           angle: angle * 12 * math.pi / 180,
-                          child: child,
+                          child: showLogo
+                              ? const Padding(
+                                  padding: EdgeInsets.all(25),
+                                  child: Image(
+                                    image: logo,
+                                    fit: BoxFit.contain,
+                                  ),
+                                )
+                              : const Image(image: plate, fit: BoxFit.contain),
                         ),
                       ),
                     );
@@ -164,7 +179,7 @@ class _SushiBannerState extends State<SushiBanner>
                       ),
                     ),
                     builder: (_, child) {
-                      final t = clock.value * 14 % 1;
+                      final t = clock.value * 28 % 1;
                       if (t >= .44) return const SizedBox.shrink();
                       return FractionalTranslation(
                         translation: Offset(

@@ -792,7 +792,8 @@ PageRoute<T> _settingsRoute<T>(
 }
 
 class _Settings07 extends StatefulWidget {
-  const _Settings07({required this.api, required this.onChanged});
+  const _Settings07({required this.api, required this.onChanged, this.restoreBack});
+  final VoidCallback? restoreBack;
   final BulkaApiClient api;
   final Future<void> Function() onChanged;
   @override
@@ -1055,15 +1056,16 @@ class _Settings07State extends State<_Settings07> {
           },
         ),
       ),
-    ]);
+    ], restoreBack: widget.restoreBack);
   }
 }
 
-Widget _settingsPage(String title, List<Widget> children) => Scaffold(
+Widget _settingsPage(String title, List<Widget> children, {VoidCallback? restoreBack}) => Scaffold(
   backgroundColor: const Color(0xfff8f3eb),
   appBar: AppBar(
     backgroundColor: const Color(0xfff8f3eb),
     foregroundColor: const Color(0xff562812),
+    leading: restoreBack == null ? null : BackButton(onPressed: restoreBack),
     centerTitle: true,
     title: Text(
       title,
@@ -1076,7 +1078,10 @@ Widget _settingsPage(String title, List<Widget> children) => Scaffold(
         constraints: const BoxConstraints(maxWidth: 540),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 24, 18, 44),
-          children: children,
+          children: restoreBack == null ? children : [
+            for (final child in children) IgnorePointer(child: child),
+            const LinearProgressIndicator(color: _bulkaYellow),
+          ],
         ),
       ),
     ),

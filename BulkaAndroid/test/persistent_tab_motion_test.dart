@@ -1,3 +1,4 @@
+import 'pump_transition.dart';
 import 'dart:convert';
 
 import 'package:bulka_bonus/core/cart_provider.dart';
@@ -147,7 +148,7 @@ Future<void> _openCustomer(
   if (isRestoringProfile?.call() == true) {
     await tester.pump(const Duration(milliseconds: 500));
   } else {
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
   }
 }
 
@@ -243,7 +244,7 @@ void main() {
     );
     restoring = false;
     account.value = customer;
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
     expect(find.byKey(const ValueKey('qr-chip-loading'), skipOffstage: false), findsNothing);
     expect(find.byKey(const ValueKey('qr-preview-button'), skipOffstage: false), findsOneWidget);
     expect(find.byType(ProfileScreen), findsOneWidget);
@@ -253,10 +254,10 @@ void main() {
     expect(find.byKey(const ValueKey('profile-name-loading')), findsNothing);
     expect(find.byKey(const ValueKey('profile-bonus-loading')), findsNothing);
     await _selectCustomer(tester, 1);
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
     final updated = Customer.fromJson({...customer.toJson(), 'balance': 200});
     account.value = updated;
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
     expect(
       tester
           .widget<HomeScreen>(find.byType(HomeScreen, skipOffstage: false))
@@ -272,9 +273,9 @@ void main() {
       same(updated),
     );
     await _selectCustomer(tester, 4);
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
     account.value = null;
-    await tester.pumpAndSettle();
+    await pumpTransition(tester);
     expect(find.byType(ProfileScreen, skipOffstage: false), findsNothing);
     expect(find.byType(AccountProfileScreen), findsOneWidget);
     expect(
@@ -292,9 +293,9 @@ void main() {
       (tester) async {
         await _openCustomer(tester, platform: platform);
         await _selectCustomer(tester, 1);
-        await tester.pumpAndSettle();
+        await pumpTransition(tester);
         await _selectCustomer(tester, 0);
-        await tester.pumpAndSettle();
+        await pumpTransition(tester);
         var catalogBuilds = 0;
         final previous = debugOnRebuildDirtyWidget;
         debugOnRebuildDirtyWidget = (element, builtOnce) {
@@ -304,9 +305,9 @@ void main() {
         addTearDown(() => debugOnRebuildDirtyWidget = previous);
 
         await _selectCustomer(tester, 3);
-        await tester.pumpAndSettle();
+        await pumpTransition(tester);
         await _selectCustomer(tester, 4);
-        await tester.pumpAndSettle();
+        await pumpTransition(tester);
         expect(catalogBuilds, 0);
         expect(tester.takeException(), isNull);
       },
@@ -351,7 +352,7 @@ void main() {
     ) async {
       await _openCustomer(tester, platform: platform);
       await _selectCustomer(tester, 1);
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
 
       double cartOpacity() => tester
           .widget<FadeTransition>(find.byKey(const ValueKey('tab-fade-2')))
@@ -362,7 +363,7 @@ void main() {
       expect(_position(tester, 1), 0);
       await tester.pump(const Duration(milliseconds: 130));
       expect(cartOpacity(), inExclusiveRange(0.4, 0.6));
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(find.byType(FloatingNavBar), findsNothing);
       final panel = tester.getRect(
         find.byKey(const ValueKey('compact-empty-cart')),
@@ -381,7 +382,7 @@ void main() {
         find.byKey(const ValueKey('cart-sheet-backdrop')).hitTestable(),
         findsNothing,
       );
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(tester.widget<Offstage>(_slot(2)).offstage, isTrue);
       expect(
         tester
@@ -489,7 +490,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       final orders = tester.state(find.byType(StaffOrders));
       final kitchen = tester.state(
         find.byType(StaffKitchen, skipOffstage: false),
@@ -501,15 +502,14 @@ void main() {
       _expectGuards(tester, active: 0, count: 4, alwaysTicking: {1});
 
       await _selectCashier(tester, 'Стоп-лист');
-      expect(_paintedPositions(tester, 4), {0: 0.0, 2: 1.0});
-      // The previous whole-body FadeTransition began at opacity zero here.
-      final fades = tester.widgetList<FadeTransition>(
-        find.ancestor(
-          of: find.byType(CashierCatalog),
-          matching: find.byType(FadeTransition),
-        ),
-      );
-      expect(fades.every((fade) => fade.opacity.value == 1), isTrue);
+      // Short slide keeps the outgoing screen opaque under the new tab.
+      expect(_paintedPositions(tester, 4), {0: 0.0, 2: 70 / 390});
+      double opacity(int i) => tester
+          .widget<FadeTransition>(find.byKey(ValueKey('tab-fade-$i')))
+          .opacity
+          .value;
+      expect(opacity(0), 1);
+      expect(opacity(2), closeTo(.18, .001));
       _expectNoGap(tester, 4);
       _expectGuards(tester, active: 2, count: 4, alwaysTicking: {1});
       await tester.pump(const Duration(milliseconds: 210));
@@ -519,10 +519,10 @@ void main() {
         expect(_position(tester, entry.key), closeTo(entry.value, 0.000001));
       }
       _expectNoGap(tester, 4);
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       final reports = tester.state(find.byType(CashierReports));
       await _selectCashier(tester, 'Заказы');
-      await tester.pumpAndSettle();
+      await pumpTransition(tester);
       expect(tester.state(find.byType(StaffOrders)), same(orders));
       expect(
         tester.state(find.byType(StaffKitchen, skipOffstage: false)),

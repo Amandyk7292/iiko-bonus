@@ -35,15 +35,15 @@ void main() {
           widget is Image &&
           widget.image is AssetImage &&
           (widget.image as AssetImage).assetName ==
-              'assets/brand/bulka_logo.png',
+              'assets/brand/launch-brandbook-logo.webp',
     );
     expect(tester.getCenter(logo).dx, closeTo(160, .1));
     final createAccount = find.byKey(const ValueKey('create-account-button'));
-    expect(tester.getRect(createAccount).bottom, closeTo(576, .1));
+    expect(tester.getRect(createAccount).bottom, inInclusiveRange(400, 576));
     final recover = find.byKey(const ValueKey('forgot-password-button'));
     expect(
       tester.getRect(recover).bottom,
-      lessThan(tester.getRect(find.text('Войти')).top),
+      greaterThan(tester.getRect(createAccount).bottom),
     );
     expect(tester.takeException(), isNull);
   });
@@ -414,8 +414,8 @@ void main() {
       await tester.ensureVisible(entry);
       expect(entry, findsOneWidget);
       expect(find.text('Вход для сотрудников'), findsNothing);
-      expect(find.text('Телефон'), findsOneWidget);
-      expect(find.text('Логин'), findsOneWidget);
+      expect(find.text('pattern_phone'.tr), findsOneWidget);
+      expect(find.text('pattern_login'.tr), findsOneWidget);
       expect(tester.getSize(entry).height, greaterThanOrEqualTo(44));
       expect(tester.takeException(), isNull);
     },

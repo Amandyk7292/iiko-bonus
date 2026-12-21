@@ -783,28 +783,7 @@ class _PersonalAccountScreenState extends State<PersonalAccountScreen>
         widget.checkoutTopupAmount != null && !returnToOrder && !_pending;
     return Scaffold(
       backgroundColor: cream,
-      appBar: AppBar(
-        backgroundColor: gold,
-        flexibleSpace: const SizedBox.expand(child: _AccountPattern()),
-        elevation: 0,
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
-        foregroundColor: cocoa,
-        iconTheme: const IconThemeData(color: cocoa),
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            _accountText('title'),
-            style: const TextStyle(
-              color: cocoa,
-              fontWeight: FontWeight.w700,
-              fontSize: 18,
-            ),
-          ),
-        ),
-      ),
+      appBar: _accountBar(context),
       body: SafeArea(
         top: false,
         child: BulkaRefresh(
@@ -2262,4 +2241,28 @@ class _AccountPattern extends StatelessWidget {
       ),
     ),
   );
+}
+
+AppBar _accountBar(BuildContext context,{VoidCallback? back}){const cocoa=Color(0xff542712); const gold=Color(0xffffbc10); return AppBar(leading: back == null ? null : BackButton(onPressed:back),
+        backgroundColor: gold,
+        flexibleSpace: const SizedBox.expand(child: _AccountPattern()),
+        elevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        foregroundColor: cocoa,
+        iconTheme: const IconThemeData(color: cocoa),
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            _accountText('title'),
+            style: const TextStyle(
+              color: cocoa,
+              fontWeight: FontWeight.w700,
+              fontSize: 18,
+            ),
+          ),
+        ),
+       );
 }

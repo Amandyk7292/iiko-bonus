@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// encrypted preferences on Android.
 class SessionStorageBackend {
   const SessionStorageBackend();
+  String? tabValue(String key) => null;
 
   bool get persistsRefreshToken => true;
 

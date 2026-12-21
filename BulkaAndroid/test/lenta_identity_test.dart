@@ -122,6 +122,16 @@ void main() {
       await t.tap(find.text('Подписаться в ответ'));
       await t.pumpAndSettle();
       expect(find.text('Друг'), findsOneWidget);
+      final actions = find.byKey(const ValueKey('guest-actions'));
+      final back = find.byKey(const ValueKey('guest-back'));
+      expect(t.getCenter(actions).dy, t.getCenter(back).dy);
+      expect(t.getCenter(actions).dx, greaterThan(t.getCenter(back).dx));
+      await t.tap(actions);
+      await t.pumpAndSettle();
+      expect(find.text('Отписаться'), findsOneWidget);
+      expect(find.text('Заблокировать'), findsOneWidget);
+      await t.tapAt(const Offset(8, 300));
+      await t.pumpAndSettle();
       await t.tap(find.text('Подписчики'));
       await t.pumpAndSettle();
       expect(find.text('@ali'), findsOneWidget);

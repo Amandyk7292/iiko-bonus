@@ -126,19 +126,25 @@ class _ProductPurchaseBar extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  IconButton(
-                    onPressed: draft! > 1 ? () => onDraft(draft! - 1) : null,
-                    icon: const Icon(Icons.remove_rounded, size: 19),
+                  QuantityHold(
+                    value: draft!,
+                    step: draft! > 1 ? () => onDraft(draft! - 1) : null,
+                    builder: (press) => IconButton(
+                      onPressed: press,
+                      icon: const Icon(Icons.remove_rounded, size: 19),
+                    ),
                   ),
                   Text(
                     draft.toString(),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  IconButton(
-                    onPressed: draft! < limit
-                        ? () => onDraft(draft! + 1)
-                        : null,
-                    icon: const Icon(Icons.add_rounded, size: 19),
+                  QuantityHold(
+                    value: draft!,
+                    step: draft! < limit ? () => onDraft(draft! + 1) : null,
+                    builder: (press) => IconButton(
+                      onPressed: press,
+                      icon: const Icon(Icons.add_rounded, size: 19),
+                    ),
                   ),
                 ],
               ),

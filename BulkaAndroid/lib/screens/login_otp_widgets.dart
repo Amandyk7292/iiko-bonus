@@ -38,7 +38,7 @@ extension _LoginOtpWidgets on _LoginScreenState {
                               IconButton(
                                 key: const ValueKey('otp-change-phone'),
                                 style: style,
-                                onPressed: _loading ? null : _changeOtpPhone,
+                                onPressed: _changeOtpPhone,
                                 tooltip: 'change_phone_btn'.tr,
                                 icon: const Icon(
                                   Icons.arrow_back_ios_new_rounded,
@@ -115,7 +115,7 @@ extension _LoginOtpWidgets on _LoginScreenState {
                           else
                             const SizedBox(height: 12),
                           TextButton.icon(
-                            onPressed: _loading ? null : _changeOtpPhone,
+                            onPressed: _changeOtpPhone,
                             icon: const Icon(Icons.edit_outlined, size: 17),
                             label: Text('change_phone_btn'.tr),
                             style: TextButton.styleFrom(

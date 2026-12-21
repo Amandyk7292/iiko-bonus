@@ -36,7 +36,7 @@ class BulkaActionMenu extends StatelessWidget {
   static const _gold = Color(0xffffefc9);
   static const _danger = Color(0xffb73428);
   static const _style = TextStyle(
-    fontFamily: 'Montserrat',
+    fontFamily: _descriptionFont,
     fontSize: 14,
     fontWeight: FontWeight.w700,
     height: 1.3,

@@ -324,7 +324,7 @@ void main() {
         await tester.tap(find.byType(FilledButton));
         await tester.pumpAndSettle();
         expect(registrations, 1);
-        expect(find.text('auth_sms_code_notice'.tr), findsOneWidget);
+        expect(find.text('sms_minimal_sent'.trArgs({'count': '6'})), findsOneWidget);
         expect(
           tester
               .widget<Pinput>(find.byKey(const ValueKey('auth-otp-field')))

@@ -1,6 +1,10 @@
 part of '../main.dart';
 
+const _bonusUnit = 'Б';
+
 const Map<String, Map<String, String>> _accountTranslations = {
+  'basket_label': {'ru': 'Корзина', 'kk': 'Себет'},
+  'tier_cashback_rate': {'ru': 'Кешбэк {rate}%', 'kk': 'Кешбэк {rate}%' },
   // Profile, account and loyalty tiers
   'admin_portal_title': {'ru': 'Панель управления', 'kk': 'Басқару панелі'},
   'admin_portal_staff_login': {

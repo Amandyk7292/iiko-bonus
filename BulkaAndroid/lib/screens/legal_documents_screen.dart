@@ -61,11 +61,7 @@ class _LegalDocumentsScreenState extends State<LegalDocumentsScreen> {
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: BulkaLayout.appBarHeight(context),
-        title: _BulkaPageTitle('legal_documents_title'.tr),
-        actions: const [SizedBox(width: BulkaLayout.appBarSideSlot)],
-      ),
+      appBar: _documentsBar(context),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 36),
         children: [
@@ -114,4 +110,11 @@ class _LegalDocumentEntry {
   final IconData icon;
   final String titleKey;
   final String slug;
+}
+
+AppBar _documentsBar(BuildContext context,{VoidCallback? back}){ return AppBar(leading: back == null ? null : BackButton(onPressed:back),
+        toolbarHeight: BulkaLayout.appBarHeight(context),
+        title: _BulkaPageTitle('legal_documents_title'.tr),
+        actions: const [SizedBox(width: BulkaLayout.appBarSideSlot)],
+       );
 }

@@ -223,7 +223,7 @@ class _CatalogScreenState extends State<CatalogScreen>
     if (_lastLiveMenuScope == _menuCacheKey &&
         _menuReceived != null &&
         !_usingCachedMenu &&
-        DateTime.now().difference(_menuReceived!) < _menuRefreshInterval) {
+        clock.now().difference(_menuReceived!) < _menuRefreshInterval) {
       return;
     }
     if (!mounted || !_menuScopeReady || !TickerMode.of(context)) return;

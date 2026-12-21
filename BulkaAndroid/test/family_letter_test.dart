@@ -124,7 +124,7 @@ void main() {
         );
         return;
       }
-      expect(find.textContaining('5 000 ₸'), findsOneWidget);
+      expect(find.textContaining('5 000 ₸'), findsNWidgets(2));
       if (mode == 'close') {
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();

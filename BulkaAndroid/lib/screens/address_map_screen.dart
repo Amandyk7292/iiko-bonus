@@ -961,7 +961,7 @@ class _AddressMapScreenState extends State<AddressMapScreen> {
                                                   ),
                                                   isExpanded: true,
                                                   style: const TextStyle(
-                                                    fontFamily: 'Montserrat',
+                                                    fontFamily: _descriptionFont,
                                                     fontWeight: FontWeight.w700,
                                                     fontSize: 14,
                                                     color: ink,

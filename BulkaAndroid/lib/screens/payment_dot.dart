@@ -6,13 +6,16 @@ Future<void> _showPaymentDot(
   int? amount,
 ) async {
   final reduced = BulkaMotion.reduced(context);
-  final nav = Navigator.of(context);
   final route = PageRouteBuilder<void>(
     transitionDuration: Duration.zero,
     reverseTransitionDuration: Duration(milliseconds: reduced ? 0 : 240),
     pageBuilder: (_, animation, secondary) => PopScope(
       canPop: false,
-      child: _PaymentDot(outcome: outcome, amount: amount),
+      child: _PaymentDot(
+        outcome: outcome,
+        amount: amount,
+        duration: Duration(milliseconds: reduced ? 950 : 2150),
+      ),
     ),
     transitionsBuilder: (_, animation, secondary, child) => FadeTransition(
       opacity: animation,
@@ -22,26 +25,50 @@ Future<void> _showPaymentDot(
       ),
     ),
   );
-  final done = nav.push(route);
-  await Future.any<void>([
-    done,
-    Future<void>.delayed(Duration(milliseconds: reduced ? 950 : 2150)),
-  ]);
-  if (nav.mounted && route.isActive) {
-    if (route.isCurrent) {
-      nav.pop();
-    } else {
-      nav.removeRoute(route);
-    }
-  }
+  await Navigator.of(context).push(route);
 }
 
-class _PaymentDot extends StatelessWidget {
-  const _PaymentDot({this.outcome, this.amount});
+class _PaymentDot extends StatefulWidget {
+  const _PaymentDot({this.outcome, this.amount, this.duration});
   final FortePaymentOutcome? outcome;
   final int? amount;
+  final Duration? duration;
+
+  @override
+  State<_PaymentDot> createState() => _PaymentDotState();
+}
+
+class _PaymentDotState extends State<_PaymentDot> {
+  Timer? _dismiss;
+
+  @override
+  void initState() {
+    super.initState();
+    final duration = widget.duration;
+    if (duration != null) {
+      _dismiss = Timer(duration, () {
+        final route = ModalRoute.of(context);
+        if (route == null || !route.isActive) return;
+        final nav = Navigator.of(context);
+        if (route.isCurrent) {
+          nav.pop();
+        } else {
+          nav.removeRoute(route);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _dismiss?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final outcome = widget.outcome;
+    final amount = widget.amount;
     final kk = AppLang.current == 'kk';
     final paid = outcome == FortePaymentOutcome.paid;
     final closed = outcome == FortePaymentOutcome.closed;
@@ -58,7 +85,7 @@ class _PaymentDot extends StatelessWidget {
         ? (kk ? 'Банктен жауап күтеміз' : 'Уточняем статус в банке…')
         : paid
         ? [
-            if (amount != null) _cartMoney(amount!),
+            if (amount != null) _cartMoney(amount),
             kk ? 'Тапсырысыңызға рақмет!' : 'Спасибо за заказ!',
           ].join(' · ')
         : closed

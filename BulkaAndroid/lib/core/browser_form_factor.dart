@@ -3,4 +3,6 @@ import 'browser_form_factor_stub.dart'
     as platform;
 export 'browser_form_factor_classifier.dart';
 
+bool get bulkaBrowserIsPhone => platform.browserIsPhone();
+
 bool get bulkaBrowserIsTablet => platform.browserIsTablet();

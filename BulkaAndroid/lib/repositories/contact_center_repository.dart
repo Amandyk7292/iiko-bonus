@@ -13,6 +13,7 @@ enum NotificationTargetKind {
   familyInvitation,
   staffKitchen,
   giftCards,
+  catalogLink,
   external,
 }
 
@@ -114,11 +115,23 @@ NotificationTarget resolveNotificationPayload(
       fallbackType.toLowerCase().contains('abandoned_cart')) {
     return const NotificationTarget(NotificationTargetKind.cart);
   }
+  if (destination == 'giftcards') {
+    return const NotificationTarget(NotificationTargetKind.giftCards);
+  }
+  if (destination == 'product' || destination == 'category') {
+    final id = _asString(payload['targetId']).trim();
+    if (id.isNotEmpty && id != '.' && id != '..') {
+      return NotificationTarget(NotificationTargetKind.catalogLink,
+        uri: destination == 'product' ? productClientUri(id)
+          : Uri(pathSegments: ['', 'catalog', 'category', id]));
+    }
+  }
   if (payload['promotionId'] != null ||
       payload['promoId'] != null ||
       destination.contains('promo') ||
       destination.contains('story')) {
-    return const NotificationTarget(NotificationTargetKind.promos);
+    return NotificationTarget(NotificationTargetKind.promos,
+      resourceId: (payload['promotionId'] ?? payload['promoId'])?.toString());
   }
   final uri = _safeHttpsUri(
     _asString(payload['url'] ?? payload['externalUrl']),

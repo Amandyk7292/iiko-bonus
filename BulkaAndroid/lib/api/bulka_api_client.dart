@@ -36,6 +36,7 @@ bool _sameSessionPhone(String? left, String? right) {
 }
 
 class BulkaApiClient {
+ Future<Map<String,dynamic>> play(Map<String,dynamic> data)=>_post('/api/customer/play',data);
   BulkaApiClient({
     http.Client? client,
     Future<void> Function(String? accessToken, String? refreshToken)?

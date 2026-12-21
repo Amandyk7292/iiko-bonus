@@ -75,6 +75,8 @@ class CatalogProduct {
     this.ingredients = '',
     this.allergens = const [],
     this.dietaryTags = const [],
+    this.categoryRank,
+    this.popularRank,
     this.badges = const [],
     this.searchKeywords = const [],
     this.weightGrams,
@@ -87,6 +89,8 @@ class CatalogProduct {
     this.unit = 'шт.',
   });
 
+  final int? categoryRank;
+  final int? popularRank;
   final String id;
   final String title;
   final int price;
@@ -124,6 +128,8 @@ class CatalogProduct {
     ingredients: ingredients,
     allergens: allergens,
     dietaryTags: dietaryTags,
+    categoryRank: categoryRank,
+    popularRank: popularRank,
     badges: badges,
     searchKeywords: searchKeywords,
     weightGrams: weightGrams,

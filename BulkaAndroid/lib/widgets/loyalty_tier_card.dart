@@ -37,7 +37,13 @@ class LoyaltyTierCard extends StatelessWidget {
     final current = tier;
     final name = current?.localizedName ?? 'tier_base'.tr;
     final percent = current?.percent ?? cashbackPercent;
-    final metal = _WalletMetal.forCode(current?.code);
+    final code = current?.code ?? switch (cashbackPercent) {
+      3 => 'bronze', 4 => 'silver', 5 => 'gold',
+      _ => bonusBalance == null ? SessionStore.walletPalette : null,
+    };
+    final metal = code == null && bonusBalance == null
+        ? _WalletMetal.pending
+        : _WalletMetal.forCode(code);
     const brown = Color(0xFF562811);
     const cream = Color(0xFFFFF5DC);
     const radius = BorderRadius.all(Radius.circular(24));
@@ -150,7 +156,7 @@ class LoyaltyTierCard extends StatelessWidget {
                   children: [
                     Text(name, style: style(13, color: cream)),
                     Text(
-                      'Кешбэк $percent%',
+                      'tier_cashback_rate'.trArgs({'rate': '$percent'}),
                       style: style(13, color: metal.highlight),
                     ),
                   ],
@@ -177,7 +183,7 @@ class LoyaltyTierCard extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              '${_amount(bonusBalance!)} Б',
+              '${_amount(bonusBalance!)} $_bonusUnit',
               style: style(30, color: metal.ink, weight: FontWeight.w800),
             ),
           );
@@ -424,6 +430,10 @@ enum _WalletMetal {
       Color(0xFFD98B52),
       Color(0xFFF2B27A),
     ],
+  ),
+  pending(
+    Color(0xff847569), Color(0xfffff8ee), Color(0xffefe8df), Color(0xff4d4036),
+    [Color(0xffeee6db),Color(0xfff7f1e8),Color(0xffeee6db),Color(0xffe8dfd3),Color(0xffefe6da)],
   ),
   silver(
     Color(0xFF34383F),

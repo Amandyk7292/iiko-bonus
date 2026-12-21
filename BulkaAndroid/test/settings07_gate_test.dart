@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:bulka_bonus/widgets/quiet_light.dart' show BulkaLoading;
 import 'package:bulka_bonus/main.dart'
     show AppLang, CustomerAvatar, buildBulkaTheme;
 import 'package:local_auth/local_auth.dart' as biometric;
@@ -651,10 +652,7 @@ class _GateState extends State<_AppLockGate> with WidgetsBindingObserver {
                                               ? const SizedBox.square(
                                                   dimension: 18,
                                                   child:
-                                                      BulkaLoading(
-                                                        strokeWidth: 2,
-                                                        color: ink,
-                                                      ),
+                                                      BulkaLoading(color: ink),
                                                 )
                                               : Text(
                                                   error ?? '',

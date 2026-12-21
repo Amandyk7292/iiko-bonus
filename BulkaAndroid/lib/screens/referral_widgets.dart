@@ -396,7 +396,8 @@ const _inviteTitle = TextStyle(
 );
 
 class _InviteHeader extends StatelessWidget {
-  const _InviteHeader();
+  const _InviteHeader({this.back});
+  final VoidCallback? back;
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.fromLTRB(
@@ -407,7 +408,7 @@ class _InviteHeader extends StatelessWidget {
     ),
     child: Row(
       children: [
-        const BackButton(color: _inviteInk),
+        BackButton(color: _inviteInk,onPressed:back),
         Expanded(
           child: Text(
             'rewards_invite_friend'.tr,
