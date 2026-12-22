@@ -68,7 +68,7 @@ class _Board extends State<PlayBoard> {
       frame = (element as web.HTMLIFrameElement)
         ..title = 'Bulka Игры'
         ..style.border = '0'
-        ..src = '/assets/assets/brand/play02.html?v=arena43';
+        ..src = '/assets/assets/brand/play02.html?v=gold81';
       frame!.style.pointerEvents = widget.entering ? 'none' : 'auto';
     },
   );

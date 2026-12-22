@@ -862,7 +862,7 @@ class _OrderTypeCard extends StatelessWidget {
                           dimension: 150,
                           child: OrderFigure(
                             pickup: illustration == _OrderIllustrationKind.pickup,
-                            fallback: _DeferredOrderIllustration(
+                            fallback: illustration == _OrderIllustrationKind.pickup ? const BeretPickup() : _DeferredOrderIllustration(
                               assetPath: illustration.assetPath,
                               fit: BoxFit.contain,
                             ),

@@ -110,6 +110,41 @@ function emptyShop(){
    });
  };
 }
+function exchange(n=1){
+ const max=Math.floor(st.money/100)
+ n=Math.min(max,Math.max(1,n))
+ const coins=n*100, bonus=n*10
+ const left=tr('Останется монет','Қалатын монета')+' · '+num(st.money-coins)
+ show(`<div class="gold81"><h2>${tr('Обмен монет','Монета айырбастау')}</h2>
+ <div class="wallet81"><b>${tr('Игровые монеты','Ойын монеталары')}</b><h1>${coin} ${num(st.money)}</h1>
+ 100 ${tr('монет','монета')} = 10 ${tr('бонусов','бонус')}</div>
+ <div class="choice81">${max?`<b>${tr('Сколько обменять?','Қанша айырбастайсыз?')}</b>
+ <div class="line81"><button id="less" aria-label="${tr('Уменьшить','Азайту')}" ${n<=1?'disabled':''}>−</button><strong>${num(coins)} → +${num(bonus)} Б</strong><button id="more" aria-label="${tr('Увеличить','Көбейту')}" ${n>=max?'disabled':''}>+</button></div>
+ <p>${left}</p><button id="allCoins">${tr('Выбрать максимум','Барлығын таңдау')}</button>`:tr('До обмена осталось','Айырбастауға жетпейді')+': '+(100-st.money)}</div>
+ <button id="swap">${max?tr('Обменять на '+num(bonus)+' бонусов',num(bonus)+' бонусқа айырбастау'):tr('Играть','Ойнау')}</button></div>`)
+ if(max){
+ $('#less').onclick=()=>exchange(n-1)
+ $('#more').onclick=()=>exchange(n+1)
+ $('#allCoins').onclick=()=>exchange(max)
+ }
+ $('#swap').onclick=()=>{
+ if(pending)return
+ if(!max)return go(0)
+ modal.innerHTML=`<div class="panel sheet81">${coin}<h2>${tr('Подтвердить обмен?','Айырбастауды растайсыз ба?')}</h2>
+ <div class="line81">${tr('Спишется монет','Шегерілетін монета')}<strong>−${num(coins)}</strong></div>
+ <div class="line81">${tr('Начислится бонусов','Қосылатын бонус')}<strong>+${num(bonus)} Б</strong></div><p>${left}</p>
+ <button id="confirmSwap" class="primary81">${tr('Подтвердить обмен','Айырбастауды растау')}</button><button class="cancel81" data-act="close">${tr('Отмена','Бас тарту')}</button></div>`
+ const nonce=crypto.randomUUID()
+ $('#confirmSwap').onclick=()=>{
+ if(pending)return
+ modal.innerHTML='<div class="panel sheet81">'+tr('Обмениваем…','Айырбасталуда…')+'</div>'
+ api('exchange',{nonce,coins},r=>{
+ go(1)
+ modal.innerHTML=`<div class="panel sheet81"><div class="tick81">${r.processing?'…':'✓'}</div><h2>${r.processing?tr('Обмен в обработке','Өңделуде'):'+'+num(r.bonus)+' Б '+tr('начислено','есептелді')}</h2><p>${tr('Осталось монет','Қалған монета')} · ${num(st.money)}</p><button class="primary81" data-act="close">${tr('Готово','Дайын')}</button></div>`
+ })
+ }
+ }
+}
 function shop() {
   if(!st.gifts.length)return emptyShop();
   const gifts=st.gifts;
@@ -289,13 +324,6 @@ function lobby(){
   <button class="cta full" data-act="start(${chosen})">${tr('Играть','Ойнау')}　→</button>
 
  ${st.today>=300?'<small style="display:block;text-align:center;margin-top:9px">'+tr('Лимит на сегодня достигнут. Можно бежать за рекордом.','Бүгінгі шекке жеттіңіз. Рекорд үшін жүгіре аласыз.')+'</small>':''}</div>
- <div class="runSlip"><h3>${tr('Награды за забег','Жүгіру сыйақылары')}<span>♥♥♥</span></h3>
- <div class="slipRows"><div>${coin}${tr('Монета','Монета')}<b>+3</b></div><div><svg width="35" height="35" viewBox="0 0 18 18"><path fill="#492133" d="M3 2h3v2h6V2h3v3h2v3h1v6h-3v3h-3v-2H6v2H3v-3H0V8h1V5h2Z"/><path fill="#ff5466" d="M4 5h10v1h2v3h1v4H1V9h1V6h2Z"/><path fill="#fff7d1" d="M3 7h4v4H3zm8 0h4v4h-4z"/><path fill="#48243a" d="M5 8h2v3H5zm6 0h2v3h-2zM7 12h4v1H7z"/></svg>${tr('Враг','Жау')}<b>+4</b></div><div><svg viewBox="0 0 32 28"><path fill="#64301d" d="M3 8h26v20H3z"/><path fill="#ffbd62" d="M5 11h22v15H5z"/><path fill="#5c2921" d="M9 16h5v10H9zm9 0h6v6h-6z"/><path fill="#ed4933" d="M0 13L5 4h22l5 9z"/><path stroke="#fff9de" stroke-width="4" d="M8 5l-2 8m10-8v8m8-8 2 8"/></svg>${tr('Пекарня','Наубайхана')}<b>+15</b></div></div>
- <p>${tr('Каждая монета на пути засчитывается один раз на аккаунт. До 150 за участок и 300 в день.','Жолдағы әр монета бір аккаунтқа бір рет қана есептеледі. Әр бөлікте 150, күніне 300 монетаға дейін.')}</p>
- <p>${tr('Пекарь бежит сам. Прыгайте на врагов или бросайте муку. Скорость растёт. У вас три жизни.','Наубайшы өзі жүгіреді. Жаудың үстіне секіріңіз немесе ұн лақтырыңыз. Жылдамдық артады. Сізде үш мүмкіндік бар.')}</p>
-
- <section><button data-first="4">↑　${tr('Прыжок','Секіру')}</button><button data-first="8">✳　${tr('Мука','Ұн')}</button></section>
- ${tr('<small>↑ или пробел — прыжок · X — мука</small>','<small>↑ немесе бос орын — секіру · X — ұн</small>')}</div>
  ${leaderboard()}</div>`);
  for(const b of view.querySelectorAll('[data-first]'))b.onclick=()=>start(1,null,+b.dataset.first);
  bindRanks();
@@ -662,8 +690,8 @@ function renderWave() {
   const changed = page !== wavePage && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const direction = page >= wavePage ? 1 : -1;
   const focused = nav.contains(document.activeElement);
-  nav.innerHTML = [tr('Игры','Ойындар'),tr('Магазин','Дүкен'),tr('Мои призы','Жүлделерім'),tr('Прогресс','Жетістік')]
-    .map((label,i)=>`<button aria-label="${label}" aria-pressed="${page===i}" class="${page===i?'on':''}" data-act="go(${i})"><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[i]}"/></svg><span>${label}</span></button>`)
+  nav.innerHTML = [tr('Игры','Ойындар'),tr('Обмен монет','Монета айырбастау'),null,tr('Прогресс','Жетістік')]
+    .map((label,i)=>!label?"":`<button aria-label="${label}" aria-pressed="${page===i}" class="${page===i?'on':''}" data-act="go(${i})"><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[i]}"/></svg><span>${label}</span></button>`)
     .join('')+'<i class="indicator" aria-hidden="true"></i>';
   placeWave(changed);
   if (focused) $('nav .on').focus({preventScroll:true});
@@ -782,8 +810,8 @@ function go(i) {
   page = i;
   modal.innerHTML = '';
   if(i===0)lobby();
-  if (i === 1) shop();
-  if (i === 2) prizes();
+  if (i === 1) exchange();
+  if (i === 2) go(1);
   if(i===3)playerProgress();
 }
 const level=x=>Math.floor(x/300)+1
@@ -817,7 +845,7 @@ function playerProgress(){
  const next=tr('До уровня '+(l+1)+' · ',(l+1)+'-деңгейге дейін · ')+(300-d)+' XP'
  const track=n=>'<div class=track><i data-track="'+n+'"></i></div>'
  const daily='<div class=card><div class=line><b>'+tr('Сегодня','Бүгін')+'</b><b>'+day+' / 300 Б</b></div>'+track(day)+'<small>'+(day>=300?tr('Дневной лимит достигнут','Күндік шекке жеттіңіз'):tr('Ещё можно заработать ','Тағы жинауға болады · ')+(300-day)+' Б')+'</small></div>'
- const stats='<div class=stats>'+[tr('Раунды','Кезеңдер'),tr('Заработано','Жиналды'),tr('Призы','Жүлделер')].map((n,i)=>'<div><b>'+[num(st.played),num(st.won)+' Б',num(st.bag.length)][i]+'</b><small>'+n+'</small></div>').join('')+'</div>'
+ const stats='<div class=stats>'+[tr('Раунды','Кезеңдер'),tr('Заработано','Жиналды'),tr('Монеты','Монеталар')].map((n,i)=>'<div><b>'+[num(st.played),num(st.won)+' Б',num(st.money)][i]+'</b><small>'+n+'</small></div>').join('')+'</div>'
  const main='<div class="card toastCard"><div class=lead>'+lv+'</div><small>'+d+' / 300 XP</small>'+track(d)+'</div><div class="card line"><b>'+next+'</b>'+coin+'</div>'+stats+daily
  show('<div class="pg"><h2>'+tr('Мой прогресс','Жетістіктерім')+'</h2>'+(day>=300?limitCard()+stats:main)+
    '<button class="start" data-act="go(0)">'+tr('Продолжить играть','Ойынды жалғастыру')+' →</button></div>');

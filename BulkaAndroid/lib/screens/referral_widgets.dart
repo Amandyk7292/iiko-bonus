@@ -80,173 +80,79 @@ class _ReferralScreenState extends State<ReferralScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: enabled
-                            ? const LinearGradient(
-                                colors: [Color(0xffffdd7b), _inviteGold],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              )
-                            : null,
-                        image: enabled
-                            ? const DecorationImage(
-                                image: AssetImage(
-                                  'assets/brand/loyalty_background.jpg',
-                                ),
-                                fit: BoxFit.cover,
-                                opacity: .15,
-                              )
-                            : null,
-                      ),
-                      child: Column(
-                        children: [
-                          const _InviteHeader(),
-                          if (enabled) ...[
-                            SizedBox(
-                              height: 119,
-                              width: 212,
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  for (final star in const [
-                                    (4.0, 57.0, 21.0),
-                                    (36.0, 22.0, 10.0),
-                                    (171.0, 16.0, 19.0),
-                                    (190.0, 85.0, 12.0),
-                                  ])
-                                    Positioned(
-                                      left: star.$1,
-                                      top: star.$2,
-                                      child: CustomPaint(
-                                        size: Size.square(star.$3),
-                                        painter: const _InviteSpark(),
-                                      ),
-                                    ),
-                                  Image.asset(
-                                    'assets/brand/referral_buns.webp',
-                                    height: 103,
-                                    excludeFromSemantics: true,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 24,
-                              ),
-                              child: IntrinsicHeight(
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: _ReferralMetric(
-                                        amount: _asDouble(
-                                          referral['reward_referrer'],
-                                        ),
-                                        label: 'referral_bonus_you'.tr,
-                                        hero: true,
-                                      ),
-                                    ),
-                                    const VerticalDivider(
-                                      width: 1,
-                                      thickness: 1,
-                                      color: Color(0x55653200),
-                                    ),
-                                    Expanded(
-                                      child: _ReferralMetric(
-                                        amount: _asDouble(
-                                          referral['reward_friend'],
-                                        ),
-                                        label: 'referral_bonus_friend'.tr,
-                                        hero: true,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 34),
-                            Container(
-                              height: 32,
-                              decoration: const BoxDecoration(
-                                color: _inviteMilk,
-                                borderRadius: BorderRadius.vertical(
-                                  top: Radius.circular(32),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+                    const _InviteHeader(),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (enabled) ...[
-                            Text('referral_send_title'.tr, style: _inviteTitle),
-                            const SizedBox(height: 17),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: _InviteAction(
-                                    label: 'WhatsApp',
-                                    color: const Color(0xffe3f5e6),
-                                    icon: SvgPicture.asset(
-                                      'assets/brand/whatsapp.svg',
-                                      width: 30,
-                                    ),
-                                    onTap: (ctx) =>
-                                        _share(ctx, url, whatsApp: true),
-                                  ),
+                            Container(
+                              padding: const EdgeInsets.fromLTRB(
+                                18,
+                                12,
+                                18,
+                                22,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(25),
+                                gradient: const RadialGradient(
+                                  radius: .72,
+                                  colors: [
+                                    Color(0xfffff5bd),
+                                    Color(0xffffbe20),
+                                  ],
                                 ),
-                                Expanded(
-                                  child: _InviteAction(
-                                    label: 'referral_link_short'.tr,
-                                    tooltip: 'referral_copy_link'.tr,
-                                    color: Colors.white,
-                                    icon: const Icon(
-                                      Icons.link_outlined,
-                                      size: 26,
+                              ),
+                              child: Column(
+                                children: [
+                                  TweenAnimationBuilder<double>(
+                                    tween: Tween(begin: 0, end: 1),
+                                    duration: BulkaMotion.duration(
+                                      context,
+                                      const Duration(milliseconds: 750),
                                     ),
-                                    onTap: (ctx) => _copy(
-                                      ctx,
-                                      url,
-                                      'referral_link_copied'.tr,
+                                    curve: Curves.easeOutBack,
+                                    builder: (context, t, child) =>
+                                        Transform.translate(
+                                          offset: Offset(0, 12 * (1 - t)),
+                                          child: Transform.scale(
+                                            scale: .8 + .2 * t,
+                                            child: child,
+                                          ),
+                                        ),
+                                    child: Image.asset(
+                                      'assets/brand/referral_buns.webp',
+                                      width: 165,
+                                      height: 145,
+                                      excludeFromSemantics: true,
                                     ),
                                   ),
-                                ),
-                                Expanded(
-                                  child: _InviteAction(
-                                    label: 'referral_share_short'.tr,
-                                    tooltip: 'referral_share_link'.tr,
-                                    color: _inviteGold,
-                                    icon: const Icon(
-                                      Icons.ios_share_rounded,
-                                      size: 23,
+                                  Text(
+                                    '+${formatGroupedNumber(_asDouble(referral['reward_referrer']))} Б',
+                                    style: _inviteTitle.copyWith(
+                                      fontSize: 38,
+                                      letterSpacing: -1.6,
                                     ),
-                                    onTap: (ctx) => _share(ctx, url),
                                   ),
-                                ),
-                              ],
+                                  Text(
+                                    'invite_first'.tr,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: _inviteInk,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             if (code.isNotEmpty) ...[
-                              const SizedBox(height: 20),
+                              const SizedBox(height: 13),
                               Container(
-                                padding: const EdgeInsets.fromLTRB(
-                                  17,
-                                  10,
-                                  10,
-                                  10,
-                                ),
+                                padding: const EdgeInsets.all(15),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xfffff3d8),
-                                  border: Border.all(
-                                    color: const Color(0xffe9c481),
-                                  ),
-                                  borderRadius: BorderRadius.circular(17),
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(19),
                                 ),
                                 child: Row(
                                   children: [
@@ -256,56 +162,149 @@ class _ReferralScreenState extends State<ReferralScreen> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'reg_invite_code_compact'.tr,
+                                            'invite_code_label'.tr,
                                             style: const TextStyle(
-                                              fontSize: 12,
                                               color: _inviteMuted,
+                                              fontSize: 13,
                                             ),
                                           ),
-                                          Text(
+                                          SelectableText(
                                             code,
                                             style: _inviteTitle.copyWith(
-                                              letterSpacing: 1.3,
+                                              letterSpacing: 1.6,
                                             ),
                                           ),
                                         ],
                                       ),
                                     ),
-                                    Material(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(14),
-                                      child: IconButton(
-                                        tooltip: 'referral_copy_code'.tr,
-                                        icon: const Icon(
-                                          Icons.copy_rounded,
-                                          size: 20,
+                                    Tooltip(
+                                      message: 'referral_copy_code'.tr,
+                                      child: TextButton(
+                                        style: TextButton.styleFrom(
+                                          backgroundColor: const Color(
+                                            0xfffff1c9,
+                                          ),
+                                          foregroundColor: _inviteInk,
                                         ),
                                         onPressed: () => _copy(
                                           context,
                                           code,
                                           'referral_code_copied'.tr,
                                         ),
+                                        child: Text('invite_copy'.tr),
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
                             ],
-                            const SizedBox(height: 17),
-                            Text(
-                              'referral_how_it_works'.tr,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                height: 1.5,
-                                color: _inviteMuted,
+                            const SizedBox(height: 13),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xff402014),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 17,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              onPressed: () => showModalBottomSheet<void>(
+                                context: context,
+                                useSafeArea: true,
+                                builder: (context) => SafeArea(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 28,
+                                      horizontal: 12,
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: _InviteAction(
+                                            label: 'WhatsApp',
+                                            color: const Color(0xffe3f5e6),
+                                            icon: SvgPicture.asset(
+                                              'assets/brand/whatsapp.svg',
+                                              width: 30,
+                                            ),
+                                            onTap: (ctx) => _share(
+                                              ctx,
+                                              url,
+                                              whatsApp: true,
+                                            ),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: _InviteAction(
+                                            label: 'referral_link_short'.tr,
+                                            tooltip: 'referral_copy_link'.tr,
+                                            color: Colors.white,
+                                            icon: const Icon(
+                                              Icons.link_outlined,
+                                              size: 26,
+                                            ),
+                                            onTap: (ctx) => _copy(
+                                              ctx,
+                                              url,
+                                              'referral_link_copied'.tr,
+                                            ),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: _InviteAction(
+                                            label: 'referral_share_short'.tr,
+                                            tooltip: 'referral_share_link'.tr,
+                                            color: _inviteGold,
+                                            icon: const Icon(
+                                              Icons.ios_share_rounded,
+                                              size: 23,
+                                            ),
+                                            onTap: (ctx) => _share(ctx, url),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              child: Text(
+                                'invite_send'.tr,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
-                            if (minimum > 0)
-                              Text(
-                                'referral_minimum'.trArgs({
-                                  'amount': '${formatMoney(minimum)} ₸',
-                                }),
+                            const SizedBox(height: 13),
+                            ExpansionTile(
+                              shape: _inviteShape,
+                              collapsedShape: _inviteShape,
+                              backgroundColor: Colors.white,
+                              collapsedBackgroundColor: Colors.white,
+                              title: Text(
+                                'invite_rules'.tr,
+                                style: _inviteTitle.copyWith(fontSize: 15),
                               ),
+                              childrenPadding: const EdgeInsets.fromLTRB(
+                                16,
+                                0,
+                                16,
+                                16,
+                              ),
+                              children: [
+                                Text('referral_how_it_works'.tr),
+                                if (minimum > 0)
+                                  Text(
+                                    'referral_minimum'.trArgs({
+                                      'amount': '${formatMoney(minimum)} ₸',
+                                    }),
+                                  ),
+                              ],
+                            ),
                           ] else ...[
                             Text(
                               (deviceReason == 'shared_device'
@@ -326,7 +325,20 @@ class _ReferralScreenState extends State<ReferralScreen> {
                               ),
                           ],
                           const SizedBox(height: 14),
-                          _ReferralHistory(api: widget.api),
+                          ExpansionTile(
+                            shape: _inviteShape,
+                            collapsedShape: _inviteShape,
+                            backgroundColor: Colors.white,
+                            collapsedBackgroundColor: Colors.white,
+                            title: Text(
+                              'referral_history'.tr,
+                              style: _inviteTitle.copyWith(fontSize: 15),
+                            ),
+                            childrenPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                            ),
+                            children: [_ReferralHistory(api: widget.api)],
+                          ),
                         ],
                       ),
                     ),
@@ -408,7 +420,7 @@ class _InviteHeader extends StatelessWidget {
     ),
     child: Row(
       children: [
-        BackButton(color: _inviteInk,onPressed:back),
+        BackButton(color: _inviteInk, onPressed: back),
         Expanded(
           child: Text(
             'rewards_invite_friend'.tr,
@@ -416,31 +428,18 @@ class _InviteHeader extends StatelessWidget {
             style: _inviteTitle,
           ),
         ),
-        const SizedBox(width: 48),
+        const SizedBox(
+          width: 48,
+          child: Icon(Icons.favorite_border_rounded, color: _inviteInk),
+        ),
       ],
     ),
   );
 }
 
-class _InviteSpark extends CustomPainter {
-  const _InviteSpark();
-  @override
-  void paint(Canvas c, Size size) {
-    c.scale(size.width / 24);
-    c.drawPath(
-      Path()
-        ..moveTo(12, 0)
-        ..quadraticBezierTo(13, 11, 24, 12)
-        ..quadraticBezierTo(13, 13, 12, 24)
-        ..quadraticBezierTo(11, 13, 0, 12)
-        ..quadraticBezierTo(11, 11, 12, 0),
-      Paint()..color = Colors.white,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_InviteSpark oldDelegate) => false;
-}
+const _inviteShape = RoundedRectangleBorder(
+  borderRadius: BorderRadius.all(Radius.circular(19)),
+);
 
 class _InviteAction extends StatelessWidget {
   const _InviteAction({
@@ -457,11 +456,12 @@ class _InviteAction extends StatelessWidget {
   final ValueChanged<BuildContext> onTap;
   @override
   Widget build(BuildContext context) => Tooltip(
-    message: tooltip ?? label,
+    message: tooltip ?? '',
     child: InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: () => onTap(context),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
             width: 56,
@@ -510,7 +510,7 @@ class _ReferralMetric extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: Text(
           value ??
-              '${amount! % 1 == 0 ? formatGroupedNumber(amount!) : formatMoney(amount!)} ₸',
+              '${amount! % 1 == 0 ? formatGroupedNumber(amount!) : formatMoney(amount!)} Б',
           style: _inviteTitle.copyWith(fontSize: hero ? 26 : 22),
         ),
       ),
@@ -583,7 +583,7 @@ class _ReferralHistoryState extends State<_ReferralHistory> {
     children: [
       Row(
         children: [
-          Expanded(child: Text('referral_history'.tr, style: _inviteTitle)),
+          const Spacer(),
           if (_history != null)
             IconButton(
               onPressed: _loading ? null : () => _load(refresh: true),

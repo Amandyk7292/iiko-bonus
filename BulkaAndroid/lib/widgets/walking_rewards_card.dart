@@ -664,7 +664,7 @@ class _WalkingSegments extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.bulkaColors;
     final steps = progress?.steps;
-    final reward = _walkingNumber(progress?.rewardAmount ?? 200);
+    final reward = _walkingNumber(progress?.rewardAmount ?? 100);
     final body = TextStyle(color: colors.mutedText, fontSize: 12);
     final bold = TextStyle(color: colors.brandBrown, fontFamily: _headingFont);
     Widget pair(Widget left, Widget right) => Wrap(

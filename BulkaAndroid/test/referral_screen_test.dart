@@ -34,8 +34,8 @@ class ReferralApi extends BulkaApiClient {
       'url': 'https://bulka.com.kz/catalog?ref=BULKA-1234ABCD',
       'enabled': deviceReason == null,
       'deviceReason': deviceReason,
-      'reward_referrer': 1000,
-      'reward_friend': 500,
+      'reward_referrer': 200,
+      'reward_friend': 0,
       'min_first_order': 0,
     };
   }
@@ -46,9 +46,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     appLanguageNotifier.value = 'ru';
   });
-  testWidgets('invitation background extends behind the top safe inset', (
-    tester,
-  ) async {
+  testWidgets('invitation card appears below the safe header', (tester) async {
     final api = ReferralApi();
     addTearDown(api.dispose);
     await tester.pumpWidget(
@@ -65,10 +63,9 @@ void main() {
       (w) =>
           w is DecoratedBox &&
           w.decoration is BoxDecoration &&
-          (w.decoration as BoxDecoration).image?.image ==
-              const AssetImage('assets/brand/loyalty_background.jpg'),
+          (w.decoration as BoxDecoration).gradient is RadialGradient,
     );
-    expect(tester.getTopLeft(banner).dy, 0);
+    expect(tester.getTopLeft(banner).dy, greaterThan(48));
     expect(tester.getTopLeft(find.byType(BackButton)).dy, 21);
   });
 
@@ -124,14 +121,26 @@ void main() {
     await tester.tap(invitation);
     await tester.pumpAndSettle();
     expect(find.byType(ReferralScreen), findsOneWidget);
-    expect(find.text('1 000 ₸'), findsNWidgets(2));
-    expect(find.text('WhatsApp'), findsOneWidget);
+    expect(find.text('+200 Б'), findsOneWidget);
+
     await tester.tap(find.byTooltip('Скопировать код'));
     await tester.pump();
     expect(clipboard, '1234ABCD');
+    await tester.tap(find.textContaining('Поделиться ссылкой'));
+    await tester.pumpAndSettle();
+    expect(find.text('WhatsApp'), findsOneWidget);
     await tester.tap(find.byTooltip('Скопировать ссылку'));
     await tester.pumpAndSettle();
     expect(clipboard, 'https://bulka.com.kz/catalog?ref=BULKA-1234ABCD');
+    Navigator.of(tester.element(find.text('WhatsApp'))).pop();
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(find.text('Мои приглашения'));
+    await tester.tap(find.text('Мои приглашения'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Друг №1'));
     expect(find.text('Награда начислена'), findsOneWidget);
     expect(find.text('Регистрации'), findsOneWidget);
@@ -154,7 +163,7 @@ void main() {
       await tester.tap(find.text('Повторить'));
       await tester.pumpAndSettle();
       expect(find.text('1234ABCD'), findsOneWidget);
-      expect(find.text('Поделиться'), findsOneWidget);
+      expect(find.textContaining('Поделиться ссылкой'), findsOneWidget);
     },
   );
   testWidgets(
@@ -172,8 +181,29 @@ void main() {
       expect(find.textContaining('только первому аккаунту'), findsOneWidget);
       expect(find.byTooltip('Скопировать ссылку'), findsNothing);
       expect(find.byTooltip('Скопировать код'), findsNothing);
-      expect(find.text('Поделиться'), findsNothing);
+      expect(find.textContaining('Поделиться ссылкой'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Kazakh invitation shows only the inviter reward', (
+    tester,
+  ) async {
+    appLanguageNotifier.value = 'kk';
+    final api = ReferralApi();
+    addTearDown(api.dispose);
+    addTearDown(() => appLanguageNotifier.value = 'ru');
+    await tester.binding.setSurfaceSize(const Size(320, 680));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildBulkaTheme(),
+        home: ReferralScreen(api: api),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('+200 Б'), findsOneWidget);
+    expect(find.text('Көшіру'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -1,10 +1,12 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Variant 02. Both characters share one texture and a 3.6 second clock.
+part 'beret_pickup.dart';
+
 class OrderMotionPair extends StatefulWidget {
   const OrderMotionPair({super.key, required this.child});
   final Widget child;
@@ -154,6 +156,7 @@ class OrderFigure extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<_MotionScope>();
     if (scope == null || scope.useFallback) return fallback;
+    if (pickup) return BeretPickup(clock: scope.clock);
     final art = scope.art;
     return AnimatedOpacity(
       opacity: art == null ? 0 : 1,

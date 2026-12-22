@@ -55,13 +55,18 @@ void main() {
         of: find.byType(OrderFigure),
         matching: find.byType(CustomPaint),
       );
-      for (var i = 0; i < 40 && painted.evaluate().isEmpty; i++) {
+      for (var i = 0; i < 40 && painted.evaluate().length < 2; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 25)),
         );
         await tester.pump(const Duration(milliseconds: 25));
       }
       expect(painted, findsNWidgets(2));
+      expect(find.byType(BeretPickup), findsOneWidget);
+      final dynamic pickupPainter = tester
+          .widget<CustomPaint>(painted.first)
+          .painter;
+      expect(pickupPainter.image, isNotNull);
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.binding.transientCallbackCount, greaterThan(0));
       for (var i = 0; i < 216; i++) {
