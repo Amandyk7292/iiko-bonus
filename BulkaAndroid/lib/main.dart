@@ -13,6 +13,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 import 'widgets/order_motion.dart';
 import 'widgets/sushi_banner.dart';
+import 'widgets/home_banner_rail.dart';
 import 'widgets/quiet_light.dart';
 export 'widgets/quiet_light.dart';
 

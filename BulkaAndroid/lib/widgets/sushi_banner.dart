@@ -1,8 +1,10 @@
+import 'home_banner_rail.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 class SushiBanner extends StatefulWidget {
-  const SushiBanner({super.key, required this.url, required this.fallback});
+  const SushiBanner({super.key, required this.url, required this.fallback, this.carousel = false});
+  final bool carousel;
   final String url;
   final Widget fallback;
   @override
@@ -122,7 +124,7 @@ class _SushiBannerState extends State<SushiBanner>
                 ),
               ),
               Positioned(
-                right: 0,
+                right: -288 * (context.dependOnInheritedWidgetOfExactType<BannerDepth>()?.offset ?? 0),
                 top: 0,
                 width: 288,
                 height: 270,
@@ -130,7 +132,7 @@ class _SushiBannerState extends State<SushiBanner>
                   animation: clock,
 
                   builder: (_, child) {
-                    final phase = clock.value * 22;
+                    final phase = clock.value * (widget.carousel ? 44 : 22);
                     final t = phase % 1;
                     final showLogo = phase.floor().isOdd;
                     double ease(double x) => curve.transform(x.clamp(0.0, 1.0));

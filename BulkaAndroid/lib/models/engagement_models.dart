@@ -255,6 +255,7 @@ class PromoStory {
     this.actionUrl,
     this.enabled = true,
     this.sortOrder = 0,
+    this.bannerEffect = 9, this.bannerSeconds = 5,
     this.description,
     this.details,
     this.duration = 15,
@@ -282,6 +283,7 @@ class PromoStory {
   final String? actionUrl;
   final bool enabled;
   final int sortOrder;
+  final int bannerEffect, bannerSeconds;
   final String? description;
   final String? details;
   final int duration;
@@ -358,6 +360,8 @@ class PromoStory {
       placement: _asString(json['placement'], fallback: 'story'),
       actionUrl: _nullableString(json['actionUrl']),
       enabled: json['enabled'] != false,
+      bannerEffect: _asInt(json['bannerEffect'], fallback:9).clamp(1,10).toInt(),
+      bannerSeconds: _asInt(json['bannerSeconds'],fallback:5).clamp(2,60).toInt(),
       sortOrder: _asInt(json['sortOrder'] ?? json['sort_order']),
       description: _nullableString(json['description']),
       details: _nullableString(json['details']),
@@ -388,6 +392,7 @@ class PromoStory {
     'actionUrl': actionUrl,
     'enabled': enabled,
     'sortOrder': sortOrder,
+    'bannerEffect':bannerEffect, 'bannerSeconds':bannerSeconds,
     'description': description,
     'details': details,
     'duration': duration,

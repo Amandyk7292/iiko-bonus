@@ -326,29 +326,37 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         const SizedBox(height: 18),
                       ],
-                      for (final banner in banners)
+                      if (banners.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-                          child: Semantics(
-                            button: banner.actionUrl != null,
-                            label: banner.localizedTitle,
-                            child: InkWell(
-                              onTap: banner.actionUrl == null
-                                  ? null
-                                  : () => _openHomeBanner(banner.actionUrl!),
-                              borderRadius: BorderRadius.circular(20),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(20),
-                                child: AspectRatio(
-                                  aspectRatio: 8 / 3,
-                                  child: SushiBanner(url: banner.localizedContentUrl, fallback: Image.network(
-                                    banner.localizedContentUrl,
-                                    fit: BoxFit.cover,
-                                    errorBuilder:
-                                        (context, error, stackTrace) =>
-                                            const SizedBox.shrink(),
-                                  )),
-                                ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: AspectRatio(
+                              aspectRatio: 8 / 3,
+                              child: HomeBannerRail(
+                                key: ValueKey((banners.map((b) => b.id).join('|'),banners.first.bannerEffect,banners.first.bannerSeconds)),
+                                effect: banners.first.bannerEffect,
+                                seconds: banners.first.bannerSeconds,
+                                urls: [for(final banner in banners) banner.localizedContentUrl],
+                                items: [
+                                  for (final banner in banners)
+                                    Semantics(
+                                      button: banner.actionUrl != null,
+                                      label: banner.localizedTitle,
+                                      child: InkWell(
+                                        onTap: banner.actionUrl == null ? null : () => _openHomeBanner(banner.actionUrl!),
+                                        child: SushiBanner(
+                                          carousel: banners.length > 1,
+                                          url: banner.localizedContentUrl,
+                                          fallback: Image.network(
+                                            banner.localizedContentUrl,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (context,error,stackTrace) => const SizedBox.shrink(),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
