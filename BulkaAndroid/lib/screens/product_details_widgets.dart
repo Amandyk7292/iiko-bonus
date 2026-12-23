@@ -34,18 +34,29 @@ class _ProductPhotoHeaderState extends State<_ProductPhotoHeader> {
             children: [
               if (hasPhoto)
                 Positioned.fill(
-                  child: _OpeningPhoto(
-                    tag: 'catalog-product-${product.id}',
-
-                    child: _NetworkImage(
-                      url: product.imageUrl,
-                      photo: true,
-                      fit: BoxFit.cover,
-                      semanticLabel: product.title,
-                      errorPlaceholder: const SizedBox.shrink(),
-                      onError: () {
-                        if (mounted && !_failed) setState(() => _failed = true);
-                      },
+                  child: ColoredBox(
+                    color: Colors.white,
+                    child: Padding(
+                      // Keep the full photo between the toolbar and overlapping details sheet.
+                      padding: EdgeInsets.fromLTRB(
+                        constraints.maxWidth * .08,
+                        MediaQuery.paddingOf(context).top + 62,
+                        constraints.maxWidth * .08,
+                        48,
+                      ),
+                      child: _OpeningPhoto(
+                        tag: 'catalog-product-${product.id}',
+                        child: _NetworkImage(
+                          url: product.imageUrl,
+                          photo: true,
+                          fit: BoxFit.contain,
+                          semanticLabel: product.title,
+                          errorPlaceholder: const SizedBox.shrink(),
+                          onError: () {
+                            if (mounted && !_failed) setState(() => _failed = true);
+                          },
+                        ),
+                      ),
                     ),
                   ),
                 ),
