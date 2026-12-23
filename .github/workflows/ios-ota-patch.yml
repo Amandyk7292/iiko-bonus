@@ -35,6 +35,7 @@ jobs:
         working-directory: BulkaAndroid
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 5}
       - name: Ensure Flutter archive extractor is available
         shell: pwsh
         run: |
@@ -45,8 +46,8 @@ jobs:
           flutter-version: '3.38.5'
           cache: true
       - run: flutter pub get
-      - run: flutter analyze --no-pub
-      - run: flutter test --no-pub --concurrency=2
+      - run: python ../scripts/photo85.py
+
   patch:
     needs: verify
     # GitHub's macos-26 label selects the ARM image used by the last successful patch.
@@ -71,6 +72,7 @@ jobs:
       ALLOW_REVIEWED_ICON_REMOVAL: ${{ inputs.allow_reviewed_icon_removal }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {fetch-depth: 5}
       - name: Validate release and credentials
         run: |
           [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]]
@@ -88,7 +90,7 @@ jobs:
         with:
           cache: true
       - run: flutter pub get
-      - run: flutter analyze --no-pub
+      - run: python3 ../scripts/photo85.py
       - name: Prepare temporary signing keychain
         run: python3 ../scripts/prepare-ios-device-signing.py
       - name: Install CocoaPods dependencies

@@ -69,7 +69,7 @@ class _CartQuoteApi extends BulkaApiClient {
     'deliveryFee': fee,
     'total': subtotal + (fee ?? 0),
     'bonusAvailable': 1000,
-    'bonusMaximum': subtotal ~/ 2,
+    'bonusMaximum': subtotal * 3 ~/ 10,
     'bonusSpent': 0,
     'promoCode': '',
     if (fee != null) 'deliveryQuoteToken': 'signed-fixture',
@@ -193,7 +193,7 @@ void main() {
       fixture.api.courier.single.complete(fixture.api.result(fee: 500));
       await tester.pumpAndSettle();
       expect(tester.widget<SwitchListTile>(control).value, isFalse);
-      expect(find.text('−90 ₸'), findsNothing);
+      expect(find.text('−54 ₸'), findsNothing);
     },
   );
   testWidgets('cart shows the rejected product instead of a generic error', (
@@ -239,7 +239,7 @@ void main() {
     expect(api.bonusCalls,1);
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(spend).value, isTrue);
-    expect(find.text('−90 ₸'), findsOneWidget);
+    expect(find.text('−54 ₸'), findsOneWidget);
     api.courier.single.complete(api.result(fee: 500));
     await tester.pumpAndSettle();
     expect(tester.widget<GradientButton>(checkout).onPressed, isNotNull);
@@ -250,7 +250,7 @@ void main() {
       tester.widget<BottomSheet>(find.byType(BottomSheet)).showDragHandle,
       false,
     );
-    expect(find.text('590 ₸'), findsOneWidget);
+    expect(find.text('626 ₸'), findsOneWidget);
     expect(
       tester
           .widget<GradientButton>(find.byKey(const ValueKey('checkout-submit')))

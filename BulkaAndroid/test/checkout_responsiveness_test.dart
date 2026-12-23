@@ -25,9 +25,9 @@ class _CheckoutApi extends BulkaApiClient {
     'discount': discount,
     'deliveryFee': deliveryFee,
     'bonusAvailable': available,
-    'bonusMaximum': available < (1120 - discount) ~/ 2
+    'bonusMaximum': available < (1120 - discount) * 3 ~/ 10
         ? available
-        : (1120 - discount) ~/ 2,
+        : (1120 - discount) * 3 ~/ 10,
     'bonusSpent': 0,
     'total': 1120 - discount + deliveryFee,
     'deliveryQuoteToken': 'validated-delivery',
@@ -345,7 +345,7 @@ void main() {
     for (var i = 0; i < 3; i++) {
       await tester.tap(_bonus);
       await tester.pump();
-      expect(find.text('560 ₸'), findsOneWidget);
+      expect(find.text('784 ₸'), findsOneWidget);
       expect(tester.widget<GradientButton>(_submit).onPressed, isNotNull);
       await tester.tap(_bonus);
       await tester.pump();
@@ -389,10 +389,10 @@ void main() {
     expect(find.text('1 120 ₸'), findsOneWidget);
     await tester.tap(_bonus);
     await tester.pump();
-    expect(find.text('560 ₸'), findsOneWidget);
+    expect(find.text('784 ₸'), findsOneWidget);
     pending.complete(api.quote());
     await tester.pumpAndSettle();
-    expect(find.text('560 ₸'), findsOneWidget);
+    expect(find.text('784 ₸'), findsOneWidget);
     expect(tester.widget<SwitchListTile>(_bonus).value, isTrue);
     expect(api.requests.length, 2);
   });
@@ -566,7 +566,7 @@ void main() {
     final api = await _open(tester, deliveryFee: 1000);
     await tester.tap(_bonus);
     await tester.pump();
-    expect(find.text('1 560 ₸'), findsOneWidget);
+    expect(find.text('1 784 ₸'), findsOneWidget);
     await tester.enterText(_promo, 'SALE');
     await tester.pump();
     expect(api.requests.length, 1);
@@ -574,7 +574,7 @@ void main() {
     await tester.tap(_apply);
     await tester.pumpAndSettle();
     expect(api.requests, ['', 'SALE']);
-    expect(find.text('1 500 ₸'), findsOneWidget);
+    expect(find.text('1 700 ₸'), findsOneWidget);
     expect(tester.widget<GradientButton>(_submit).onPressed, isNotNull);
     await tester.tap(_apply);
     await tester.pumpAndSettle();
@@ -583,7 +583,7 @@ void main() {
     await tester.tap(_apply);
     await tester.pumpAndSettle();
     expect(api.requests, ['', 'SALE', '']);
-    expect(find.text('1 560 ₸'), findsOneWidget);
+    expect(find.text('1 784 ₸'), findsOneWidget);
   });
 
   testWidgets('an old background response cannot overwrite the applied promo', (
