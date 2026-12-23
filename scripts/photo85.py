@@ -1,4 +1,6 @@
-import subprocess as sp, sys, os, re, collections, pathlib
+import sys
+sys.stdout.reconfigure(encoding='utf-8')
+import subprocess as sp, os, re, collections, pathlib
 def git(*args):
     return sp.check_output(['git',*args])
 base='b59f3455a1ab8a2ecc788ab60b66f2231fb6572f'
