@@ -102,8 +102,8 @@ jobs:
           extra_args=()
           # Run 51361185021: only Runner and BulkaWidget compiled Assets.car differ.
           # This exact Dart-only fix uses installed assets. Keep native checks enabled.
-          if [[ "$RELEASE_VERSION" == "1.0.17+64" && "$(git rev-parse HEAD:BulkaAndroid)" == "6e98e42c5287532f51e594db9051f597a17feda7" ]]; then
-            test "$(git diff --relative --name-only b59f3455 HEAD -- . ':(exclude)test/**')" = "lib/screens/product_details_widgets.dart"
+          if [[ "$RELEASE_VERSION" == "1.0.17+64" && "$(git rev-parse HEAD:BulkaAndroid)" == "93ffa75b5b0322762ab1b4995918ec64e8495ff1" ]]; then
+            test "$(git diff --relative --name-only 041b9de159a6443ab09e9331a0f9baf808032900 HEAD -- . ':(exclude)test/**')" = "lib/widgets/walking_rewards_card.dart"
             extra_args+=(--allow-asset-diffs)
           fi
           if [[ "$ALLOW_REVIEWED_ICON_REMOVAL" == "true" ]]; then

@@ -22,6 +22,7 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
   bool _disconnecting = false;
   bool _failed = false;
   bool _permission = false;
+  bool _iosDenied = false;
   bool _requiresPlayServicesUpdate = false;
   String? _failureMessage;
   Timer? _pollTimer;
@@ -94,6 +95,7 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
         _sessionScope != widget.api.sessionCacheScope) {
       _orbit = null;
       _sessionScope = widget.api.sessionCacheScope;
+      _iosDenied = false;
       _revision++;
       _supported = false;
       _consent = false;
@@ -189,6 +191,7 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
             consent &&
             capabilities['authorized'] != true &&
             !_requiresPlayServicesUpdate;
+        if (!_permission) _iosDenied = false;
         if (_permission) _failed = true;
       });
       _updatePolling();
@@ -295,7 +298,7 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
         connecting &&
         mounted &&
         _foreground &&
-        _inViewport &&
+        (WalkingRewardsNative.isIOS || _inViewport) &&
         widget.api.isAuthenticated;
     if (_busy || (!_canRefresh && !canConnect) || !_consent || _disconnecting) {
       return;
@@ -345,6 +348,7 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
         setState(() {
           _failed = true;
           _permission = error.code == 'WALKING_PERMISSION';
+          _iosDenied = WalkingRewardsNative.isIOS && _permission;
           _requiresPlayServicesUpdate =
               error.code == 'WALKING_PLAY_SERVICES_UPDATE';
           if (error.code == 'WALKING_BUSY') {
@@ -372,6 +376,18 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
     } catch (_) {
       if (isCurrent()) setState(() => _failed = true);
     } finally {
+      if (connecting &&
+          WalkingRewardsNative.isIOS &&
+          isCurrent() &&
+          !_iosDenied) {
+        final caps = await WalkingRewardsNative.capabilities();
+        if (isCurrent() && caps['authorized'] != true) {
+          setState(() {
+            _permission = true;
+            _failed = true;
+          });
+        }
+      }
       if (mounted && revision == _revision) {
         setState(() => _busy = _disconnecting);
         _updatePolling();
@@ -499,11 +515,18 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
                       Semantics(
                         liveRegion: true,
                         child: Text(
-                          _permission
+                          _permission &&
+                                  WalkingRewardsNative.isIOS &&
+                                  !_iosDenied
+                              ? _walkingText(
+                                  'Нажмите «Подключить шагомер» и разрешите доступ к движению и фитнесу в окне iPhone.',
+                                  '«Қадам санағышын қосу» түймесін басып, iPhone терезесінде қозғалыс пен фитнеске рұқсат беріңіз.',
+                                )
+                              : _permission
                               ? _walkingText(
                                   WalkingRewardsNative.isAndroid
                                       ? 'Разрешите доступ к шагам в настройках телефона'
-                                      : 'Разрешите «Движение и фитнес» в настройках iPhone',
+                                      : 'Настройки → Конфиденциальность и безопасность → Движение и фитнес → Bulka Bakery',
                                   WalkingRewardsNative.isAndroid
                                       ? 'Телефон баптауларында қадамдарға рұқсат беріңіз'
                                       : 'iPhone баптауларында «Қозғалыс және фитнес» рұқсатын беріңіз',
@@ -542,7 +565,10 @@ class _WalkingRewardsCardState extends State<WalkingRewardsCard>
                           ),
                         ),
                       ),
-                    ] else if (!_consent)
+                    ] else if (!_consent ||
+                        (WalkingRewardsNative.isIOS &&
+                            _permission &&
+                            !_iosDenied))
                       FilledButton(
                         onPressed: _busy ? null : _connect,
                         child: Text(
