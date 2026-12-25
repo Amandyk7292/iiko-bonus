@@ -42,6 +42,7 @@ void main() {
   var missingBridge = false;
   var days = <Map<String, dynamic>>[];
   var permissionDenied = false;
+  var motionAllowed = true;
   var registered = true;
   var serverSteps = 1234;
   var serverRewarded = false;
@@ -58,6 +59,7 @@ void main() {
     days = [];
     missingBridge = false;
     permissionDenied = false;
+    motionAllowed = true;
     registered = true;
     serverSteps = 1234;
     serverRewarded = false;
@@ -70,7 +72,7 @@ void main() {
           calls.add(call);
           if (missingBridge) throw MissingPluginException();
           if (call.method == 'capabilities') {
-            return {'supported': true, 'authorized': true};
+            return {'supported': true, 'authorized': motionAllowed};
           }
           if (call.method == 'identity') {
             return {'deviceId': 'a' * 64, 'keyId': 'native-key'};
@@ -79,6 +81,7 @@ void main() {
             return {'attestation': 'native-attestation'};
           }
           if (call.method == 'measure') {
+            if (!permissionDenied) motionAllowed = true;
             if (permissionDenied) {
               throw PlatformException(code: 'WALKING_PERMISSION');
             }
@@ -303,6 +306,28 @@ void main() {
 
   int measurementCount() =>
       calls.where((call) => call.method == 'measure').length;
+
+  for (final saved in [false, true]) {
+    iosWidgetTest(
+      'explicit iOS connection requests steps on first tap, saved=$saved',
+      (tester) async {
+        motionAllowed = false;
+        registered = false;
+        if (saved) await api.setWalkingConsent(true);
+        await showCard(tester);
+        expect(measurementCount(), 0);
+        expect(find.text('Открыть настройки'), findsNothing);
+        await tester.ensureVisible(find.text('Подключить шагомер'));
+        await tester.tap(find.text('Подключить шагомер'));
+        await tester.pumpAndSettle();
+        expect(measurementCount(), 0);
+        await tester.tap(find.text('Разрешить и подключить'));
+        await tester.pumpAndSettle();
+        expect(measurementCount(), 1);
+        expect(find.text('1 234'), findsOneWidget);
+      },
+    );
+  }
 
   test('iOS sync reads the server offer and actual credited amount', () async {
     serverSteps = 10000;
@@ -657,7 +682,13 @@ void main() {
     await api.setWalkingConsent(true);
     serverSteps = 10000;
     serverRewarded = true;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: WalkingRewardsCard(api: api, onReward: () async {}))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WalkingRewardsCard(api: api, onReward: () async {}),
+        ),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 300));
     const key = ValueKey('walking-reward-orbit');
     expect(find.byKey(key), findsOneWidget);
@@ -883,3 +914,4 @@ void main() {
     await capture(path);
   });
 }
+
