@@ -53,7 +53,7 @@ jobs:
     # GitHub's macos-26 label selects the ARM image used by the last successful patch.
     # Its compiled asset catalogs matched the installed release; the Intel image
     # changed CoreUI metadata and Shorebird correctly rejected that patch.
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 45
     defaults:
       run:
